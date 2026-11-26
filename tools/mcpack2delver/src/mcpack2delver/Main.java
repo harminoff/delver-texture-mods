@@ -179,7 +179,7 @@ public final class Main {
         }
 
         List<String> report = new ArrayList<String>();
-        int drawn = 0, partial = 0, kept = 0;
+        int drawn = 0, partial = 0, kept = 0, mapped = 0;
         for (Mapping.Sheet sheet : mapping.sheets) {
             ZipEntry entry = delver.getEntry(sheet.path);
             if (entry == null) {
@@ -192,6 +192,17 @@ public final class Main {
             }
             int rows = base.getHeight() / DELVER_CELL;
             BufferedImage result = scale(base, columns * cell, rows * cell);
+            // Beside a sheet of walls go two more, for packs that say how each surface is shaped and how
+            // it shines (see maps below). A cell with no such maps is left marked as having none.
+            BufferedImage normals = new BufferedImage(columns * cell, rows * cell, BufferedImage.TYPE_INT_ARGB);
+            BufferedImage shines = new BufferedImage(columns * cell, rows * cell, BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < rows * cell; y++) {
+                for (int x = 0; x < columns * cell; x++) {
+                    normals.setRGB(x, y, 0x008080FF);
+                    shines.setRGB(x, y, 0xFF000000);
+                }
+            }
+            int sheetMapped = 0;
             report.add("");
             report.add(sheet.path);
             for (Map.Entry<Integer, List<Mapping.Layer>> e : sheet.cells.entrySet()) {
@@ -203,6 +214,7 @@ public final class Main {
                 int[] shift = null;
                 StringBuilder line = new StringBuilder(String.format("  %2d  ", index));
                 int[] pixels = null;
+                int[][] cellMaps = null;
                 boolean missedUpper = false;
                 for (Mapping.Layer layer : e.getValue()) {
                     Found found = find(layer, mapping, packs);
@@ -224,6 +236,9 @@ public final class Main {
                     if (pixels == null) {
                         pixels = picture;
                         line.append(found.name);
+                        if (!sheet.sprites) {
+                            cellMaps = maps(found, layer, cell);
+                        }
                     } else {
                         overlay(pixels, picture, layer.mode, cell);
                         line.append(" + ").append(found.name).append(':').append(layer.mode.name().toLowerCase());
@@ -239,6 +254,13 @@ public final class Main {
                     fill(pixels);
                 }
                 result.setRGB(cx * cell, cy * cell, cell, cell, pixels, 0, cell);
+                if (cellMaps != null) {
+                    normals.setRGB(cx * cell, cy * cell, cell, cell, cellMaps[0], 0, cell);
+                    shines.setRGB(cx * cell, cy * cell, cell, cell, cellMaps[1], 0, cell);
+                    sheetMapped++;
+                    mapped++;
+                    line.append("  [normal and shine maps]");
+                }
                 if (missedUpper) {
                     partial++;
                 } else {
@@ -252,15 +274,24 @@ public final class Main {
                 throw new IOException("can't create " + parent);
             }
             ImageIO.write(result, "png", file);
+            if (sheetMapped > 0) {
+                String stem = file.getName().substring(0, file.getName().length() - 4);
+                ImageIO.write(normals, "png", new File(parent, stem + "_n.png"));
+                ImageIO.write(shines, "png", new File(parent, stem + "_s.png"));
+            }
         }
 
         String summary = drawn + " cells redrawn, " + partial + " redrawn without one of their details, " + kept
                 + " kept as Delver's because the pack lacks the block";
+        String mapSummary = mapped == 0
+                ? "The pack has no normal and shine maps for these blocks; HD Delver will work relief and shine out from the pictures."
+                : mapped + " cells have the pack's normal and shine maps, which HD Delver uses with its code half running.";
         PrintWriter writer = new PrintWriter(new File(modDir, "mcpack2delver-report.txt"), "UTF-8");
         try {
             writer.println("Made by mcpack2delver from: " + labels(packs));
             writer.println("Pack resolution " + resolution + ", cells of " + cell + " pixels");
             writer.println(summary);
+            writer.println(mapSummary);
             writer.println("Cells that aren't listed keep Delver's picture by design.");
             for (String line : report) {
                 writer.println(line);
@@ -269,6 +300,7 @@ public final class Main {
             writer.close();
         }
         System.out.println(summary);
+        System.out.println(mapSummary);
         System.out.println("Wrote " + modDir.getAbsolutePath());
         return 0;
     }
@@ -286,6 +318,8 @@ public final class Main {
         String name;
         BufferedImage image;
         int colour;
+        /** The pack the texture came from, which is where its normal and shine maps are looked for. */
+        Pack pack;
     }
 
     private static Found find(Mapping.Layer layer, Mapping mapping, List<Pack> packs) throws IOException {
@@ -299,11 +333,59 @@ public final class Main {
             for (Pack pack : packs) {
                 found.image = pack.texture(block, mapping.oldNames.get(block));
                 if (found.image != null) {
+                    found.pack = pack;
                     return found;
                 }
             }
         }
         return null;
+    }
+
+    /**
+     * A block's normal and shine maps as two cells of pixels, or null if its pack has none. Packs that
+     * follow the LabPBR standard keep them beside the texture as name_n.png and name_s.png:
+     *   _n  red and green: which way the surface tilts, across and up; blue: how open it is to light.
+     *   _s  red: smoothness; green: how mirror-like (230 and over is metal); alpha under 255: glow.
+     * They are written out for HD Delver as:
+     *   normal sheet  red, green: tilt; blue: openness; alpha 255 (alpha 0 marks a cell with no maps).
+     *   shine sheet   red: smoothness; green: mirror-likeness; blue: glow; alpha: depth (255 at the surface).
+     * Nothing is blended between pixels: a tilt averaged with its neighbour's is a different tilt.
+     */
+    private static int[][] maps(Found found, Mapping.Layer layer, int cell) {
+        if (found.image == null || found.pack == null) {
+            return null;
+        }
+        BufferedImage normal = found.pack.texture(found.name + "_n", null);
+        BufferedImage shine = found.pack.texture(found.name + "_s", null);
+        if (normal == null || shine == null) {
+            return null;
+        }
+        int[] normals = new int[cell * cell], shines = new int[cell * cell];
+        int normalSide = Math.min(normal.getWidth(), normal.getHeight()), shineSide = Math.min(shine.getWidth(), shine.getHeight());
+        for (int y = 0; y < cell; y++) {
+            for (int x = 0; x < cell; x++) {
+                int from = layer.flip ? cell - 1 - x : x;
+                int n = normal.getRGB(from * normalSide / cell, y * normalSide / cell);
+                int s = shine.getRGB(from * shineSide / cell, y * shineSide / cell);
+                int tiltAcross = n >> 16 & 255, tiltDown = n >> 8 & 255, open = n & 255;
+                // A picture turned left to right tilts the other way across.
+                if (layer.flip) {
+                    tiltAcross = 255 - tiltAcross;
+                }
+                // Some packs leave these maps empty (all zero) where they have nothing to say.
+                if (tiltAcross == 0 && tiltDown == 0) {
+                    tiltAcross = 128;
+                    tiltDown = 128;
+                    open = 255;
+                }
+                int glow = (s >>> 24) < 255 ? s >>> 24 : 0;
+                normals[y * cell + x] = 0xFF000000 | tiltAcross << 16 | tiltDown << 8 | open;
+                // The pack keeps depth in its normal map's alpha: 255 at the surface, less further in.
+                int high = Math.max(n >>> 24, 1);
+                shines[y * cell + x] = high << 24 | (s >> 16 & 255) << 16 | (s >> 8 & 255) << 8 | glow;
+            }
+        }
+        return new int[][] {normals, shines};
     }
 
     /** A layer's picture as one cell of ARGB pixels: first animation frame, scaled, tinted. */
