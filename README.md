@@ -93,6 +93,24 @@ the filter on and what each setting does. It works alongside a converted pack.
 `tools\check-shaders.ps1` compiles a mod's shaders with Delver's own Java and libGDX and reports any that fail,
 which the game itself only shows as magenta.
 
+## Normal and shine maps
+
+A pack that follows the LabPBR standard has, beside each block texture, a `_n` and an `_s` texture saying how the
+surface is shaped and how it shines. The converter writes those out as a second and third sheet beside each sheet
+of walls (`textures_n.png`, `textures_s.png`), and HD Delver, with its code half running, lights those textures
+from them. The converter says how many cells had such maps. Packs without them convert as before, and HD Delver
+works relief and shine out from the pictures. Only walls, floors and ceilings are covered, and the maps are used
+for lighting only: the depth some packs also carry in them is not.
+
+## Maps for textures that have none
+
+Delver's own textures, and packs without maps, can have maps worked out from the pictures: the app's "Make maps
+for Delver's own textures" button, or `java -jar DelverHD.jar makemaps`, writes them for the game's wall sheets
+into a mod folder of their own, `mods\HD-Maps`, on your PC. `makemaps <mod folder>` does the same for a texture
+mod's sheets, beside them. Light and dark are read as height after smoothing at several scales; flat, bright,
+strongly coloured parts are taken as smooth, and gold as metal. HD Delver uses maps only with the sheet they
+were made from. Maps made from the game's art stay on your PC; they are not part of this repo or of the app.
+
 ## The DelverHD app
 
 One window that does what the scripts here do, for people who don't have a developer kit installed.
@@ -102,7 +120,9 @@ One window that does what the scripts here do, for people who don't have a devel
   says what is and isn't in place, including when a game update has removed the loader.
 - **Minecraft texture packs**: pick a resource pack (and optionally a second one to fill its gaps), and it is
   converted and written into the game's `mods` folder. Converted packs can be switched on and off from a list.
-- **HD settings**: a slider for each of HD Delver's strengths, and Low, Medium and High presets. Low keeps only
+- **HD settings**: a slider for each of HD Delver's strengths, and six presets (Performance, Balanced, Full,
+  Cinematic, Moody, Subtle). Your own can be saved (as small text files in a "DelverHD presets" folder in your
+  user folder), opened from a file, or copied and pasted as one line of text to share. Performance keeps only
   the effects that cost little; Medium drops light passed between surfaces; High is what the mod comes with.
   Settings are written into the installed mod's shader files, so they work with or without the loader. With
   the loader, a game that is running picks a change up within a second: keep the app beside the game (windowed)
