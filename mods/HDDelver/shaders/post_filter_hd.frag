@@ -488,7 +488,10 @@ void main() {
         float shadow = 0.0;
         vec4 mirror = vec4(0.0);
         vec3 passedOn = vec3(0.0);
-        if (!sky && fade > 0.0 && here.z > c_hand) {
+        // What is held in the hand gets none of these, and they come in gradually over the next tile: a
+        // sudden start shows as a square drawn round the view in a tunnel.
+        fade *= smoothstep(c_hand, c_hand + 1.0, here.z);
+        if (!sky && fade > 0.0) {
             vec3 normal = facingAt(v_texCoords, here);
             if (c_occlusion > 0.0) open = mix(1.0, openness(v_texCoords, here, normal), fade);
             if (u_TorchCount > 0.5 && c_shadows > 0.0) shadow = shadowed(v_texCoords, here, normal) * fade;
