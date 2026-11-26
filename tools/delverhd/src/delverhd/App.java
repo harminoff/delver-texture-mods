@@ -1,0 +1,995 @@
+package delverhd;
+
+import java.awt.BorderLayout;
+import java.awt.CardLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.awt.LayoutManager;
+import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.PrintStream;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.prefs.Preferences;
+import javax.imageio.ImageIO;
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JComponent;
+import javax.swing.JFileChooser;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollBar;
+import javax.swing.JScrollPane;
+import javax.swing.JSlider;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import javax.swing.SwingWorker;
+import javax.swing.UIManager;
+import javax.swing.plaf.basic.BasicScrollBarUI;
+import javax.swing.plaf.basic.BasicSliderUI;
+
+/**
+ * DelverHD: one window for setting Delver up for code mods, installing the HD Delver mod, turning
+ * Minecraft resource packs into Delver texture mods, and choosing HD Delver's strengths.
+ *
+ * It runs on the Java that comes with Delver. Every job is also a command, for scripts and for testing:
+ *
+ *   DelverHD [--game <folder>] status
+ *   DelverHD install | install-loader | remove-loader | install-mod | remove-mod
+ *   DelverHD preset low|medium|high
+ *   DelverHD set c_mist=0.2 c_wet=0
+ *   DelverHD convert <pack> [<fallback pack>] [--name <mod name>] [--size <pixels>]
+ */
+public final class App {
+    private static final Preferences REMEMBERED = Preferences.userNodeForPackage(App.class);
+
+    public static void main(String[] args) throws Exception {
+        List<String> rest = new ArrayList<String>();
+        String folder = REMEMBERED.get("game", Game.DEFAULT_FOLDER);
+        String pictures = null;
+        for (int i = 0; i < args.length; i++) {
+            if (args[i].equals("--game") && i + 1 < args.length) folder = args[++i];
+            else if (args[i].equals("--pictures") && i + 1 < args.length) pictures = args[++i];
+            else rest.add(args[i]);
+        }
+        Game game = new Game(new File(folder));
+        if (!rest.isEmpty()) {
+            System.exit(command(game, rest));
+            return;
+        }
+        try {
+            UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
+        } catch (Exception plain) {
+            // The plain look will do.
+        }
+        final App app = new App(game);
+        SwingUtilities.invokeAndWait(app::show);
+        if (pictures != null) app.takePictures(new File(pictures));
+    }
+
+    // ---- Commands ---------------------------------------------------------------------------------
+
+    private static int command(Game game, List<String> words) {
+        try {
+            String what = words.get(0);
+            if (!game.found()) {
+                System.err.println("Delver is not in " + game.folder + " (pass --game <folder>)");
+                return 2;
+            }
+            // Only jobs that replace files the game holds open need it closed.
+            boolean replaces = what.startsWith("install") || what.startsWith("remove");
+            if (replaces && Game.running()) {
+                System.err.println("Delver is running; close it first.");
+                return 2;
+            }
+            if (what.equals("status")) {
+                System.out.println(status(game));
+            } else if (what.equals("install")) {
+                installEverything(game);
+                System.out.println(status(game));
+            } else if (what.equals("install-loader")) {
+                game.installLoader();
+            } else if (what.equals("remove-loader")) {
+                game.removeLoader();
+            } else if (what.equals("install-mod")) {
+                game.installHd();
+            } else if (what.equals("remove-mod")) {
+                game.removeHd();
+            } else if (what.equals("preset") && words.size() == 2) {
+                Settings.apply(game, Settings.preset(words.get(1)));
+            } else if (what.equals("set")) {
+                Map<String, Double> values = new LinkedHashMap<String, Double>();
+                for (String word : words.subList(1, words.size())) {
+                    int equals = word.indexOf('=');
+                    if (equals < 0 || Settings.named(word.substring(0, equals)) == null) {
+                        System.err.println("Not a setting: " + word);
+                        return 2;
+                    }
+                    values.put(word.substring(0, equals), Double.valueOf(word.substring(equals + 1)));
+                }
+                Settings.apply(game, values);
+            } else if (what.equals("convert") && words.size() >= 2) {
+                List<String> arguments = new ArrayList<String>(words.subList(1, words.size()));
+                arguments.add("--game");
+                arguments.add(game.folder.getPath());
+                arguments.add("--out");
+                arguments.add(new File(game.folder, "mods").getPath());
+                return mcpack2delver.Main.run(arguments.toArray(new String[0]));
+            } else {
+                System.err.println("Commands: status, install, install-loader, remove-loader, install-mod, remove-mod,");
+                System.err.println("          preset low|medium|high, set name=value ..., convert <pack> [<fallback>] [--name N] [--size N]");
+                return 2;
+            }
+            return 0;
+        } catch (Exception problem) {
+            System.err.println("Error: " + problem.getMessage());
+            return 1;
+        }
+    }
+
+    static void installEverything(Game game) throws IOException {
+        game.installLoader();
+        game.installHd();
+        game.setModEnabled(Game.HD_MOD, true);
+        game.chooseFilter();
+    }
+
+    /** One line of what is and isn't in place: what it is about, how it stands, and whether that is as wanted. */
+    private static final class Fact {
+        final String about, stands;
+        final boolean good;
+
+        Fact(String about, String stands, boolean good) {
+            this.about = about;
+            this.stands = stands;
+            this.good = good;
+        }
+    }
+
+    private static List<Fact> facts(Game game) {
+        List<Fact> facts = new ArrayList<Fact>();
+        if (!game.found()) {
+            facts.add(new Fact("Delver", "delver.jar is not in this folder", false));
+            return facts;
+        }
+        boolean loader = game.loaderInstalled();
+        facts.add(new Fact("Code mod loader", loader ? "installed"
+                : game.backup().isFile() ? "not installed (an update or Steam's verify has removed it)" : "not installed", loader));
+        String version = game.hdVersion();
+        boolean same = version != null && version.equals(Game.payloadVersion());
+        facts.add(new Fact("HD Delver mod", version == null ? "not installed"
+                : same ? "installed, same as this app's (" + version + ")"
+                : "installed, but " + version + "; this app has " + Game.payloadVersion(), same));
+        boolean on = version != null && game.modEnabled(Game.HD_MOD);
+        facts.add(new Fact("Switched on in the game's Mods list", on ? "yes" : "no", on));
+        facts.add(new Fact("Post processing on with the HD filter", game.filterChosen() ? "yes" : "no", game.filterChosen()));
+        boolean running = Game.running();
+        facts.add(new Fact("Delver running", running ? "yes" : "no", true));
+        return facts;
+    }
+
+    static String status(Game game) {
+        StringBuilder text = new StringBuilder("Delver folder: " + game.folder);
+        for (Fact fact : facts(game)) text.append('\n').append(fact.about).append(": ").append(fact.stands);
+        return text.toString();
+    }
+
+    // ---- The look: the same as the Doom Delver importer's --------------------------------------------
+
+    private static final Color BACK = new Color(0x1b1d22), CARD = new Color(0x25282f), FIELD = new Color(0x1f2228),
+            LINE = new Color(0x363a44), TEXT = new Color(0xe8e9ec), DIM = new Color(0x9aa0ab),
+            ACCENT = new Color(0xe07a2f), ACCENT_HOT = new Color(0xf08f45), BUTTON = new Color(0x333842), BUTTON_HOT = new Color(0x414753),
+            CHOSEN = new Color(0x4a3524), GOOD = new Color(0x6fbf73), WANTING = new Color(0xe0a23a);
+
+    private static Font font(int style, float size) {
+        for (String name : new String[] {"Segoe UI", "SF Pro Text", "Helvetica Neue", "Noto Sans", Font.SANS_SERIF}) {
+            Font f = new Font(name, style, Math.round(size));
+            if (f.getFamily().equalsIgnoreCase(name) || name.equals(Font.SANS_SERIF)) return f.deriveFont(size);
+        }
+        return new Font(Font.SANS_SERIF, style, Math.round(size));
+    }
+
+    private static Graphics2D smooth(Graphics g0) {
+        Graphics2D g = (Graphics2D) g0.create();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        return g;
+    }
+
+    /** A flat button with rounded corners: the accent colour for the main action, grey for the rest. */
+    private static final class Flat extends JButton {
+        private final boolean primary;
+        private boolean hot, chosen;
+
+        Flat(String text, boolean primary) {
+            super(text);
+            this.primary = primary;
+            setContentAreaFilled(false);
+            setFocusPainted(false);
+            setBorderPainted(false);
+            setOpaque(false);
+            setFont(font(primary ? Font.BOLD : Font.PLAIN, primary ? 14f : 12.5f));
+            setBorder(BorderFactory.createEmptyBorder(primary ? 9 : 6, primary ? 22 : 13, primary ? 9 : 6, primary ? 22 : 13));
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mouseEntered(MouseEvent e) {
+                    hot = true;
+                    repaint();
+                }
+
+                @Override
+                public void mouseExited(MouseEvent e) {
+                    hot = false;
+                    repaint();
+                }
+            });
+        }
+
+        /** For a button that is one of a set of choices: marks it as the one chosen. */
+        void setChosen(boolean chosen) {
+            this.chosen = chosen;
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g0) {
+            Graphics2D g = smooth(g0);
+            Color fill = primary ? (hot ? ACCENT_HOT : ACCENT) : chosen ? CHOSEN : (hot ? BUTTON_HOT : BUTTON);
+            if (!isEnabled()) fill = new Color(0x2c3038);
+            else if (getModel().isPressed()) fill = fill.darker();
+            g.setColor(fill);
+            g.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
+            if (chosen && isEnabled()) {
+                g.setColor(ACCENT);
+                g.fillRoundRect(8, getHeight() - 3, getWidth() - 16, 3, 3, 3);
+            }
+            g.dispose();
+            setForeground(!isEnabled() ? new Color(0x6c727d) : primary ? Color.WHITE : chosen ? ACCENT_HOT : TEXT);
+            super.paintComponent(g0);
+        }
+    }
+
+    /** A scroll pane with no border and a thin flat scroll bar. */
+    private static JScrollPane scroll(Component c, final Color behind) {
+        JScrollPane sp = new JScrollPane(c);
+        sp.setBorder(BorderFactory.createEmptyBorder());
+        sp.getViewport().setBackground(behind);
+        sp.setBackground(behind);
+        for (JScrollBar bar : new JScrollBar[] {sp.getVerticalScrollBar(), sp.getHorizontalScrollBar()}) {
+            bar.setPreferredSize(new Dimension(10, 10));
+            bar.setBackground(behind);
+            bar.setUnitIncrement(16);
+            bar.setUI(new BasicScrollBarUI() {
+                @Override
+                protected void configureScrollBarColors() {
+                    thumbColor = new Color(0x4a505c);
+                    trackColor = behind;
+                }
+
+                @Override
+                protected JButton createDecreaseButton(int o) {
+                    return none();
+                }
+
+                @Override
+                protected JButton createIncreaseButton(int o) {
+                    return none();
+                }
+
+                private JButton none() {
+                    JButton b = new JButton();
+                    b.setPreferredSize(new Dimension(0, 0));
+                    return b;
+                }
+
+                @Override
+                protected void paintThumb(Graphics g0, JComponent c2, Rectangle r) {
+                    Graphics2D g = smooth(g0);
+                    g.setColor(thumbColor);
+                    g.fillRoundRect(r.x + 2, r.y + 2, r.width - 4, r.height - 4, 6, 6);
+                    g.dispose();
+                }
+            });
+        }
+        return sp;
+    }
+
+    /** A card: a small heading over its content, on a rounded panel. */
+    private static JPanel titled(String title, Component c) {
+        JPanel card = new JPanel(new BorderLayout(0, 8)) {
+            @Override
+            protected void paintComponent(Graphics g0) {
+                Graphics2D g = smooth(g0);
+                g.setColor(CARD);
+                g.fillRoundRect(0, 0, getWidth(), getHeight(), 14, 14);
+                g.dispose();
+            }
+        };
+        card.setOpaque(false);
+        card.setBorder(BorderFactory.createEmptyBorder(12, 14, 14, 14));
+        JLabel head = new JLabel(title.toUpperCase(Locale.ROOT));
+        head.setFont(font(Font.BOLD, 11f));
+        head.setForeground(DIM);
+        card.add(head, BorderLayout.NORTH);
+        card.add(c, BorderLayout.CENTER);
+        return card;
+    }
+
+    private static JPanel clear(LayoutManager layout) {
+        JPanel p = new JPanel(layout);
+        p.setOpaque(false);
+        return p;
+    }
+
+    private static JLabel label(String text, Color colour, int style, float size) {
+        JLabel made = new JLabel(text);
+        made.setForeground(colour);
+        made.setFont(font(style, size));
+        return made;
+    }
+
+    private static JTextField field() {
+        JTextField made = new JTextField();
+        made.setBackground(FIELD);
+        made.setForeground(TEXT);
+        made.setCaretColor(TEXT);
+        made.setFont(font(Font.PLAIN, 13f));
+        made.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(LINE), BorderFactory.createEmptyBorder(6, 9, 6, 9)));
+        return made;
+    }
+
+    /** Words that wrap to the width they are given. */
+    private static JTextArea words(String text, Color colour) {
+        JTextArea made = new JTextArea(text);
+        made.setLineWrap(true);
+        made.setWrapStyleWord(true);
+        made.setEditable(false);
+        made.setFocusable(false);
+        made.setOpaque(false);
+        made.setForeground(colour);
+        made.setFont(font(Font.PLAIN, 12.5f));
+        made.setBorder(BorderFactory.createEmptyBorder());
+        return made;
+    }
+
+    private static JCheckBox tick(String text, boolean on) {
+        JCheckBox made = new JCheckBox(text, on);
+        made.setOpaque(false);
+        made.setForeground(TEXT);
+        made.setFont(font(Font.PLAIN, 12.5f));
+        made.setFocusPainted(false);
+        return made;
+    }
+
+    /** A slider drawn as a thin line, filled in the accent colour up to a round handle. */
+    private static JSlider slider() {
+        final JSlider made = new JSlider(0, STEPS);
+        made.setOpaque(false);
+        made.setFocusable(false);
+        made.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        made.setUI(new BasicSliderUI(made) {
+            @Override
+            protected Dimension getThumbSize() {
+                return new Dimension(14, 14);
+            }
+
+            @Override
+            public void paintTrack(Graphics g0) {
+                Graphics2D g = smooth(g0);
+                int y = trackRect.y + trackRect.height / 2 - 2;
+                g.setColor(made.isEnabled() ? LINE : new Color(0x2c3038));
+                g.fillRoundRect(trackRect.x, y, trackRect.width, 4, 4, 4);
+                if (made.isEnabled()) {
+                    g.setColor(ACCENT);
+                    g.fillRoundRect(trackRect.x, y, thumbRect.x + thumbRect.width / 2 - trackRect.x, 4, 4, 4);
+                }
+                g.dispose();
+            }
+
+            @Override
+            public void paintThumb(Graphics g0) {
+                Graphics2D g = smooth(g0);
+                g.setColor(made.isEnabled() ? TEXT : new Color(0x6c727d));
+                g.fillOval(thumbRect.x, thumbRect.y, thumbRect.width - 1, thumbRect.height - 1);
+                g.dispose();
+            }
+
+            @Override
+            public void paintFocus(Graphics g) {
+                // No dotted box.
+            }
+        });
+        return made;
+    }
+
+    // ---- The window -------------------------------------------------------------------------------
+
+    private static final int STEPS = 200;
+    private static final String[] PAGES = {"Setup", "Minecraft texture packs", "HD settings"};
+
+    private Game game;
+    private JFrame frame;
+    private JPanel pages;
+    private final List<Flat> pageButtons = new ArrayList<Flat>();
+    private JTextField folderField;
+    private JPanel factList;
+    private JLabel working;
+    private JTextArea packLog;
+    private JPanel packList;
+    private JTextField packField, fallbackField, nameField;
+    private final List<Flat> sizeButtons = new ArrayList<Flat>();
+    private String size;
+    private JLabel settingsNote;
+    private JCheckBox applyAtOnce;
+    private boolean showing;
+    private final Map<String, JSlider> sliders = new LinkedHashMap<String, JSlider>();
+    private final Map<String, JLabel> readings = new LinkedHashMap<String, JLabel>();
+    private final List<JButton> buttons = new ArrayList<JButton>();
+    /** The exact value each slider was last set to; a slider left where it was put keeps it. */
+    private final Map<String, Double> exact = new LinkedHashMap<String, Double>();
+
+    private App(Game game) {
+        this.game = game;
+    }
+
+    private void show() {
+        frame = new JFrame("DelverHD");
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        JPanel root = new JPanel(new BorderLayout(12, 12));
+        root.setBackground(BACK);
+        root.setBorder(BorderFactory.createEmptyBorder(16, 16, 14, 16));
+
+        JPanel head = clear(new BorderLayout(0, 6));
+        head.add(label("DelverHD", TEXT, Font.BOLD, 22f), BorderLayout.NORTH);
+        head.add(label("Sets Delver up for HD Delver, turns Minecraft resource packs into Delver texture mods, and tunes the HD effects.",
+                DIM, Font.PLAIN, 12.5f), BorderLayout.CENTER);
+        folderField = field();
+        folderField.setText(game.folder.getPath());
+        folderField.setEditable(false);
+        JPanel pick = clear(new BorderLayout(8, 0));
+        pick.add(label("Delver folder", DIM, Font.PLAIN, 12.5f), BorderLayout.WEST);
+        pick.add(folderField, BorderLayout.CENTER);
+        pick.add(button("Choose a folder...", false, this::chooseFolder), BorderLayout.EAST);
+
+        JPanel bar = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        for (int i = 0; i < PAGES.length; i++) {
+            final int page = i;
+            Flat tab = new Flat(PAGES[i], false);
+            tab.setFont(font(Font.BOLD, 13f));
+            tab.addActionListener(e -> select(page));
+            pageButtons.add(tab);
+            bar.add(tab);
+        }
+        working = label(" ", ACCENT_HOT, Font.PLAIN, 12.5f);
+        JPanel barRow = clear(new BorderLayout());
+        barRow.add(bar, BorderLayout.WEST);
+        barRow.add(working, BorderLayout.EAST);
+
+        JPanel top = clear(new BorderLayout(0, 12));
+        top.add(head, BorderLayout.NORTH);
+        top.add(pick, BorderLayout.CENTER);
+        top.add(barRow, BorderLayout.SOUTH);
+
+        pages = clear(new CardLayout());
+        pages.add(setupPage(), "0");
+        pages.add(packPage(), "1");
+        pages.add(settingsPage(), "2");
+
+        root.add(top, BorderLayout.NORTH);
+        root.add(pages, BorderLayout.CENTER);
+        frame.setContentPane(root);
+        frame.setSize(980, 780);
+        frame.setMinimumSize(new Dimension(820, 600));
+        frame.setLocationRelativeTo(null);
+        select(0);
+        refresh();
+        frame.setVisible(true);
+    }
+
+    private void select(int page) {
+        ((CardLayout) pages.getLayout()).show(pages, String.valueOf(page));
+        for (int i = 0; i < pageButtons.size(); i++) pageButtons.get(i).setChosen(i == page);
+    }
+
+    private void chooseFolder() {
+        JFileChooser chooser = new JFileChooser(game.folder);
+        chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+        chooser.setDialogTitle("The folder that holds delver.jar");
+        if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+        game = new Game(chooser.getSelectedFile());
+        folderField.setText(game.folder.getPath());
+        if (game.found()) REMEMBERED.put("game", game.folder.getPath());
+        refresh();
+    }
+
+    private JButton button(String text, boolean primary, Runnable action) {
+        JButton made = new Flat(text, primary);
+        made.addActionListener(e -> action.run());
+        buttons.add(made);
+        return made;
+    }
+
+    private void say(String message, int kind) {
+        JOptionPane.showMessageDialog(frame, message, "DelverHD", kind);
+    }
+
+    private interface Job {
+        void run() throws Exception;
+    }
+
+    /** Runs a job off the window's thread with the buttons held, then shows what went wrong, if anything. */
+    private void work(final String doing, boolean needsGameClosed, final Job job) {
+        if (!game.found()) {
+            say("Choose the folder that holds delver.jar first.", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        if (needsGameClosed && Game.running()) {
+            say("Delver is running. Close it first, then try again.", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        for (JButton each : buttons) each.setEnabled(false);
+        working.setText(doing + "...");
+        new SwingWorker<Void, Void>() {
+            private Exception problem;
+
+            @Override
+            protected Void doInBackground() {
+                try {
+                    job.run();
+                } catch (Exception failed) {
+                    problem = failed;
+                }
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                for (JButton each : buttons) each.setEnabled(true);
+                working.setText(problem == null ? doing + ": done" : " ");
+                refresh();
+                if (problem != null) say(doing + " did not finish:\n" + problem.getMessage(), JOptionPane.ERROR_MESSAGE);
+            }
+        }.execute();
+    }
+
+    private void refresh() {
+        refreshFacts();
+        refreshPacks();
+        refreshSettings();
+    }
+
+    // ---- Setup --------------------------------------------------------------------------------------
+
+    private Component setupPage() {
+        factList = clear(new GridBagLayout());
+
+        JPanel actions = clear(null);
+        actions.setLayout(new BoxLayout(actions, BoxLayout.Y_AXIS));
+        actions.add(action(button("Install or update everything", true, () -> work("Installing", true, () -> installEverything(game))),
+                "The loader, the HD Delver mod, the mod switched on, and the HD filter chosen."));
+        actions.add(Box.createVerticalStrut(8));
+        actions.add(action(button("Remove the loader", false, () -> work("Removing the loader", true, () -> game.removeLoader())),
+                "Puts the game's own delver.jar back. HD Delver then runs with its shader effects only."));
+        actions.add(Box.createVerticalStrut(6));
+        actions.add(action(button("Remove HD Delver", false, () -> work("Removing HD Delver", true, () -> game.removeHd())),
+                "Deletes the mod's folder. Choose another filter in the game's options afterwards."));
+
+        JTextArea about = words(
+                "The loader lets mods run code, which the newer HD effects need. It adds two small files to delver.jar and keeps "
+                + "the untouched jar beside it as delver.jar.original; none of the game's own code is changed.\n\n"
+                + "With the loader in, any mod you switch on that has a \"java\" folder runs as code, with the same access to your PC "
+                + "as the game. Only switch on mods you trust, Workshop ones included.\n\n"
+                + "A game update, or Steam's \"verify integrity of game files\", removes the loader. Come back here and install again.", DIM);
+
+        JPanel page = clear(new BorderLayout(0, 12));
+        JPanel upper = clear(new BorderLayout(0, 12));
+        upper.add(titled("What is in place", factList), BorderLayout.NORTH);
+        upper.add(titled("Do", actions), BorderLayout.CENTER);
+        page.add(upper, BorderLayout.NORTH);
+        page.add(titled("About the loader", about), BorderLayout.CENTER);
+        return page;
+    }
+
+    private static JPanel action(JButton button, String says) {
+        JPanel row = clear(new BorderLayout(12, 0));
+        JPanel holder = clear(new BorderLayout());
+        holder.setPreferredSize(new Dimension(250, button.getPreferredSize().height));
+        holder.add(button, BorderLayout.CENTER);
+        row.add(holder, BorderLayout.WEST);
+        row.add(label(says, DIM, Font.PLAIN, 12.5f), BorderLayout.CENTER);
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, button.getPreferredSize().height));
+        return row;
+    }
+
+    private void refreshFacts() {
+        factList.removeAll();
+        GridBagConstraints at = new GridBagConstraints();
+        at.anchor = GridBagConstraints.WEST;
+        at.insets = new Insets(3, 0, 3, 14);
+        int line = 0;
+        for (final Fact fact : facts(game)) {
+            at.gridy = line++;
+            at.gridx = 0;
+            at.weightx = 0;
+            factList.add(new JComponent() {
+                {
+                    setPreferredSize(new Dimension(10, 10));
+                }
+
+                @Override
+                protected void paintComponent(Graphics g0) {
+                    Graphics2D g = smooth(g0);
+                    g.setColor(fact.good ? GOOD : WANTING);
+                    g.fillOval(0, 0, 9, 9);
+                    g.dispose();
+                }
+            }, at);
+            at.gridx = 1;
+            factList.add(label(fact.about, TEXT, Font.PLAIN, 13f), at);
+            at.gridx = 2;
+            at.weightx = 1;
+            factList.add(label(fact.stands, fact.good ? DIM : WANTING, Font.PLAIN, 13f), at);
+        }
+        factList.revalidate();
+        factList.repaint();
+    }
+
+    // ---- Texture packs --------------------------------------------------------------------------------
+
+    private Component packPage() {
+        JPanel form = clear(new GridBagLayout());
+        GridBagConstraints at = new GridBagConstraints();
+        at.insets = new Insets(4, 0, 4, 10);
+        at.fill = GridBagConstraints.HORIZONTAL;
+        at.anchor = GridBagConstraints.WEST;
+        packField = field();
+        fallbackField = field();
+        nameField = field();
+        addField(form, at, 0, "Resource pack", packField, true);
+        addField(form, at, 1, "Fills gaps from (optional)", fallbackField, true);
+        addField(form, at, 2, "Mod name (optional)", nameField, false);
+        at.gridx = 0;
+        at.gridy = 3;
+        at.weightx = 0;
+        form.add(label("Texture size in pixels", TEXT, Font.PLAIN, 12.5f), at);
+        JPanel sizes = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        for (final String choice : new String[] {"As the pack is", "32", "64", "128"}) {
+            final Flat one = new Flat(choice, false);
+            one.addActionListener(e -> {
+                size = choice.length() > 3 ? null : choice;
+                for (Flat each : sizeButtons) each.setChosen(each == one);
+            });
+            one.setChosen(choice.length() > 3);
+            sizeButtons.add(one);
+            sizes.add(one);
+        }
+        at.gridx = 1;
+        at.fill = GridBagConstraints.NONE;
+        form.add(sizes, at);
+        at.gridy = 4;
+        at.insets = new Insets(10, 0, 0, 10);
+        form.add(button("Convert and install", true, this::convert), at);
+
+        packLog = new JTextArea();
+        packLog.setEditable(false);
+        packLog.setBackground(FIELD);
+        packLog.setForeground(TEXT);
+        packLog.setCaretColor(TEXT);
+        packLog.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
+        packLog.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        packLog.setText("A Minecraft Java Edition resource pack (.zip, folder or game .jar) becomes a Delver mod that repaints\n"
+                + "walls, floors, ceilings, sprites and items. Pick the pack, then Convert and install. A pack that doesn't\n"
+                + "cover every block can take the rest from a second pack, such as the default one.\n");
+
+        packList = clear(null);
+        packList.setLayout(new BoxLayout(packList, BoxLayout.Y_AXIS));
+        JScrollPane list = scroll(packList, CARD);
+        list.setPreferredSize(new Dimension(100, 110));
+
+        JPanel page = clear(new BorderLayout(0, 12));
+        page.add(titled("Convert a pack", form), BorderLayout.NORTH);
+        page.add(titled("Progress", scroll(packLog, FIELD)), BorderLayout.CENTER);
+        page.add(titled("Converted packs in the game (tick to switch on)", list), BorderLayout.SOUTH);
+        return page;
+    }
+
+    private void addField(JPanel form, GridBagConstraints at, int line, String name, final JTextField field, boolean browse) {
+        at.gridy = line;
+        at.gridx = 0;
+        at.weightx = 0;
+        form.add(label(name, TEXT, Font.PLAIN, 12.5f), at);
+        at.gridx = 1;
+        at.weightx = 1;
+        form.add(field, at);
+        if (!browse) return;
+        at.gridx = 2;
+        at.weightx = 0;
+        form.add(button("Choose a file...", false, () -> {
+            JFileChooser chooser = new JFileChooser(REMEMBERED.get("packs", System.getProperty("user.home")));
+            chooser.setFileSelectionMode(JFileChooser.FILES_AND_DIRECTORIES);
+            if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+            field.setText(chooser.getSelectedFile().getPath());
+            REMEMBERED.put("packs", chooser.getSelectedFile().getParent());
+        }), at);
+    }
+
+    private void convert() {
+        final List<String> arguments = new ArrayList<String>();
+        if (packField.getText().trim().isEmpty()) {
+            say("Pick a resource pack first.", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        arguments.add(packField.getText().trim());
+        if (!fallbackField.getText().trim().isEmpty()) arguments.add(fallbackField.getText().trim());
+        arguments.add("--game");
+        arguments.add(game.folder.getPath());
+        arguments.add("--out");
+        arguments.add(new File(game.folder, "mods").getPath());
+        if (!nameField.getText().trim().isEmpty()) {
+            arguments.add("--name");
+            arguments.add(nameField.getText().trim());
+        }
+        if (size != null) {
+            arguments.add("--size");
+            arguments.add(size);
+        }
+        packLog.setText("");
+        work("Converting", true, () -> {
+            PrintStream before = System.out;
+            System.setOut(new PrintStream(new OutputStream() {
+                private final StringBuilder line = new StringBuilder();
+
+                @Override
+                public void write(int b) {
+                    line.append((char) b);
+                    if (b == '\n') {
+                        final String text = line.toString();
+                        line.setLength(0);
+                        SwingUtilities.invokeLater(() -> packLog.append(text));
+                    }
+                }
+            }, true));
+            try {
+                int result = mcpack2delver.Main.run(arguments.toArray(new String[0]));
+                if (result != 0) throw new IOException("the converter stopped; see the text in the window");
+            } finally {
+                System.setOut(before);
+            }
+        });
+    }
+
+    private void refreshPacks() {
+        packList.removeAll();
+        File[] mods = new File(game.folder, "mods").listFiles();
+        int shown = 0;
+        if (mods != null) {
+            for (final File mod : mods) {
+                // The converter leaves a report in each mod it writes.
+                if (!mod.isDirectory() || !new File(mod, "mcpack2delver-report.txt").isFile()) continue;
+                final String key = "mods/" + mod.getName();
+                final JCheckBox box = tick(mod.getName(), game.modEnabled(key));
+                box.addActionListener(e -> {
+                    try {
+                        game.setModEnabled(key, box.isSelected());
+                    } catch (IOException problem) {
+                        say(problem.getMessage(), JOptionPane.ERROR_MESSAGE);
+                    }
+                });
+                packList.add(box);
+                shown++;
+            }
+        }
+        if (shown == 0) packList.add(label("None yet.", DIM, Font.PLAIN, 12.5f));
+        packList.revalidate();
+        packList.repaint();
+    }
+
+    // ---- HD settings ----------------------------------------------------------------------------------
+
+    private Component settingsPage() {
+        JPanel presets = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        for (final String name : new String[] {"low", "medium", "high"}) {
+            presets.add(button(Character.toUpperCase(name.charAt(0)) + name.substring(1), false, () -> {
+                try {
+                    showValues(Settings.preset(name));
+                    settingsNote.setForeground(WANTING);
+                    settingsNote.setText("Preset shown; press Apply to use it.");
+                } catch (IOException problem) {
+                    say(problem.getMessage(), JOptionPane.ERROR_MESSAGE);
+                }
+            }));
+        }
+        presets.add(label("   High is what the mod comes with. A preset is applied when you press Apply.", DIM, Font.PLAIN, 12.5f));
+        settingsNote = label(" ", WANTING, Font.PLAIN, 12.5f);
+        JPanel quality = clear(new BorderLayout(0, 8));
+        quality.add(presets, BorderLayout.NORTH);
+        quality.add(settingsNote, BorderLayout.SOUTH);
+
+        JPanel list = clear(new GridBagLayout());
+        GridBagConstraints at = new GridBagConstraints();
+        at.insets = new Insets(1, 0, 1, 12);
+        at.anchor = GridBagConstraints.WEST;
+        String group = null;
+        int line = 0;
+        for (final Settings.Setting setting : Settings.ALL) {
+            if (!setting.group.equals(group)) {
+                group = setting.group;
+                JLabel title = label(group.toUpperCase(Locale.ROOT), ACCENT_HOT, Font.BOLD, 11f);
+                title.setBorder(BorderFactory.createEmptyBorder(line == 0 ? 0 : 12, 0, 3, 0));
+                at.gridx = 0;
+                at.gridy = line++;
+                at.gridwidth = 4;
+                list.add(title, at);
+                at.gridwidth = 1;
+            }
+            JLabel name = label(setting.label + (setting.needsLoader ? " *" : ""), TEXT, Font.PLAIN, 12.5f);
+            name.setToolTipText(setting.hint);
+            final JSlider slider = slider();
+            slider.setToolTipText(setting.hint);
+            slider.setPreferredSize(new Dimension(280, 22));
+            final JLabel reading = label("", TEXT, Font.BOLD, 12.5f);
+            reading.setHorizontalAlignment(JLabel.RIGHT);
+            reading.setPreferredSize(new Dimension(52, name.getPreferredSize().height));
+            slider.addChangeListener(e -> {
+                double value = valueOf(setting, slider);
+                reading.setText(value <= 0 && setting.low <= 0 ? "off" : Settings.number(Math.round(value * 1000) / 1000.0));
+                if (!showing && !slider.getValueIsAdjusting() && applyAtOnce != null && applyAtOnce.isSelected()) applyOne(setting, value);
+            });
+            at.gridy = line++;
+            at.gridx = 0;
+            list.add(name, at);
+            at.gridx = 1;
+            list.add(slider, at);
+            at.gridx = 2;
+            list.add(reading, at);
+            at.gridx = 3;
+            at.weightx = 1;
+            list.add(label(setting.hint, DIM, Font.PLAIN, 12f), at);
+            at.weightx = 0;
+            sliders.put(setting.name, slider);
+            readings.put(setting.name, reading);
+        }
+        at.gridy = line;
+        at.weighty = 1;
+        list.add(new JLabel(), at);
+        JPanel padded = new JPanel(new BorderLayout());
+        padded.setBackground(CARD);
+        padded.add(list, BorderLayout.CENTER);
+
+        JPanel foot = clear(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        foot.add(button("Apply", true, () -> {
+            final Map<String, Double> values = new LinkedHashMap<String, Double>();
+            for (Settings.Setting setting : Settings.ALL) values.put(setting.name, valueOf(setting, sliders.get(setting.name)));
+            work("Applying the settings", false, () -> Settings.apply(game, values));
+        }));
+        foot.add(button("Undo changes", false, this::refreshSettings));
+        applyAtOnce = tick("Apply as I move a slider", true);
+        foot.add(applyAtOnce);
+        foot.add(label("Shows at once in a running game with the loader; otherwise at its next start.   * needs the loader",
+                DIM, Font.PLAIN, 12f));
+
+        JPanel page = clear(new BorderLayout(0, 12));
+        page.add(titled("Quality", quality), BorderLayout.NORTH);
+        page.add(titled("Strengths", scroll(padded, CARD)), BorderLayout.CENTER);
+        page.add(foot, BorderLayout.SOUTH);
+        return page;
+    }
+
+    private static int stepOf(Settings.Setting setting, double value) {
+        int step = (int) Math.round((value - setting.low) / (setting.high - setting.low) * STEPS);
+        return Math.max(0, Math.min(STEPS, step));
+    }
+
+    private double valueOf(Settings.Setting setting, JSlider slider) {
+        Double set = exact.get(setting.name);
+        if (set != null && stepOf(setting, set) == slider.getValue()) return set;
+        return setting.low + (setting.high - setting.low) * slider.getValue() / STEPS;
+    }
+
+    /** One slider let go of: written at once, with no dialogs, so the game beside the app shows it. */
+    private void applyOne(Settings.Setting setting, double value) {
+        if (!game.found() || game.hdVersion() == null) return;
+        try {
+            Map<String, Double> one = new LinkedHashMap<String, Double>();
+            one.put(setting.name, value);
+            Settings.apply(game, one);
+            exact.put(setting.name, value);
+            settingsNote.setForeground(GOOD);
+            settingsNote.setText(setting.label + " set to " + readings.get(setting.name).getText() + ".");
+        } catch (IOException problem) {
+            settingsNote.setForeground(WANTING);
+            settingsNote.setText("Not applied: " + problem.getMessage());
+        }
+    }
+
+    private void showValues(Map<String, Double> values) {
+        showing = true;
+        try {
+            for (Settings.Setting setting : Settings.ALL) {
+                Double value = values.get(setting.name);
+                if (value == null) continue;
+                JSlider slider = sliders.get(setting.name);
+                exact.put(setting.name, value);
+                slider.setValue(stepOf(setting, value));
+                // A slider already at that step tells no one, so set the reading here too.
+                for (javax.swing.event.ChangeListener each : slider.getChangeListeners()) {
+                    each.stateChanged(new javax.swing.event.ChangeEvent(slider));
+                }
+            }
+        } finally {
+            showing = false;
+        }
+    }
+
+    private void refreshSettings() {
+        boolean installed = game.found() && game.hdVersion() != null;
+        Map<String, Double> values = new LinkedHashMap<String, Double>();
+        boolean missing = false;
+        for (Settings.Setting setting : Settings.ALL) {
+            Double value = installed ? Settings.installed(game, setting) : null;
+            if (value == null) {
+                missing = installed;
+                try {
+                    value = Settings.shipped(setting);
+                } catch (IOException none) {
+                    value = setting.low;
+                }
+            }
+            values.put(setting.name, value);
+        }
+        showValues(values);
+        for (JSlider slider : sliders.values()) slider.setEnabled(installed);
+        settingsNote.setForeground(WANTING);
+        if (!installed) settingsNote.setText("HD Delver is not installed yet; install it from Setup to change these.");
+        else if (missing) settingsNote.setText("The installed HD Delver is older than this app; install it again from Setup to get every setting.");
+        else if (!game.loaderInstalled()) settingsNote.setText("The loader is not installed, so the settings marked * do nothing for now.");
+        else settingsNote.setText(" ");
+    }
+
+    // ---- For checking the window without clicking through it ----------------------------------------
+
+    private void takePictures(final File folder) throws Exception {
+        folder.mkdirs();
+        for (int i = 0; i < PAGES.length; i++) {
+            final int page = i;
+            SwingUtilities.invokeAndWait(() -> select(page));
+            Thread.sleep(400);
+            SwingUtilities.invokeAndWait(() -> {
+                Component all = frame.getContentPane();
+                BufferedImage picture = new BufferedImage(all.getWidth(), all.getHeight(), BufferedImage.TYPE_INT_RGB);
+                all.paint(picture.getGraphics());
+                try {
+                    ImageIO.write(picture, "png", new File(folder, "tab-" + (page + 1) + ".png"));
+                } catch (IOException problem) {
+                    System.err.println(problem);
+                }
+            });
+        }
+        System.exit(0);
+    }
+}

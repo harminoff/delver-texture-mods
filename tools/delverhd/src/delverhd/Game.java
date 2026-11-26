@@ -1,0 +1,304 @@
+package delverhd;
+
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.jar.Attributes;
+import java.util.jar.JarFile;
+import java.util.jar.Manifest;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
+
+/** Everything the app does to a Delver folder. Nothing here shows a window. */
+final class Game {
+    static final String DEFAULT_FOLDER = "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Delver";
+    static final String LOADER_MAIN = "delvermods.loader.Boot";
+    static final String HD_MOD = "mods/HDDelver";
+    static final String HD_FILTER = "post_filter_HD";
+
+    final File folder;
+
+    Game(File folder) {
+        this.folder = folder;
+    }
+
+    boolean found() {
+        return new File(folder, "delver.jar").isFile();
+    }
+
+    File jar() {
+        return new File(folder, "delver.jar");
+    }
+
+    File backup() {
+        return new File(folder, "delver.jar.original");
+    }
+
+    File hdFolder() {
+        return new File(folder, "mods/HDDelver");
+    }
+
+    /** Whether Delver itself seems to be running. Only known on Windows; elsewhere the answer is no. */
+    static boolean running() {
+        try {
+            Process list = new ProcessBuilder("tasklist", "/FI", "IMAGENAME eq delver.exe", "/NH").redirectErrorStream(true).start();
+            BufferedReader reader = new BufferedReader(new InputStreamReader(list.getInputStream()));
+            boolean seen = false;
+            for (String line = reader.readLine(); line != null; line = reader.readLine()) {
+                if (line.toLowerCase().contains("delver.exe")) seen = true;
+            }
+            list.waitFor();
+            return seen;
+        } catch (Exception unknown) {
+            return false;
+        }
+    }
+
+    // ---- The code mod loader ----------------------------------------------------------------------
+
+    private static String mainClassOf(File jar) throws IOException {
+        JarFile opened = new JarFile(jar);
+        try {
+            Manifest manifest = opened.getManifest();
+            return manifest == null ? null : manifest.getMainAttributes().getValue(Attributes.Name.MAIN_CLASS);
+        } finally {
+            opened.close();
+        }
+    }
+
+    boolean loaderInstalled() {
+        try {
+            return LOADER_MAIN.equals(mainClassOf(jar()));
+        } catch (IOException unreadable) {
+            return false;
+        }
+    }
+
+    /** Whether the loader in the game's jar is, byte for byte, the one this app carries. */
+    boolean loaderCurrent() {
+        if (!loaderInstalled() || !backup().isFile()) return false;
+        try {
+            JarFile opened = new JarFile(jar());
+            try {
+                for (String path : Payload.under("loader/")) {
+                    ZipEntry entry = opened.getEntry(path.substring("loader/".length()));
+                    if (entry == null) return false;
+                    java.io.ByteArrayOutputStream there = new java.io.ByteArrayOutputStream();
+                    InputStream in = opened.getInputStream(entry);
+                    try {
+                        Payload.copy(in, there);
+                    } finally {
+                        in.close();
+                    }
+                    if (!java.util.Arrays.equals(there.toByteArray(), Payload.bytes(path))) return false;
+                }
+                return true;
+            } finally {
+                opened.close();
+            }
+        } catch (IOException unreadable) {
+            return false;
+        }
+    }
+
+    /**
+     * Adds the loader's classes to delver.jar and makes one of them the game's starting point. The
+     * untouched jar is kept beside it. No class of the game is changed or copied anywhere else.
+     */
+    void installLoader() throws IOException {
+        File jar = jar(), backup = backup();
+        if (loaderCurrent()) return;   // already in, and the same as this app's
+        // An unpatched jar is the game's own, perhaps newer than an old backup after an update.
+        if (!loaderInstalled()) Files.copy(jar.toPath(), backup.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        if (!backup.isFile()) throw new IOException("the loader is installed but its backup, " + backup.getName() + ", is gone");
+        String gameMain = mainClassOf(backup);
+        if (gameMain == null || LOADER_MAIN.equals(gameMain)) {
+            throw new IOException(backup.getName() + " is not the game's own jar; use Steam's 'verify integrity of game files' and try again");
+        }
+
+        File work = new File(folder, "delver.jar.new");
+        ZipInputStream in = new ZipInputStream(new FileInputStream(backup));
+        ZipOutputStream out = new ZipOutputStream(new FileOutputStream(work));
+        try {
+            Manifest manifest = null;
+            for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+                String name = entry.getName();
+                if (name.equalsIgnoreCase("META-INF/MANIFEST.MF")) {
+                    manifest = new Manifest(in);
+                    continue;
+                }
+                if (name.startsWith("delvermods/loader/")) continue;
+                out.putNextEntry(new ZipEntry(name));
+                Payload.copy(in, out);
+                out.closeEntry();
+            }
+            if (manifest == null) manifest = new Manifest();
+            manifest.getMainAttributes().put(Attributes.Name.MANIFEST_VERSION, "1.0");
+            manifest.getMainAttributes().put(Attributes.Name.MAIN_CLASS, LOADER_MAIN);
+            out.putNextEntry(new ZipEntry("META-INF/MANIFEST.MF"));
+            manifest.write(out);
+            out.closeEntry();
+            for (String path : Payload.under("loader/")) {
+                out.putNextEntry(new ZipEntry(path.substring("loader/".length())));
+                out.write(Payload.bytes(path));
+                out.closeEntry();
+            }
+        } finally {
+            in.close();
+            out.close();
+        }
+        replace(work, jar);
+    }
+
+    void removeLoader() throws IOException {
+        if (!loaderInstalled()) return;
+        if (!backup().isFile()) throw new IOException("no backup to put back; use Steam's 'verify integrity of game files'");
+        File work = new File(folder, "delver.jar.new");
+        Files.copy(backup().toPath(), work.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        replace(work, jar());
+        Files.delete(backup().toPath());
+    }
+
+    private static void replace(File work, File jar) throws IOException {
+        try {
+            Files.move(work.toPath(), jar.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException held) {
+            Files.deleteIfExists(work.toPath());
+            throw new IOException("could not replace " + jar.getName() + " because another program has it open. Close Delver, and any tool "
+                    + "that works on the game such as a mod importer, then try again.");
+        }
+    }
+
+    // ---- The HD Delver mod ------------------------------------------------------------------------
+
+    /** null when not installed, otherwise its version line (the build's date and time). */
+    String hdVersion() {
+        File version = new File(hdFolder(), "version.txt");
+        if (!version.isFile()) return hdFolder().isDirectory() ? "an older copy" : null;
+        try {
+            return read(version).trim();
+        } catch (IOException unreadable) {
+            return "an unreadable copy";
+        }
+    }
+
+    static String payloadVersion() {
+        try {
+            return Payload.text("HDDelver/version.txt").trim();
+        } catch (IOException missing) {
+            return "unknown";
+        }
+    }
+
+    /** Puts the app's copy of the mod in place, keeping the settings chosen in this app. */
+    void installHd() throws IOException {
+        File mod = hdFolder();
+        File kept = new File(mod, Settings.FILE);
+        String chosen = kept.isFile() ? read(kept) : null;
+        delete(mod);
+        Payload.extract("HDDelver/", mod);
+        if (chosen != null) {
+            write(kept, chosen);
+            Settings.applySaved(this);
+        }
+    }
+
+    void removeHd() throws IOException {
+        delete(hdFolder());
+    }
+
+    private static void delete(File file) throws IOException {
+        if (!file.exists()) return;
+        File[] inside = file.listFiles();
+        if (inside != null) for (File each : inside) delete(each);
+        Files.delete(file.toPath());
+    }
+
+    // ---- The game's list of mods and its options ----------------------------------------------------
+
+    private File modList() {
+        return new File(folder, "save/modslist.dat");
+    }
+
+    private File options() {
+        return new File(folder, "save/options.txt");
+    }
+
+    /** The game treats a mod it has no line for as switched on. */
+    boolean modEnabled(String mod) {
+        try {
+            if (!modList().isFile()) return true;
+            Matcher line = Pattern.compile(Pattern.quote("\"" + mod + "\"") + "\\s*:\\s*(true|false)").matcher(read(modList()));
+            return !line.find() || line.group(1).equals("true");
+        } catch (IOException unreadable) {
+            return true;
+        }
+    }
+
+    void setModEnabled(String mod, boolean enabled) throws IOException {
+        File list = modList();
+        if (!list.isFile()) {
+            if (enabled) return;
+            list.getParentFile().mkdirs();
+            write(list, "{\n\"modsEnabled\": {\n    \"" + mod + "\": false\n}\n}");
+            return;
+        }
+        write(list, withValue(read(list), "\"modsEnabled\"\\s*:\\s*\\{", "\"" + mod + "\"", String.valueOf(enabled), "    "));
+    }
+
+    /** Whether post processing is on with the HD filter chosen, which the filter's effects need. */
+    boolean filterChosen() {
+        try {
+            if (!options().isFile()) return false;
+            String text = read(options());
+            return text.matches("(?s).*\"enablePostProcessing\"\\s*:\\s*true.*")
+                    && text.matches("(?s).*\"postProcessFilter\"\\s*:\\s*\"?" + HD_FILTER + "\"?.*");
+        } catch (IOException unreadable) {
+            return false;
+        }
+    }
+
+    void chooseFilter() throws IOException {
+        File options = options();
+        String text = options.isFile() ? read(options) : "{\n}";
+        text = withValue(text, "^\\s*\\{", "\"enablePostProcessing\"", "true", "");
+        text = withValue(text, "^\\s*\\{", "\"postProcessFilter\"", "\"" + HD_FILTER + "\"", "");
+        options.getParentFile().mkdirs();
+        write(options, text);
+    }
+
+    /**
+     * Sets "key": value in the game's own loose JSON: replaces the value where the key is, and otherwise
+     * adds a line just inside the brace that the opening pattern ends with.
+     */
+    private static String withValue(String text, String opening, String key, String value, String indent) throws IOException {
+        Matcher present = Pattern.compile("(" + Pattern.quote(key) + "\\s*:\\s*)(\"[^\"]*\"|[^,\\s}]+)").matcher(text);
+        if (present.find()) return text.substring(0, present.start(2)) + value + text.substring(present.end(2));
+        Matcher brace = Pattern.compile(opening).matcher(text);
+        if (!brace.find()) throw new IOException("the game's file is not laid out as expected; nothing was changed");
+        int at = brace.end();
+        boolean empty = text.substring(at).trim().startsWith("}");
+        return text.substring(0, at) + "\n" + indent + key + ": " + value + (empty ? "" : ",") + text.substring(at);
+    }
+
+    // ---- Files --------------------------------------------------------------------------------------
+
+    static String read(File file) throws IOException {
+        return new String(Files.readAllBytes(file.toPath()), "UTF-8");
+    }
+
+    static void write(File file, String text) throws IOException {
+        InputStream in = new ByteArrayInputStream(text.getBytes("UTF-8"));
+        Files.copy(in, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+    }
+}
