@@ -1,0 +1,474 @@
+// HD Delver: the "HD" full-screen filter. Shade in corners and crevices, shadows and hazy air in
+// torchlight, dust drifting in it, air wavering over flames and lava, mist lying on the floor, light passed on between surfaces, floors that mirror the room, glow round bright things,
+// clearer detail, a film-like response to light, a little more colour, darker corners.
+//
+// The game hands a filter the finished picture (u_texture), three blurred quarter-size copies of it
+// (u_texture1 widest, u_texture3 narrowest) and how bright it is where the player stands
+// (u_eyeAdaptation, 0 in the dark to about 1 in full light). It gives no depth; the mod's code half
+// (src/hddelver, run by a code mod loader) adds it. Without a loader u_depthOn stays 0 and the corner
+// shading is skipped.
+#ifdef GL_ES
+precision mediump float;
+#endif
+
+varying vec4 v_color;
+varying vec2 v_texCoords;
+
+uniform sampler2D u_texture;
+uniform sampler2D u_texture1;
+uniform sampler2D u_texture2;
+uniform sampler2D u_texture3;
+
+uniform vec2 u_resolution;
+uniform float u_eyeAdaptation;
+
+// From the mod's code half. u_lens is the camera's near and far distances and the tangent of half
+// its view angle across and up; u_fogReach is where the level's fog becomes solid.
+uniform sampler2D u_depth;
+uniform float u_depthOn;
+uniform vec4 u_lens;
+uniform float u_fogReach;
+// Also from the code half: where the level's nearest fixed lights (torches, lamps) are as the eye sees
+// them (across, up, away), nearest first, their colour, and in the colour's alpha their range.
+uniform vec3 u_TorchAt[8];
+uniform vec4 u_TorchColour[8];
+uniform float u_TorchCount;
+// Which way is up in the level, as the eye sees it; all zero without the code half.
+uniform vec3 u_up;
+// How high the eye is above where the mist lies (the lowest floor near by), in tiles, and the colour
+// of the level's fog.
+uniform float u_eyeHeight;
+uniform vec3 u_fogTone;
+// Where the eye is in the level, how to turn a direction seen from the eye into one in the level,
+// and the game's clock in seconds: for things that stay put in the level as the eye moves.
+uniform vec3 u_eyeAt;
+uniform mat3 u_toWorld;
+uniform float u_clock;
+// The nearest flames and lava as the eye sees them (across, up, away), and in w how wide each is.
+uniform vec4 u_HeatAt[8];
+uniform float u_HeatCount;
+
+// The strength of each effect. 0 switches one off.
+const float c_clarity = 0.30;     // local contrast: the picture against its narrow blur
+const float c_glow = 0.85;        // light spilling from bright things
+const float c_glowFrom = 0.42;    // how bright something must be to glow
+const float c_film = 0.65;        // how much of the film-like curve to apply
+const float c_exposure = 1.45;    // brightness going into that curve
+const float c_colour = 1.14;      // 1 leaves colour as it is
+const float c_corners = 0.30;     // how much darker the corners get
+const float c_occlusion = 3.2;    // shade where surfaces meet (needs the code half)
+const float c_occlusionReach = 0.9;   // how far, in tiles, a surface shades its neighbours
+const float c_haze = 0.020;       // glow in the air round torches (needs the code half); 0 switches it off
+const float c_shafts = 0.85;      // how far things standing in front of a torch cut into that glow
+const float c_shadows = 0.75;     // how dark the shadows are that things cast in torchlight; 0 switches them off
+const float c_wet = 0.35;         // how strongly floors mirror the room (needs the code half); 0 switches it off
+const float c_wetReach = 7.0;     // how far away, in tiles, something can be and still show in a floor
+const float c_bounce = 1.5;       // how much light and colour a surface picks up from lit ones beside it; 0 switches it off
+const float c_bounceReach = 1.8;  // how far, in tiles, that light carries
+const float c_mist = 0.15;        // how thick the mist lying on the floor is (needs the code half); 0 switches it off
+const float c_mistHeight = 0.35;  // how high above the floor, in tiles, the mist thins to about a third
+const float c_dust = 1.6;         // how bright the dust drifting in torchlight is (needs the code half); 0 switches it off
+const float c_shimmer = 1.0;      // how much the air wavers above flames and lava (needs the code half); 0 switches it off
+const float c_shadowReach = 2.5;  // how far, in tiles, from a surface something can be and still shade it
+
+// Light above a threshold, squared so that it comes in gently.
+vec3 bright(vec3 colour) {
+    vec3 over = max(colour - c_glowFrom, 0.0) / (1.0 - c_glowFrom);
+    return over * over;
+}
+
+// The ACES film curve as fitted by Krzysztof Narkowicz: soft shoulder, firm toe.
+vec3 film(vec3 x) {
+    return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
+}
+
+// A fixed fine pattern, one value per pixel, used to break up bands in dark gradients.
+float pattern(vec2 pixel) {
+    return fract(sin(dot(pixel, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+// How far from the eye the surface at a point on the screen is, in tiles.
+float distanceAt(vec2 at) {
+    float depth = texture2D(u_depth, at).r * 2.0 - 1.0;
+    return 2.0 * u_lens.x * u_lens.y / (u_lens.y + u_lens.x - depth * (u_lens.y - u_lens.x));
+}
+
+// Where that surface is, with the eye at the origin looking along z.
+vec3 placeAt(vec2 at) {
+    float away = distanceAt(at);
+    return vec3((at * 2.0 - 1.0) * u_lens.zw * away, away);
+}
+
+// A fixed value between 0 and 1 for each pixel, used to stagger samples so that steps don't show.
+float grain(vec2 at) {
+    return fract(52.9829189 * fract(dot(at * u_resolution, vec2(0.06711056, 0.00583715))));
+}
+
+// Where on the screen a place in front of the eye is seen.
+vec2 screenOf(vec3 place) {
+    return place.xy / (place.z * u_lens.zw) * 0.5 + 0.5;
+}
+
+// Which way the surface at a point faces, from its neighbours; of each pair the one on the same surface.
+vec3 facingAt(vec2 at, vec3 here) {
+    vec2 texel = 1.0 / u_resolution;
+    vec3 left = here - placeAt(at - vec2(texel.x, 0.0));
+    vec3 right = placeAt(at + vec2(texel.x, 0.0)) - here;
+    vec3 below = here - placeAt(at - vec2(0.0, texel.y));
+    vec3 above = placeAt(at + vec2(0.0, texel.y)) - here;
+    vec3 across = abs(left.z) < abs(right.z) ? left : right;
+    vec3 up = abs(below.z) < abs(above.z) ? below : above;
+    vec3 normal = normalize(cross(across, up));
+    return dot(normal, here) > 0.0 ? -normal : normal;
+}
+
+// 1 in the open, less where nearby surfaces close in: the foot of a wall, a corner, a doorway.
+float openness(vec2 at, vec3 here, vec3 normal) {
+    // Look round in a spiral, turned differently at each pixel so the pattern doesn't show.
+    vec2 reach = min(c_occlusionReach / (here.z * 2.0 * u_lens.zw), vec2(0.12));
+    float turn = grain(at) * 6.2831853;
+    float closed = 0.0;
+    for (int i = 0; i < 12; i++) {
+        float part = (float(i) + 0.5) / 12.0;
+        float angle = turn + float(i) * 2.3999632;
+        vec3 to = placeAt(at + vec2(cos(angle), sin(angle)) * sqrt(part) * reach) - here;
+        float span = length(to);
+        float facing = max(dot(normal, to) / max(span, 0.0001) - 0.12, 0.0);
+        closed += facing * (1.0 - smoothstep(0.35 * c_occlusionReach, c_occlusionReach, span));
+    }
+    return clamp(1.0 - c_occlusion * closed / 12.0, 0.0, 1.0);
+}
+
+// Light passed on by nearby surfaces: a wall beside a lit floor picks up some of the floor's light
+// and colour, a corner by lava glows red. The surfaces round a point that it faces are looked up in
+// the picture (a softened copy, so single texels don't sparkle) and what they show is gathered.
+vec3 bounced(vec2 at, vec3 here, vec3 normal) {
+    vec2 reach = min(c_bounceReach / (here.z * 2.0 * u_lens.zw), vec2(0.2));
+    float turn = grain(at + 0.53) * 6.2831853;
+    vec3 gathered = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+        float part = (float(i) + 0.5) / 8.0;
+        float angle = turn + float(i) * 2.3999632;
+        vec2 on = at + vec2(cos(angle), sin(angle)) * sqrt(part) * reach;
+        vec3 to = placeAt(on) - here;
+        float span = length(to);
+        float facing = max(dot(normal, to) / max(span, 0.0001), 0.0);
+        float carries = facing * (1.0 - smoothstep(0.3 * c_bounceReach, c_bounceReach, span));
+        gathered += texture2D(u_texture3, on).rgb * carries;
+    }
+    return gathered / 8.0;
+}
+
+// How much of a point is veiled by mist lying on the floor: 0 none, 1 hidden. The mist is thickest at
+// the floor and thins upwards; how much of it a line of sight passes through has an exact sum.
+float veiled(vec3 here, float reachOfSight) {
+    float fall = 1.0 / c_mistHeight;
+    float climb = dot(normalize(here), u_up) * reachOfSight;   // how far the point is above the eye
+    // Pits and lava beds lie far below the floor; the mist stops at the floor all the same.
+    if (climb < -(u_eyeHeight + 0.3)) {
+        reachOfSight *= (u_eyeHeight + 0.3) / -climb;
+        climb = -(u_eyeHeight + 0.3);
+    }
+    float through = fall * climb;
+    float spread = abs(through) < 0.001 ? 1.0 : (1.0 - exp(-through)) / through;
+    float thickness = c_mist * exp(-fall * u_eyeHeight) * reachOfSight * spread;
+    return 1.0 - exp(-thickness);
+}
+
+float chance(vec3 seed) {
+    return fract(sin(dot(seed, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+}
+
+// Dust drifting in the air, seen only where torchlight catches it. The specks have fixed places in
+// the level, so they stay put as the eye moves: the line of sight is met with a stack of sheets
+// across whichever of the level's three directions it runs most along, and each sheet is ruled into
+// cells, about a third of which hold one slowly wandering speck.
+vec3 dust(vec2 at, float reachOfSight) {
+    vec3 sight = normalize(vec3((at * 2.0 - 1.0) * u_lens.zw, 1.0));
+    vec3 d = u_toWorld * sight;
+    vec3 e = u_eyeAt;
+    vec3 size = abs(d);
+    float which = 0.0;
+    if (size.x >= size.y && size.x >= size.z) { d = d.yzx; e = e.yzx; which = 1.0; }
+    else if (size.y >= size.z) { d = d.zxy; e = e.zxy; which = 2.0; }
+    const float apart = 0.3;     // between sheets, in tiles
+    const float cellSize = 0.2;  // a cell of a sheet, in tiles
+    float way = d.z < 0.0 ? -1.0 : 1.0;
+    float first = (way > 0.0 ? ceil(e.z / apart) : floor(e.z / apart)) * apart;
+    vec3 sum = vec3(0.0);
+    for (int k = 0; k < 10; k++) {
+        float sheet = first + way * apart * float(k);
+        float along = (sheet - e.z) / d.z;
+        if (along > reachOfSight || along > 5.0) break;
+        if (along < 0.25) continue;
+        vec2 on = (e.xy + d.xy * along) / cellSize;
+        vec2 cell = floor(on);
+        vec3 id = vec3(cell, sheet * 13.0 + which * 57.0);
+        float has = chance(id);
+        if (has > 0.3) continue;
+        vec2 centre = cell + 0.5 + 0.3 * vec2(sin(u_clock * (0.2 + 0.3 * chance(id + 1.0)) + has * 40.0),
+                                               cos(u_clock * (0.15 + 0.25 * chance(id + 2.0)) + has * 17.0));
+        float off = length(on - centre) * cellSize;
+        // A speck is never drawn smaller than about a pixel; one made bigger to be seen is made fainter.
+        float real = 0.004 + 0.006 * chance(id + 3.0);
+        float shown = max(real, along * u_lens.w / 700.0);
+        float speck = (1.0 - smoothstep(shown * 0.4, shown, off)) * min(real * real / (shown * shown) * 6.0, 1.0);
+        if (speck <= 0.0) continue;
+        vec3 place = sight * along;
+        vec3 light = vec3(0.0);
+        for (int i = 0; i < 4; i++) {
+            if (float(i) < u_TorchCount) {
+                float near = max(1.0 - length(u_TorchAt[i] - place) / (u_TorchColour[i].a * 0.55), 0.0);
+                light += min(u_TorchColour[i].rgb, vec3(1.0)) * near * near;
+            }
+        }
+        sum += light * speck * (0.6 + 0.4 * sin(u_clock * 1.7 + has * 90.0));
+    }
+    return sum;
+}
+
+// How much of the torchlight falling on a surface is blocked by something on screen between it and
+// the torch: 0 none, 1 all. A line is walked from the surface towards each of the nearest torches and
+// counts as blocked where it passes behind what the eye sees there.
+float shadowed(vec2 at, vec3 here, vec3 normal) {
+    float jitter = grain(at + 0.37);
+    float total = 0.12;   // a little light that no torch accounts for, so far-off torches shade faintly
+    float dark = 0.0;
+    vec3 from = here + normal * (0.03 + 0.01 * here.z);
+    float slack = 0.02 + 0.012 * here.z;
+    for (int i = 0; i < 4; i++) {
+        if (float(i) < u_TorchCount) {
+            vec3 toTorch = u_TorchAt[i] - from;
+            float span = max(length(toTorch), 0.0001);
+            vec3 direction = toTorch / span;
+            float near = max(1.0 - span / u_TorchColour[i].a, 0.0);
+            float share = near * near * dot(u_TorchColour[i].rgb, vec3(0.3333))
+                        * smoothstep(-0.05, 0.15, dot(normal, direction));
+            total += share;
+            // Right beside a torch the only thing in the way is the torch's own picture, which
+            // would put a dark blot on the wall it hangs on; shadows start a little way off.
+            share *= smoothstep(0.5, 1.1, span);
+            if (share > 0.01) {
+                // Stop short of the torch itself, which sits in its own wall.
+                float reach = min(span * 0.85, c_shadowReach);
+                for (int j = 0; j < 8; j++) {
+                    vec3 place = from + direction * reach * (float(j) + jitter) / 8.0;
+                    if (place.z < u_lens.x * 2.0) break;
+                    vec2 on = screenOf(place);
+                    if (on.x < 0.0 || on.x > 1.0 || on.y < 0.0 || on.y > 1.0) break;
+                    float behind = place.z - distanceAt(on);
+                    // Far behind means the line passed at the back of something, not through it.
+                    if (behind > slack && behind < 0.5) {
+                        dark += share;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    return dark / total;
+}
+
+// What a floor mirrors at a point: a line is sent off the floor, as a mirror would send it, and
+// followed across the picture until it passes behind something. rgb is what it found there, a how far
+// to trust it. Only what is on screen can be found.
+vec4 mirroredInFloor(vec2 at, vec3 here, vec3 look) {
+    vec3 along = reflect(look, u_up);
+    vec3 place = here + u_up * (0.02 + 0.01 * here.z);
+    float stride = 0.07 * (0.6 + 0.8 * grain(at + 0.19));
+    float gone = 0.0;
+    vec2 on = at;
+    bool found = false;
+    for (int i = 0; i < 20; i++) {
+        place += along * stride;
+        gone += stride;
+        stride *= 1.22;
+        if (place.z < u_lens.x * 2.0 || gone > c_wetReach) break;
+        on = screenOf(place);
+        if (on.x < 0.0 || on.x > 1.0 || on.y < 0.0 || on.y > 1.0) break;
+        if (texture2D(u_depth, on).r > 0.99999) continue;   // open sky is left out
+        float behind = place.z - distanceAt(on);
+        if (behind > 0.0) {
+            // Far behind means the line passed at the back of something, not into it.
+            found = behind < stride * 1.5 + 0.25;
+            if (found) {
+                // The step overshot; halve back and forth to where the line really meets the surface.
+                float back = stride / 1.22;
+                for (int j = 0; j < 4; j++) {
+                    back *= 0.5;
+                    place -= along * back * sign(place.z - distanceAt(screenOf(place)));
+                }
+                on = screenOf(place);
+            }
+            break;
+        }
+    }
+    if (!found) return vec4(0.0);
+    vec2 edge = smoothstep(vec2(0.0), vec2(0.08), on) * (1.0 - smoothstep(vec2(0.92), vec2(1.0), on));
+    float fade = edge.x * edge.y * (1.0 - smoothstep(0.6 * c_wetReach, c_wetReach, gone));
+    return vec4(texture2D(u_texture, on).rgb, fade);
+}
+
+// The glow of torchlight in the air between the eye and what it sees at a point. For a light in
+// evenly dusty air the light scattered along a line of sight has an exact sum, used here; the line
+// stops at the first surface, so a torch round a corner glows less. For the nearest torches, things
+// standing in front of the torch cut shafts into the glow.
+vec3 haze(vec2 at, float reachOfSight) {
+    vec3 sight = normalize(vec3((at * 2.0 - 1.0) * u_lens.zw, 1.0));
+    float jitter = grain(at + 0.71);
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+        if (float(i) < u_TorchCount) {
+            vec3 torch = u_TorchAt[i];
+            float range = u_TorchColour[i].a;
+            float along = dot(torch, sight);
+            float aside = sqrt(max(dot(torch, torch) - along * along, 0.0));
+            float gap = max(aside, 0.25);
+            float amount = (atan((reachOfSight - along) / gap) + atan(along / gap)) / gap;
+            float window = max(1.0 - aside / (range * 0.8), 0.0);
+            // A light's range and brightness say how far it reaches, not how thick the air is,
+            // so neither makes the glow stronger: only its colour is used.
+            float glow = min(amount, 10.0) * window * window;
+            if (c_shafts > 0.0 && glow > 0.02 && i < 4 && torch.z > 0.2) {
+                vec2 lampOn = screenOf(torch);
+                float open = 0.0;
+                for (int j = 0; j < 8; j++) {
+                    vec2 on = clamp(mix(at, lampOn, (float(j) + jitter) / 8.0), 0.0, 1.0);
+                    open += step(torch.z - 0.3, distanceAt(on));
+                }
+                glow *= mix(1.0, open / 8.0, c_shafts);
+            }
+            vec3 tone = u_TorchColour[i].rgb;
+            sum += tone / max(max(tone.r, max(tone.g, tone.b)), 0.25) * min(dot(tone, vec3(0.3333)) * 2.0, 1.0) * glow;
+        }
+    }
+    return sum;
+}
+
+// How far, and which way, the picture is pushed at a point by hot air rising between it and the eye.
+// Each source of heat has a column of air above it; where the line of sight passes through one, and
+// what is seen lies behind it, the picture wavers.
+vec2 shimmer(vec2 at) {
+    vec3 sight = normalize(vec3((at * 2.0 - 1.0) * u_lens.zw, 1.0));
+    float reachOfSight = texture2D(u_depth, at).r > 0.99999 ? 1000.0 : length(placeAt(at));
+    vec2 push = vec2(0.0);
+    for (int i = 0; i < 8; i++) {
+        if (float(i) < u_HeatCount) {
+            vec3 source = u_HeatAt[i].xyz;
+            float wide = u_HeatAt[i].w;
+            float along = dot(source, sight);
+            if (along < 0.2 || reachOfSight < along - wide) continue;
+            vec3 from = sight * along - source;
+            float rise = dot(from, u_up);
+            float aside = length(from - u_up * rise);
+            float tall = 0.6 + wide * 2.0;
+            float strength = (1.0 - smoothstep(wide * 0.3, wide, aside)) * smoothstep(0.0, 0.12, rise)
+                           * (1.0 - smoothstep(tall * 0.4, tall, rise));
+            if (strength <= 0.0) continue;
+            // Waves that climb, finer and fainter far away.
+            float wave = rise * 26.0 - u_clock * 5.0 + float(i) * 1.7;
+            vec2 waver = vec2(sin(wave + aside * 31.0) + 0.5 * sin(wave * 2.3 + 1.3), 0.6 * cos(wave * 1.7 + aside * 17.0));
+            push += waver * strength / max(along, 0.6);
+        }
+    }
+    return push * 0.0014 * c_shimmer;
+}
+
+void main() {
+    vec2 seenAt = v_texCoords;
+    if (u_depthOn > 0.5 && u_HeatCount > 0.5 && c_shimmer > 0.0) seenAt += shimmer(v_texCoords);
+    vec3 colour = texture2D(u_texture, seenAt).rgb;
+    vec3 air = vec3(0.0);
+    vec3 motes = vec3(0.0);
+    float veil = 0.0;
+    if (u_depthOn > 0.5) {
+        bool sky = texture2D(u_depth, v_texCoords).r > 0.99999;
+        vec3 here = placeAt(v_texCoords);
+        // Nothing shows through fog, so shade and shadow fade out with it.
+        float fade = 1.0 - smoothstep(0.5 * u_fogReach, u_fogReach, here.z);
+        float open = 1.0;
+        float shadow = 0.0;
+        vec4 mirror = vec4(0.0);
+        vec3 passedOn = vec3(0.0);
+        if (!sky && fade > 0.0) {
+            vec3 normal = facingAt(v_texCoords, here);
+            if (c_occlusion > 0.0) open = mix(1.0, openness(v_texCoords, here, normal), fade);
+            if (u_TorchCount > 0.5 && c_shadows > 0.0) shadow = shadowed(v_texCoords, here, normal) * fade;
+            if (c_bounce > 0.0) passedOn = bounced(v_texCoords, here, normal) * fade;
+            // Floors: the surfaces that face up. They mirror the room a little, more at a low
+            // angle, and less in the dark lines of a texture (cracks, mortar) than on its faces.
+            if (c_wet > 0.0 && dot(u_up, u_up) > 0.5 && dot(normal, u_up) > 0.92) {
+                vec3 look = normalize(here);
+                mirror = mirroredInFloor(v_texCoords, here, look);
+                float square = 1.0 - max(dot(-look, u_up), 0.0);
+                float glance = 0.10 + 0.90 * square * square;
+                float own = dot(colour, vec3(0.299, 0.587, 0.114));
+                float round_ = dot(texture2D(u_texture3, v_texCoords).rgb, vec3(0.299, 0.587, 0.114));
+                float smooth_ = clamp(0.65 + (own - round_) * 5.0, 0.2, 1.0);
+                mirror.a *= glance * smooth_ * c_wet * fade;
+            }
+        }
+        if (u_TorchCount > 0.5 && c_haze > 0.0) {
+            air = haze(v_texCoords, sky ? u_fogReach : min(length(here), u_fogReach)) * c_haze;
+            // Never enough to wash a wall out, however many torches line up.
+            air = air / (1.0 + max(air.r, max(air.g, air.b)) / 0.22);
+        }
+        if (u_TorchCount > 0.5 && c_dust > 0.0 && u_clock > 0.0) {
+            motes = dust(v_texCoords, sky ? u_fogReach : min(length(here), u_fogReach)) * c_dust;
+        }
+        if (c_mist > 0.0 && u_eyeHeight > 0.0) {
+            veil = veiled(here, sky ? u_fogReach : min(length(here), u_fogReach));
+        }
+        if (u_depthOn > 1.5) {   // the code half's way of showing one part alone, for checking
+            vec3 part = u_depthOn < 2.5 ? vec3(open) : (u_depthOn < 3.5 ? vec3(1.0 - shadow)
+                      : (u_depthOn < 4.5 ? air : (u_depthOn < 5.5 ? mirror.rgb * mirror.a : (u_depthOn < 6.5 ? passedOn * 3.0 : (u_depthOn < 7.5 ? vec3(veil) : motes)))));
+            gl_FragColor = vec4(part, 1.0);
+            return;
+        }
+        // Flames and other things that give light keep theirs.
+        float lit = max(colour.r, max(colour.g, colour.b));
+        colour *= mix(open * (1.0 - c_shadows * shadow), 1.0, smoothstep(0.6, 1.0, lit));
+        // What a surface passes on is tinted by its own colour, as paint tints the light it reflects.
+        vec3 own = mix(vec3(1.0), colour / max(max(colour.r, max(colour.g, colour.b)), 0.04), 0.6);
+        colour += passedOn * own * c_bounce * (1.0 - smoothstep(0.5, 0.9, lit));
+        // A wet floor keeps most of its own colour under what it mirrors.
+        colour = colour * (1.0 - 0.45 * mirror.a) + mirror.rgb * mirror.a;
+    }
+    vec3 wide = texture2D(u_texture1, v_texCoords).rgb;
+    vec3 mid = texture2D(u_texture2, v_texCoords).rgb;
+    vec3 narrow = texture2D(u_texture3, v_texCoords).rgb;
+
+    // Clarity. Held back where the picture is already bright, so torches don't get dark rings.
+    vec3 detail = colour - narrow;
+    float headroom = 1.0 - max(colour.r, max(colour.g, colour.b));
+    colour = max(colour + detail * c_clarity * headroom, 0.0);
+
+    // Glow. The eye is wide open in the dark, so lights glow more there.
+    vec3 glow = bright(wide) * 0.55 + bright(mid) * 0.30 + bright(narrow) * 0.15;
+    colour += glow * c_glow * (1.25 - 0.6 * clamp(u_eyeAdaptation, 0.0, 1.0));
+
+    // Mist takes its light from what is round it: the picture blurred wide, the level's fog, and the
+    // glow of torches in the air.
+    if (veil > 0.0) {
+        // Paler and greyer than the place itself, as mist is, and never darker than it.
+        float brightness = dot(mid, vec3(0.299, 0.587, 0.114));
+        vec3 mistLight = mix(mid, vec3(brightness), 0.45) * 1.2 + 0.03 + u_fogTone * 0.1 + air * 2.0;
+        colour = mix(colour, mistLight, veil);
+    }
+    colour += air + motes;
+
+    // The film curve works on light itself, not on the screen's values.
+    vec3 light = pow(colour, vec3(2.2)) * c_exposure;
+    vec3 filmed = pow(film(light), vec3(1.0 / 2.2));
+    colour = mix(colour, filmed, c_film);
+
+    float grey = dot(colour, vec3(0.299, 0.587, 0.114));
+    colour = max(mix(vec3(grey), colour, c_colour), 0.0);
+
+    vec2 fromCentre = v_texCoords - 0.5;
+    colour *= 1.0 - c_corners * smoothstep(0.35, 0.85, length(fromCentre) * 1.15);
+
+    colour += (pattern(v_texCoords * u_resolution) - 0.5) / 255.0;
+
+    gl_FragColor = vec4(clamp(colour, 0.0, 1.0), 1.0);
+}

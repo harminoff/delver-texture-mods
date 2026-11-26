@@ -1,0 +1,176 @@
+package hddelver;
+
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.PerspectiveCamera;
+import com.interrupt.dungeoneer.GameManager;
+import com.interrupt.dungeoneer.entities.Light;
+import com.interrupt.dungeoneer.entities.Sprite;
+import com.interrupt.dungeoneer.entities.Torch;
+import com.interrupt.dungeoneer.game.Level;
+import com.interrupt.dungeoneer.screens.BaseScreen;
+import com.interrupt.dungeoneer.tiles.Tile;
+
+import java.lang.reflect.Field;
+
+/**
+ * A room for checking the mod's effects without playing. It is never part of a game: it is only made
+ * when HDDELVER_ROOM is set as the game starts, and then it replaces the scene behind the menus.
+ *
+ *   HDDELVER_ROOM=1                 make the room
+ *   HDDELVER_VIEW=name              where to look from: hall (default), torch, pool, pillar, ledge, lamp,
+ *                                   figures, backlit, lava
+ *   HDDELVER_VIEW=all               each view in turn, one to a picture (with HDDELVER_SHOT)
+ *   HDDELVER_VIEW=x,y,h,x,y,h       or the eye's place and the place it looks at, in tiles (h is height)
+ *
+ * The room is 16 tiles by 12 with a floor at -0.5 and a ceiling at 1.5:
+ *   four pillars, a pool three tiles square in the middle, a ledge half a tile high along the east
+ *   side, a low beam in the north-west corner, a tile of lava in the south-west corner, torches on
+ *   the west and north walls and a white one on the south, a blue lamp over the ledge, and a few
+ *   monsters and items standing about as pictures (they do nothing).
+ */
+final class TestRoom {
+    static final int WIDTH = 18;
+    static final int HEIGHT = 14;
+
+    private static final float[][] VIEWS = {
+        // eye x, y, height; looks at x, y, height
+        {3.0f, 10.5f, 0.3f, 12.0f, 4.0f, -0.3f},     // hall: the whole room from the south-west
+        {4.5f, 6.5f, 0.2f, 1.2f, 6.5f, 0.1f},        // torch: the west wall's torch, head on
+        {8.5f, 10.2f, 0.35f, 8.5f, 6.0f, -0.7f},     // pool: across the water to the north torch
+        {3.0f, 4.5f, 0.2f, 11.5f, 4.5f, -0.3f},      // pillar: past two pillars, torch behind the eye
+        {10.5f, 10.5f, 0.4f, 15.5f, 9.5f, 0.2f},     // ledge: the step up and the blue lamp
+        {15.5f, 4.0f, 0.9f, 15.5f, 11.0f, 0.3f},     // lamp: along the ledge towards the lamp
+        {4.6f, 8.6f, 0.0f, 3.2f, 6.4f, -0.1f},       // figures: a monster beside the west torch
+        {8.5f, 5.6f, 0.0f, 8.5f, 2.2f, 0.0f},        // backlit: a monster with the north torch behind it
+        {4.2f, 10.2f, 0.1f, 1.4f, 12.3f, -0.4f},     // lava: the lava tile in its corner
+    };
+    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava"};
+
+    private boolean built;
+    private float[] view;
+    private final boolean cycle;
+
+    TestRoom(String viewName) {
+        cycle = "all".equals(viewName);
+        view = viewFor(viewName);
+    }
+
+    /** With HDDELVER_VIEW=all, each picture taken is of the next view; this is how many there are. */
+    int picturesWanted() {
+        return cycle ? VIEWS.length : 5;
+    }
+
+    /** Called after each picture is taken, with how many have been. */
+    void pictureTaken(int soFar) {
+        if (cycle) view = VIEWS[Math.min(soFar, VIEWS.length - 1)];
+    }
+
+    static String nameOfPicture(int number) {
+        return number >= 1 && number <= VIEW_NAMES.length ? VIEW_NAMES[number - 1] : String.valueOf(number);
+    }
+
+    boolean cycles() {
+        return cycle;
+    }
+
+    private static float[] viewFor(String name) {
+        if (name != null) {
+            for (int i = 0; i < VIEW_NAMES.length; i++) if (VIEW_NAMES[i].equals(name)) return VIEWS[i];
+            String[] parts = name.split(",");
+            if (parts.length == 6) {
+                try {
+                    float[] own = new float[6];
+                    for (int i = 0; i < 6; i++) own[i] = Float.parseFloat(parts[i].trim());
+                    return own;
+                } catch (NumberFormatException notNumbers) {
+                    // Fall through to the usual view.
+                }
+            }
+        }
+        return VIEWS[0];
+    }
+
+    /** Called once a frame: makes the room the first time a menu screen is up, then holds the view. */
+    void everyFrame() throws Exception {
+        com.badlogic.gdx.Screen screen = com.interrupt.dungeoneer.GameApplication.instance.getScreen();
+        if (!(screen instanceof BaseScreen)) return;
+        Field levelField = BaseScreen.class.getDeclaredField("level");
+        levelField.setAccessible(true);
+        if (!built) {
+            if (levelField.get(null) == null) return;   // wait for the game's own scene, then take its place
+            levelField.set(null, build());
+            built = true;
+            // A plain screen shows the room with no logo or menu over it.
+            com.interrupt.dungeoneer.GameApplication.SetScreen(new BaseScreen());
+            System.out.println("[HD Delver] the test room is up");
+        }
+        PerspectiveCamera camera = GameManager.renderer.camera;
+        // The game's axes are across, along, height; the camera's are across, height, along.
+        camera.position.set(view[0], view[2], view[1]);
+        camera.up.set(0f, 1f, 0f);
+        camera.lookAt(view[3], view[5], view[4]);
+        camera.update();
+    }
+
+    private static Level build() {
+        Level level = new Level(WIDTH, HEIGHT);
+        for (int y = 1; y <= 12; y++) {
+            for (int x = 1; x <= 16; x++) {
+                boolean pillar = (x == 5 || x == 11) && (y == 4 || y == 9);
+                if (pillar) continue;   // a tile left out is solid wall
+                Tile tile = new Tile();
+                tile.floorHeight = -0.5f;
+                tile.ceilHeight = 1.5f;
+                if (x >= 7 && x <= 9 && y >= 6 && y <= 8) {   // the pool
+                    tile.floorTex = 3;
+                    tile.floorHeight = -0.62f;
+                }
+                if (x >= 14) tile.floorHeight = 0.0f;         // the ledge
+                if (x <= 3 && y <= 3) tile.ceilHeight = 0.6f; // the low beam
+                if (x == 1 && y == 12) tile.floorTex = 24;    // lava
+                level.setTile(x, y, tile);
+            }
+        }
+        level.entities.add(torch(1.15f, 6.5f, 0.15f, new Color(1.0f, 0.75f, 0.4f, 1f)));
+        level.entities.add(torch(8.5f, 1.15f, 0.15f, new Color(1.0f, 0.75f, 0.4f, 1f)));
+        level.entities.add(torch(8.5f, 12.85f, 0.15f, new Color(1.0f, 1.0f, 1.0f, 1f)));
+        level.entities.add(new Light(15.5f, 11.0f, 1.0f, new Color(0.45f, 0.65f, 1.0f, 1f), 8f));
+
+        figure(level, 3.0f, 6.5f, "entities_dungeon", 0);
+        figure(level, 8.5f, 3.2f, "entities_dungeon", 8);
+        figure(level, 12.5f, 6.5f, "entities_undead", 0);
+        figure(level, 6.0f, 10.0f, "item", 2);
+        figure(level, 10.5f, 10.5f, "entities_cave", 0);
+
+        level.fogStart = 8f;
+        level.fogEnd = 26f;
+        level.viewDistance = 30f;
+        level.fogColor.set(0f, 0f, 0f, 1f);
+        level.init(Level.Source.LEVEL_START);
+        // The figures take their brightness from the level's light where they stand.
+        for (int i = 0; i < level.entities.size; i++) {
+            if (level.entities.get(i) instanceof Sprite) {
+                Sprite sprite = (Sprite) level.entities.get(i);
+                sprite.updateLight(level);
+            }
+        }
+        level.isDirty = true;
+        level.rendererDirty = true;
+        return level;
+    }
+
+    /** A picture from one of the game's sheets, standing on the floor. */
+    private static void figure(Level level, float x, float y, String sheet, int picture) {
+        Sprite sprite = new Sprite(x, y, 0.0f, picture);   // a figure stands with its middle half a tile above the floor
+        sprite.spriteAtlas = sheet;
+        sprite.updateDrawable();
+        level.entities.add(sprite);
+    }
+
+    private static Torch torch(float x, float y, float height, Color colour) {
+        Torch torch = new Torch(x, y, 4, colour);
+        torch.z = height;
+        torch.range = 7f;
+        return torch;
+    }
+}

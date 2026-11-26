@@ -1,0 +1,843 @@
+package hddelver;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.PerspectiveCamera;
+import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.PixmapIO;
+import com.badlogic.gdx.graphics.glutils.FrameBuffer;
+import com.badlogic.gdx.graphics.glutils.ShaderProgram;
+import com.badlogic.gdx.files.FileHandle;
+import com.badlogic.gdx.utils.ScreenUtils;
+import com.interrupt.dungeoneer.GameManager;
+import com.interrupt.dungeoneer.game.Options;
+import com.interrupt.dungeoneer.gfx.GlRenderer;
+import com.interrupt.dungeoneer.gfx.shaders.ShaderInfo;
+import com.interrupt.managers.ShaderManager;
+
+import com.badlogic.gdx.math.Matrix3;
+import com.badlogic.gdx.math.Vector3;
+import com.interrupt.dungeoneer.entities.Light;
+import com.interrupt.dungeoneer.game.Level;
+import com.interrupt.dungeoneer.gfx.shaders.WaterShaderInfo;
+import com.interrupt.dungeoneer.screens.BaseScreen;
+import com.interrupt.dungeoneer.tiles.Tile;
+
+import java.lang.reflect.Field;
+
+/**
+ * HD Delver's code half. It needs a code mod loader (see the README); without one the mod's shaders
+ * still work and this class is simply never run.
+ *
+ * What it does: once a frame, before the game draws, it makes sure the game is drawing into a canvas
+ * whose depth a filter can read, and tells the filter in use where that depth is and how to turn it
+ * into distances. Nothing in the game is replaced; if anything here fails it switches itself off and
+ * the game carries on as before.
+ */
+public final class Main implements Runnable {
+    private Field canvasField;
+    private int failures;
+    private boolean announced;
+
+    // For checking the mod without playing: with HDDELVER_SHOT set to a folder, a picture of the
+    // screen is saved there every few seconds and the game then closes.
+    private final String shotFolder = System.getenv("HDDELVER_SHOT");
+    // HDDELVER_DEBUG shows one of the filter's parts alone: ao, shadow or haze.
+    private final float filterView = filterViewFor(System.getenv("HDDELVER_DEBUG"));
+
+    private static float filterViewFor(String name) {
+        if ("ao".equals(name)) return 2f;
+        if ("shadow".equals(name)) return 3f;
+        if ("haze".equals(name)) return 4f;
+        if ("wet".equals(name)) return 5f;
+        if ("bounce".equals(name)) return 6f;
+        if ("mist".equals(name)) return 7f;
+        if ("dust".equals(name)) return 8f;
+        return 1f;
+    }
+    private float shotClock;
+    private int shots;
+
+    /** How many moving lights can shine at once. The game allows 4. */
+    private static final short LIGHTS = 12;
+
+    // The game's shaders are built after mods are loaded and take the number of lights from here, so
+    // raising it now is enough; the three lists the renderer fills each frame have to grow with it.
+    private static void allowMoreLights() {
+        try {
+            if (GlRenderer.MAX_DYNAMIC_LIGHTS >= LIGHTS) return;
+            GlRenderer.lights = new com.interrupt.dungeoneer.gfx.DynamicLight[LIGHTS];
+            GlRenderer.lightPositions = new float[LIGHTS * 3];
+            GlRenderer.lightColors = new float[LIGHTS * 4];
+            GlRenderer.MAX_DYNAMIC_LIGHTS = LIGHTS;
+            System.out.println("[HD Delver] up to " + LIGHTS + " moving lights at once");
+        } catch (Throwable problem) {
+            System.out.println("[HD Delver] the limit on moving lights stays as it was: " + problem);
+        }
+    }
+
+    @Override
+    public void run() {
+        allowMoreLights();
+        if (testLevel != null) BaseScreen.splashScreenInfo.backgroundLevel = testLevel;
+        // Mods are loaded before or just as the game's window opens; wait until there is one.
+        Thread waiter = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    while (Gdx.app == null) Thread.sleep(50);
+                    Gdx.app.postRunnable(new Runnable() {
+                        @Override
+                        public void run() {
+                            everyFrame();
+                        }
+                    });
+                } catch (InterruptedException stopped) {
+                    // The game is closing.
+                }
+            }
+        }, "HD Delver");
+        waiter.setDaemon(true);
+        waiter.start();
+    }
+
+    private void everyFrame() {
+        try {
+            giveFilterDepth();
+            watchWater();
+            shareFixedLights();
+            reloadChangedShaders();
+            if (testRoom != null) testRoom.everyFrame();
+            else if (testLevel != null) lookAtWater();
+            if (shotFolder != null) takeShots();
+            failures = 0;
+        } catch (Throwable problem) {
+            failures++;
+            System.out.println("[HD Delver] " + problem);
+            if (failures >= 3) {
+                System.out.println("[HD Delver] switched off after repeated failures; the shaders still work.");
+                return;
+            }
+        }
+        final Main self = this;
+        Gdx.app.postRunnable(new Runnable() {
+            @Override
+            public void run() {
+                self.everyFrame();
+            }
+        });
+    }
+
+    private void giveFilterDepth() throws Exception {
+        GlRenderer renderer = GameManager.renderer;
+        if (renderer == null || Options.instance == null || !Options.instance.enablePostProcessing) return;
+
+        if (canvasField == null) {
+            canvasField = GlRenderer.class.getDeclaredField("canvasFrameBuffer");
+            canvasField.setAccessible(true);
+        }
+        FrameBuffer canvas = (FrameBuffer) canvasField.get(renderer);
+        if (canvas == null) return;
+
+        // The game makes a new canvas when the window changes size; swap ours in each time.
+        if (!(canvas instanceof DepthCanvas)) {
+            DepthCanvas ours = new DepthCanvas(canvas.getWidth(), canvas.getHeight());
+            canvasField.set(renderer, ours);
+            canvas.dispose();
+            GlRenderer.clearBoundTexture();
+            canvas = ours;
+            if (!announced) {
+                announced = true;
+                System.out.println("[HD Delver] depth is available to filters (" + ours.getWidth() + "x" + ours.getHeight() + ")");
+            }
+        }
+        ((DepthCanvas) canvas).bindDepth();
+
+        String filter = Options.instance.postProcessFilter;
+        if (filter == null) return;
+        ShaderInfo info = ShaderManager.getShaderManager().getCompiledShader(filter);
+        if (info == null || info.shader == null || !info.shader.isCompiled()) return;
+        ShaderProgram shader = info.shader;
+        if (!shader.hasUniform("u_depth")) return;
+        // Swap in a copy that calls filterStarts as the game begins drawing with it.
+        if (!(shader instanceof FilterProgram) && !filterHookFailed) {
+            FilterProgram ours = new FilterProgram(shader.getVertexShaderSource(), shader.getFragmentShaderSource(), this);
+            if (ours.isCompiled()) {
+                info.shader = ours;
+                info.init();
+                shader.dispose();
+                shader = ours;
+            } else {
+                ours.dispose();
+                filterHookFailed = true;
+            }
+        }
+
+        PerspectiveCamera camera = renderer.camera;
+        if (camera == null) return;
+        float tanY = (float) Math.tan(Math.toRadians(camera.fieldOfView * 0.5));
+        float tanX = tanY * camera.viewportWidth / Math.max(camera.viewportHeight, 1f);
+
+        shader.begin();
+        shader.setUniformi("u_depth", DepthCanvas.UNIT);
+        if (shader.hasUniform("u_depthOn")) shader.setUniformf("u_depthOn", filterView);
+        if (shader.hasUniform("u_lens")) shader.setUniformf("u_lens", camera.near, camera.far, tanX, tanY);
+        if (shader.hasUniform("u_fogReach")) shader.setUniformf("u_fogReach", GlRenderer.fogEnd);
+        shader.end();
+    }
+
+    // ---- Settings changed while the game runs ------------------------------------------------------
+
+    private java.io.File shaderFolder;
+    private int reloadTick;
+    /** Each of the mod's shader files: when it was last changed, and its text as the game is using it. */
+    private final java.util.Map<String, Long> shaderTimes = new java.util.HashMap<String, Long>();
+    private final java.util.Map<String, String> shaderTexts = new java.util.HashMap<String, String>();
+
+    private static String shaderText(java.io.File file) {
+        return new FileHandle(file).readString().replace("{{MAX_DYNAMIC_LIGHTS}}", Integer.toString(GlRenderer.MAX_DYNAMIC_LIGHTS));
+    }
+
+    /**
+     * The DelverHD app changes the mod's strengths by rewriting numbers in its shader files. A few
+     * times a second this looks for a file that has changed and rebuilds every shader the game made
+     * from it, so a change shows at once. A shader that won't build is left as it was.
+     */
+    private void reloadChangedShaders() {
+        if (++reloadTick % 20 != 0 || com.interrupt.dungeoneer.game.Game.modManager == null) return;
+        if (shaderFolder == null) {
+            FileHandle ours = com.interrupt.dungeoneer.game.Game.modManager.findFile("shaders/post_filter_hd.frag");
+            if (ours == null || !ours.exists()) return;
+            shaderFolder = ours.file().getAbsoluteFile().getParentFile();
+            for (java.io.File file : shaderFiles()) {
+                shaderTimes.put(file.getName(), file.lastModified());
+                shaderTexts.put(file.getName(), shaderText(file));
+            }
+            return;
+        }
+        java.util.Map<String, String> newer = new java.util.HashMap<String, String>();   // text in use -> text on disk
+        java.util.Map<String, String> names = new java.util.HashMap<String, String>();   // text in use -> file name
+        long now = System.currentTimeMillis();
+        for (java.io.File file : shaderFiles()) {
+            Long seen = shaderTimes.get(file.getName());
+            long changed = file.lastModified();
+            if (seen != null && seen == changed) continue;
+            if (now - changed < 250) return;   // perhaps still being written; look again shortly
+            shaderTimes.put(file.getName(), changed);
+            String inUse = shaderTexts.get(file.getName());
+            String onDisk = shaderText(file);
+            if (inUse == null) shaderTexts.put(file.getName(), onDisk);
+            else if (!inUse.equals(onDisk)) {
+                newer.put(inUse, onDisk);
+                names.put(inUse, file.getName());
+            }
+        }
+        if (newer.isEmpty()) return;
+
+        java.util.Set<String> failed = new java.util.HashSet<String>();
+        int rebuilt = 0;
+        java.util.List<ShaderInfo> all = new java.util.ArrayList<ShaderInfo>();
+        all.add(GlRenderer.worldShaderInfo);
+        all.add(GlRenderer.modelShaderInfo);
+        all.add(GlRenderer.spriteShaderInfo);
+        all.add(GlRenderer.waterShaderInfo);
+        all.add(GlRenderer.waterEdgeShaderInfo);
+        all.add(GlRenderer.fogShaderInfo);
+        for (ShaderInfo cached : ShaderManager.getShaderManager().loadedShaders.values()) all.add(cached);
+        for (ShaderInfo info : all) {
+            if (info == null || info.shader == null) continue;
+            ShaderProgram old = info.shader;
+            String vertex = old.getVertexShaderSource(), fragment = old.getFragmentShaderSource();
+            String newVertex = newer.get(vertex), newFragment = newer.get(fragment);
+            if (newVertex == null && newFragment == null) continue;
+            String useVertex = newVertex != null ? newVertex : vertex, useFragment = newFragment != null ? newFragment : fragment;
+            ShaderProgram made = old instanceof WaterProgram ? new WaterProgram(useVertex, useFragment, this)
+                    : old instanceof FilterProgram ? new FilterProgram(useVertex, useFragment, this)
+                    : new ShaderProgram(useVertex, useFragment);
+            if (!made.isCompiled()) {
+                System.out.println("[HD Delver] a changed shader would not build and was left as it was: " + made.getLog());
+                made.dispose();
+                if (newVertex != null) failed.add(vertex);
+                if (newFragment != null) failed.add(fragment);
+                continue;
+            }
+            info.shader = made;
+            forget(info, "attributeLocations");
+            forget(info, "attributes");
+            info.init();
+            if (GlRenderer.smoothLighting == old) GlRenderer.smoothLighting = made;
+            if (GlRenderer.spriteShader == old) GlRenderer.spriteShader = made;
+            if (GlRenderer.waterShader == old) GlRenderer.waterShader = made;
+            old.dispose();
+            rebuilt++;
+        }
+        for (java.util.Map.Entry<String, String> each : newer.entrySet()) {
+            if (!failed.contains(each.getKey())) shaderTexts.put(names.get(each.getKey()), each.getValue());
+        }
+        if (rebuilt > 0) System.out.println("[HD Delver] settings changed: " + rebuilt + " shader(s) rebuilt");
+    }
+
+    private java.io.File[] shaderFiles() {
+        java.io.File[] found = shaderFolder.listFiles(new java.io.FilenameFilter() {
+            @Override
+            public boolean accept(java.io.File folder, String name) {
+                return name.endsWith(".frag") || name.endsWith(".vert");
+            }
+        });
+        return found == null ? new java.io.File[0] : found;
+    }
+
+    /** The game remembers where a shader's settings live by number; a rebuilt shader may number them anew. */
+    private static void forget(ShaderInfo info, String list) {
+        try {
+            Field field = ShaderInfo.class.getDeclaredField(list);
+            field.setAccessible(true);
+            ((com.badlogic.gdx.utils.ArrayMap<?, ?>) field.get(info)).clear();
+        } catch (Exception unknown) {
+            // A different build of the game; the lists are refilled as the game draws.
+        }
+    }
+
+    // ---- The level's fixed lights ------------------------------------------------------------------
+
+    /** How many fixed lights the shaders are told about; the same number is written in main.frag. */
+    private static final int FIXED = 8;
+    /** Beyond this many tiles from the eye a fixed light is not passed on. */
+    private static final float FIXED_REACH = 14f;
+
+    private final float[] fixedAt = new float[FIXED * 3];
+    private final float[] fixedColour = new float[FIXED * 4];
+    private final com.badlogic.gdx.utils.Array<Light> levelLights = new com.badlogic.gdx.utils.Array<Light>();
+    private final com.badlogic.gdx.utils.Array<Light> chosen = new com.badlogic.gdx.utils.Array<Light>();
+    private Level lightsLevel;
+    private int lightsAge;
+    private boolean lightsAnnounced;
+    private final boolean fixedOff = "0".equals(System.getenv("HDDELVER_FIXED"));
+
+    /**
+     * The game bakes a level's torches and lamps into the colour of each corner, which says how bright a
+     * place is but not where the light comes from. This tells the shaders where the nearest ones are, so
+     * relief and shine can follow them; the brightness itself stays the game's.
+     */
+    private void shareFixedLights() {
+        GlRenderer renderer = GameManager.renderer;
+        if (renderer == null || renderer.camera == null) return;
+        Level level = renderer.loadedLevel;
+        if (level != lightsLevel || ++lightsAge > 90) {
+            lightsLevel = level;
+            lightsAge = 0;
+            levelLights.clear();
+            flames.clear();
+            if (level != null) {
+                collectLights(level.entities);
+                collectLights(level.non_collidable_entities);
+                collectLights(level.static_entities);
+            }
+        }
+
+        // The nearest few to the eye. The furthest of them fade out before they would be dropped, so
+        // nothing changes at a stroke as you walk.
+        Vector3 eye = renderer.camera.position;
+        chosen.clear();
+        float cutoff = FIXED_REACH;
+        if (!fixedOff) {
+            for (int pick = 0; pick <= FIXED; pick++) {
+                Light best = null;
+                float bestDistance = FIXED_REACH;
+                for (int i = 0; i < levelLights.size; i++) {
+                    Light light = levelLights.get(i);
+                    if (!light.isActive || !light.on || chosen.contains(light, true)) continue;
+                    float distance = eye.dst(light.x, light.z, light.y);
+                    if (distance < bestDistance) {
+                        bestDistance = distance;
+                        best = light;
+                    }
+                }
+                if (best == null) break;
+                if (pick == FIXED) cutoff = bestDistance;   // the first one left out
+                else chosen.add(best);
+            }
+        }
+        for (int i = 0; i < chosen.size; i++) {
+            Light light = chosen.get(i);
+            float fade = Math.min((cutoff - eye.dst(light.x, light.z, light.y)) / 3f, 1f);
+            com.badlogic.gdx.graphics.Color colour = light.getColor();
+            // The level's axes as the shaders see them: across, up, along.
+            fixedAt[i * 3] = light.x;
+            fixedAt[i * 3 + 1] = light.z;
+            fixedAt[i * 3 + 2] = light.y;
+            fixedColour[i * 4] = colour.r * fade;
+            fixedColour[i * 4 + 1] = colour.g * fade;
+            fixedColour[i * 4 + 2] = colour.b * fade;
+            fixedColour[i * 4 + 3] = Math.max(light.range, 0.5f);
+        }
+        tellFixedLights(GlRenderer.smoothLighting);
+        tellFixedLights(GlRenderer.smoothLightingTransparent);
+        // Monsters, items and the like are drawn with the shader the game keeps under this name.
+        ShaderInfo sprites = ShaderManager.getShaderManager().getCompiledShader("sprite");
+        if (sprites != null) tellFixedLights(sprites.shader);
+        if (!lightsAnnounced && chosen.size > 0) {
+            lightsAnnounced = true;
+            System.out.println("[HD Delver] relief and shine follow the level's fixed lights (" + levelLights.size + " in this level)");
+        }
+    }
+
+    private void collectLights(com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Entity> entities) {
+        if (entities == null) return;
+        for (int i = 0; i < entities.size; i++) {
+            com.interrupt.dungeoneer.entities.Entity entity = entities.get(i);
+            if (entity instanceof Light && !((Light) entity).invertLight) levelLights.add((Light) entity);
+            if (entity instanceof com.interrupt.dungeoneer.entities.Torch || entity instanceof com.interrupt.dungeoneer.entities.Fire) flames.add(entity);
+        }
+    }
+
+    private void tellFixedLights(ShaderProgram shader) {
+        if (shader == null || !shader.isCompiled() || !shader.hasUniform("u_FixedCount")) return;
+        shader.begin();
+        shader.setUniformf("u_FixedCount", (float) chosen.size);
+        if (chosen.size > 0) {
+            shader.setUniform3fv("u_FixedAt", fixedAt, 0, FIXED * 3);
+            shader.setUniform4fv("u_FixedColour", fixedColour, 0, FIXED * 4);
+        }
+        shader.end();
+    }
+
+    private boolean filterHookFailed;
+    /** Things that burn in the level, and each frame the nearest sources of heat as the eye sees them. */
+    private final com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Entity> flames =
+            new com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Entity>();
+    private static final int HEAT = 8;
+    private final float[] heatPlace = new float[HEAT * 4];   // in the level: across, up, along, and how wide
+    private final float[] heatRange = new float[HEAT];
+    private final float[] heatSeen = new float[HEAT * 4];
+    private int heatCount, heatAge;
+
+    /** Keeps the nearest few flames and lava tiles: where the air shimmers. */
+    private void findHeat(Level level, Vector3 eye) {
+        if (heatAge++ % 15 != 0) return;
+        heatCount = 0;
+        if (level == null || "0".equals(System.getenv("HDDELVER_SHIMMER"))) return;
+        for (int i = 0; i < flames.size; i++) {
+            com.interrupt.dungeoneer.entities.Entity flame = flames.get(i);
+            if (!flame.isActive) continue;
+            boolean torch = flame instanceof Light;
+            if (torch && !((Light) flame).on) continue;
+            heat(eye, flame.x, flame.z + (torch ? 0.2f : 0.1f), flame.y, torch ? 0.14f : 0.3f);
+        }
+        int centreX = (int) Math.floor(eye.x), centreY = (int) Math.floor(eye.z);
+        for (int dy = -7; dy <= 7; dy++) {
+            for (int dx = -7; dx <= 7; dx++) {
+                Tile tile = level.getTileOrNull(centreX + dx, centreY + dy);
+                if (tile == null || tile.blockMotion || tile.data == null) continue;
+                boolean lava = tile.data.isLava || (tile.data.isWater && tile.data.hurts > 0
+                        && tile.data.damageType == com.interrupt.dungeoneer.entities.items.Weapon.DamageType.FIRE);
+                if (lava) heat(eye, centreX + dx + 0.5f, tile.floorHeight, centreY + dy + 0.5f, 0.55f);
+            }
+        }
+    }
+
+    /** Puts a source of heat among the nearest kept, dropping the furthest when there are too many. */
+    private void heat(Vector3 eye, float x, float up, float y, float wide) {
+        float range = eye.dst(x, up, y);
+        if (range > 12f) return;
+        int slot = heatCount;
+        if (heatCount == HEAT) {
+            slot = 0;
+            for (int i = 1; i < HEAT; i++) if (heatRange[i] > heatRange[slot]) slot = i;
+            if (heatRange[slot] <= range) return;
+        } else {
+            heatCount++;
+        }
+        heatRange[slot] = range;
+        heatPlace[slot * 4] = x;
+        heatPlace[slot * 4 + 1] = up;
+        heatPlace[slot * 4 + 2] = y;
+        heatPlace[slot * 4 + 3] = wide;
+    }
+    private final Matrix3 toWorld = new Matrix3();
+    private int filterFailures;
+    private final float[] torchSeen = new float[FIXED * 3];
+    private final Vector3 seen = new Vector3();
+    private final Vector3 across = new Vector3();
+    private final boolean torchesOffInFilter = "0".equals(System.getenv("HDDELVER_TORCHFX"));
+
+    private final boolean[] mistSeen = new boolean[169];
+    private final int[] mistQueue = new int[169];
+    private Level mistLevel;
+    private float mistLies;
+
+    /**
+     * The height the mist lies at. Mist settles in the lowest place: this is the lowest floor within a
+     * few tiles of the eye, not the floor under it, so walking down stairs takes you down into the mist
+     * and the mist does not come down with you. It moves there gradually, so it never jumps as the
+     * tiles in reach change.
+     */
+    private float mistFloor(Level level, Vector3 eye) {
+        // Only floors that can be walked to from here in steps no higher than a stair count: a lower
+        // room behind a wall, or the foot of a drop, is somewhere else and has its own mist.
+        int centreX = (int) Math.floor(eye.x), centreY = (int) Math.floor(eye.z);
+        final int reach = 6, side = reach * 2 + 1;
+        java.util.Arrays.fill(mistSeen, false);
+        float lowest = Float.MAX_VALUE;
+        int waiting = 0, next = 0;
+        Tile start = level.getTileOrNull(centreX, centreY);
+        if (start != null && !start.blockMotion) {
+            mistSeen[reach * side + reach] = true;
+            mistQueue[waiting++] = reach * side + reach;
+        }
+        while (next < waiting) {
+            int cell = mistQueue[next++];
+            int dx = cell % side - reach, dy = cell / side - reach;
+            Tile tile = level.getTileOrNull(centreX + dx, centreY + dy);
+            lowest = Math.min(lowest, tile.floorHeight);
+            for (int way = 0; way < 4; way++) {
+                int nx = dx + (way == 0 ? 1 : way == 1 ? -1 : 0), ny = dy + (way == 2 ? 1 : way == 3 ? -1 : 0);
+                if (nx * nx + ny * ny > reach * reach) continue;
+                int there = (ny + reach) * side + nx + reach;
+                if (mistSeen[there]) continue;
+                Tile beside = level.getTileOrNull(centreX + nx, centreY + ny);
+                if (beside == null || beside.blockMotion) continue;
+                if (beside.data != null && beside.data.darkenFloor) continue;   // a pit
+                if (Math.abs(beside.floorHeight - tile.floorHeight) > 0.55f) continue;
+                mistSeen[there] = true;
+                mistQueue[waiting++] = there;
+            }
+        }
+        // In the air, or over a pit: as if standing.
+        if (lowest == Float.MAX_VALUE) lowest = eye.y - 0.65f;
+        // Never so far below the eye that it can't be seen at all.
+        lowest = Math.max(lowest, eye.y - 1.6f);
+        if (level != mistLevel) {
+            mistLevel = level;
+            mistLies = lowest;
+        } else {
+            float step = Math.min(Gdx.graphics.getDeltaTime() * 0.6f, 1f);
+            mistLies += (lowest - mistLies) * step;
+        }
+        return mistLies;
+    }
+
+    /**
+     * Called as the game starts drawing the finished frame through the HD filter: says where the
+     * level's nearest fixed lights are as the eye sees them (across, up, away), for haze and shadows.
+     */
+    void filterStarts(ShaderProgram shader) {
+        int count = 0;
+        if (filterFailures < 3 && !torchesOffInFilter) {
+            try {
+                GlRenderer renderer = GameManager.renderer;
+                PerspectiveCamera camera = renderer.camera;
+                Vector3 up = camera.up, away = camera.direction;
+                across.set(away).crs(up).nor();
+                count = chosen.size;
+                for (int i = 0; i < count; i++) {
+                    seen.set(fixedAt[i * 3], fixedAt[i * 3 + 1], fixedAt[i * 3 + 2]).sub(camera.position);
+                    torchSeen[i * 3] = seen.dot(across);
+                    torchSeen[i * 3 + 1] = seen.dot(up);
+                    torchSeen[i * 3 + 2] = seen.dot(away);
+                }
+                if (count > 0) {
+                    shader.setUniform3fv("u_TorchAt", torchSeen, 0, FIXED * 3);
+                    shader.setUniform4fv("u_TorchColour", fixedColour, 0, FIXED * 4);
+                }
+                filterFailures = 0;
+            } catch (Throwable problem) {
+                count = 0;
+                filterFailures++;
+                System.out.println("[HD Delver] haze and shadows: " + problem);
+            }
+        }
+        shader.setUniformf("u_TorchCount", (float) count);
+        // How high the eye is above the floor under it, and the level's fog colour, for the mist.
+        float eyeHeight = 0f;
+        try {
+            GlRenderer renderer = GameManager.renderer;
+            Level level = renderer.loadedLevel;
+            if (level != null && !"0".equals(System.getenv("HDDELVER_MIST"))) {
+                eyeHeight = Math.max(0.05f, renderer.camera.position.y - mistFloor(level, renderer.camera.position));
+            }
+            shader.setUniformf("u_fogTone", GlRenderer.fogColor.r, GlRenderer.fogColor.g, GlRenderer.fogColor.b);
+        } catch (Throwable problem) {
+            eyeHeight = 0f;
+        }
+        shader.setUniformf("u_eyeHeight", eyeHeight);
+        // Which way is up in the level, as the eye sees it: floors are the surfaces that face it.
+        try {
+            PerspectiveCamera camera = GameManager.renderer.camera;
+            across.set(camera.direction).crs(camera.up).nor();
+            // For things with fixed places in the level: where the eye is, and the eye's own across, up and away.
+            float[] w = toWorld.val;
+            w[0] = across.x; w[1] = across.y; w[2] = across.z;
+            w[3] = camera.up.x; w[4] = camera.up.y; w[5] = camera.up.z;
+            w[6] = camera.direction.x; w[7] = camera.direction.y; w[8] = camera.direction.z;
+            shader.setUniformMatrix("u_toWorld", toWorld);
+            findHeat(GameManager.renderer.loadedLevel, camera.position);
+            for (int i = 0; i < heatCount; i++) {
+                seen.set(heatPlace[i * 4], heatPlace[i * 4 + 1], heatPlace[i * 4 + 2]).sub(camera.position);
+                heatSeen[i * 4] = seen.dot(across);
+                heatSeen[i * 4 + 1] = seen.dot(camera.up);
+                heatSeen[i * 4 + 2] = seen.dot(camera.direction);
+                heatSeen[i * 4 + 3] = heatPlace[i * 4 + 3];
+            }
+            if (heatCount > 0) shader.setUniform4fv("u_HeatAt", heatSeen, 0, HEAT * 4);
+            shader.setUniformf("u_HeatCount", (float) heatCount);
+            shader.setUniformf("u_eyeAt", camera.position.x, camera.position.y, camera.position.z);
+            shader.setUniformf("u_clock", "0".equals(System.getenv("HDDELVER_DUST")) ? 0f : GlRenderer.time % 3600f + 1f);
+            if ("0".equals(System.getenv("HDDELVER_WET"))) shader.setUniformf("u_up", 0f, 0f, 0f);
+            else shader.setUniformf("u_up", across.y, camera.up.y, camera.direction.y);
+        } catch (Throwable problem) {
+            shader.setUniformf("u_up", 0f, 0f, 0f);
+        }
+    }
+
+    // ---- Water -------------------------------------------------------------------------------------
+
+    private SceneCopy scene;
+    private long sceneFrame = -1;
+    private int waterFailures;
+    private boolean waterAnnounced;
+    private final Matrix3 toView = new Matrix3();
+    private final Vector3 right = new Vector3();
+
+    /** Makes sure the game's water shader is one that calls waterStarts; the game remakes it now and then. */
+    private void watchWater() {
+        WaterShaderInfo info = GlRenderer.waterShaderInfo;
+        if (waterFailures >= 3 || info == null || info.shader == null || info.shader instanceof WaterProgram) return;
+        ShaderProgram old = info.shader;
+        if (!old.isCompiled() || !old.hasUniform("u_scene")) return;   // another mod's water, or the game's own
+        WaterProgram ours = new WaterProgram(old.getVertexShaderSource(), old.getFragmentShaderSource(), this);
+        if (!ours.isCompiled()) {
+            ours.dispose();
+            waterFailures = 3;
+            return;
+        }
+        info.shader = ours;
+        if (GlRenderer.waterShader == old) GlRenderer.waterShader = ours;
+        info.init();
+        old.dispose();
+    }
+
+    /** Called as the game starts drawing water: copy the scene once a frame and tell the shader about it. */
+    void waterStarts(ShaderProgram shader) {
+        boolean on = false;
+        if (waterFailures < 3) {
+            try {
+                on = shareScene(shader);
+                waterFailures = 0;
+            } catch (Throwable problem) {
+                waterFailures++;
+                System.out.println("[HD Delver] water: " + problem);
+                if (waterFailures >= 3) System.out.println("[HD Delver] water goes back to its plain look.");
+            }
+        }
+        if (!on) shader.setUniformf("u_sceneOn", 0f);
+    }
+
+    private boolean shareScene(ShaderProgram shader) throws Exception {
+        GlRenderer renderer = GameManager.renderer;
+        if (renderer == null || canvasField == null) return false;
+        Object canvas = canvasField.get(renderer);
+        if (!(canvas instanceof DepthCanvas)) return false;
+        DepthCanvas ours = (DepthCanvas) canvas;
+        // Only while the game is drawing into the canvas, which it does when post processing is on.
+        int drawingInto = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING);
+        if (drawingInto != ours.getFramebufferHandle()) return false;
+
+        if (scene == null || scene.width != ours.getWidth() || scene.height != ours.getHeight()) {
+            if (scene != null) scene.dispose();
+            scene = null;
+            scene = new SceneCopy(ours.getWidth(), ours.getHeight());
+        }
+        long frame = Gdx.graphics.getFrameId();
+        if (frame != sceneFrame) {
+            sceneFrame = frame;
+            scene.takeFrom(ours.getFramebufferHandle());
+        }
+        scene.bind();
+
+        PerspectiveCamera camera = renderer.camera;
+        float tanY = (float) Math.tan(Math.toRadians(camera.fieldOfView * 0.5));
+        float tanX = tanY * camera.viewportWidth / Math.max(camera.viewportHeight, 1f);
+        // Turns a direction in the level into one seen from the eye: across, up, away.
+        Vector3 up = camera.up, away = camera.direction;
+        right.set(away).crs(up).nor();
+        float[] m = toView.val;
+        m[0] = right.x; m[1] = up.x; m[2] = away.x;
+        m[3] = right.y; m[4] = up.y; m[5] = away.y;
+        m[6] = right.z; m[7] = up.z; m[8] = away.z;
+
+        shader.setUniformi("u_scene", SceneCopy.COLOUR_UNIT);
+        shader.setUniformi("u_sceneDepth", SceneCopy.DEPTH_UNIT);
+        shader.setUniformf("u_sceneOn", waterDebug);
+        shader.setUniformf("u_canvas", (float) scene.width, (float) scene.height);
+        shader.setUniformf("u_lens", camera.near, camera.far, tanX, tanY);
+        shader.setUniformMatrix("u_toView", toView);
+        if (!waterAnnounced) {
+            waterAnnounced = true;
+            System.out.println("[HD Delver] water can see the scene");
+        }
+        return true;
+    }
+
+    // ---- For checking the mod without playing ---------------------------------------------------------
+
+    // HDDELVER_LEVEL names a level to show behind the menus in place of the usual one; the view is then
+    // put beside the largest stretch of water in it.
+    private final String testLevel = System.getenv("HDDELVER_LEVEL");
+    // HDDELVER_ROOM puts the mod's own test room behind the menus; see TestRoom.
+    private final TestRoom testRoom = System.getenv("HDDELVER_ROOM") != null ? new TestRoom(System.getenv("HDDELVER_VIEW")) : null;
+    private final float waterDebug = parse(System.getenv("HDDELVER_WATER"), 1f);
+    private boolean viewPlaced;
+
+    private static float parse(String text, float otherwise) {
+        try {
+            return text == null ? otherwise : Float.parseFloat(text);
+        } catch (NumberFormatException notANumber) {
+            return otherwise;
+        }
+    }
+
+    private void lookAtWater() throws Exception {
+        com.badlogic.gdx.Screen screen = com.interrupt.dungeoneer.GameApplication.instance.getScreen();
+        if (!(screen instanceof BaseScreen)) return;
+        Field levelField = BaseScreen.class.getDeclaredField("level");
+        levelField.setAccessible(true);
+        Level level = (Level) levelField.get(null);
+        if (level == null || level.tiles == null) return;
+
+        // The water tile with the most water round it.
+        int bestX = -1, bestY = -1, bestCount = 0;
+        for (int y = 0; y < level.height; y++) {
+            for (int x = 0; x < level.width; x++) {
+                if (!isWater(level, x, y)) continue;
+                int count = 0;
+                for (int dy = -3; dy <= 3; dy++) {
+                    for (int dx = -3; dx <= 3; dx++) if (isWater(level, x + dx, y + dy)) count++;
+                }
+                if (count > bestCount) {
+                    bestCount = count;
+                    bestX = x;
+                    bestY = y;
+                }
+            }
+        }
+        if (bestX < 0) {
+            // The game's ready-made rooms are dry (it digs pools when it builds a dungeon), so dig one:
+            // the most open spot, and the open tiles of the same height round it.
+            if (viewPlaced) return;
+            viewPlaced = true;
+            int openX = -1, openY = -1, openCount = 0;
+            for (int y = 0; y < level.height; y++) {
+                for (int x = 0; x < level.width; x++) {
+                    int count = poolTiles(level, x, y, false);
+                    if (count > openCount) {
+                        openCount = count;
+                        openX = x;
+                        openY = y;
+                    }
+                }
+            }
+            if (openX < 0) {
+                System.out.println("[HD Delver] nowhere for a pool in " + testLevel);
+                return;
+            }
+            poolTiles(level, openX, openY, true);
+            level.isDirty = true;
+            level.rendererDirty = true;
+            GameManager.renderer.setLevelToRender(level);
+            System.out.println("[HD Delver] dug a pool of " + openCount + " tiles at " + openX + "," + openY);
+            viewPlaced = false;
+            return;
+        }
+        Tile tile = level.getTile(bestX, bestY);
+        float side = parse(System.getenv("HDDELVER_SIDE"), 3f);
+        float rise = parse(System.getenv("HDDELVER_RISE"), 1.1f);
+        float turn = parse(System.getenv("HDDELVER_TURN"), 0.6f);
+        float surface = tile.floorHeight + 0.5f;
+        Vector3 from = new Vector3(bestX + 0.5f + (float) Math.cos(turn) * side, surface + rise,
+                bestY + 0.5f + (float) Math.sin(turn) * side);
+        Vector3 to = new Vector3(bestX + 0.5f, surface, bestY + 0.5f);
+        // With HDDELVER_LOOK=light the view faces the level's first fixed light from the pool's side.
+        if ("light".equals(System.getenv("HDDELVER_LOOK")) && levelLights.size > 0) {
+            Light light = levelLights.get(0);
+            Vector3 lamp = new Vector3(light.x, light.z, light.y);
+            Vector3 back = new Vector3(to).sub(lamp);
+            back.y = 0f;
+            back.nor().scl(side);
+            from = new Vector3(lamp).add(back).add(0f, rise - 0.6f, 0f);
+            to = lamp;
+        }
+        // The view behind the menus is steered by a camera placed in the level; take it out and steer.
+        removeCameras(level.entities);
+        removeCameras(level.non_collidable_entities);
+        removeCameras(level.static_entities);
+        PerspectiveCamera camera = GameManager.renderer.camera;
+        camera.position.set(from);
+        camera.up.set(0f, 1f, 0f);
+        camera.lookAt(to);
+        camera.update();
+        if (!viewPlaced) {
+            System.out.println("[HD Delver] looking at water at " + bestX + "," + bestY + " (" + bestCount
+                    + " tiles near), floor " + tile.floorHeight + " ceiling " + tile.ceilHeight);
+        }
+        viewPlaced = true;
+    }
+
+    /** Counts, and with dig set turns to water, the open tiles within two of a spot that share its floor height. */
+    private static int poolTiles(Level level, int x, int y, boolean dig) {
+        Tile centre = level.getTileOrNull(x, y);
+        if (centre == null || centre.blockMotion) return 0;
+        int count = 0;
+        for (int dy = -2; dy <= 2; dy++) {
+            for (int dx = -2; dx <= 2; dx++) {
+                Tile tile = level.getTileOrNull(x + dx, y + dy);
+                if (tile == null || tile.blockMotion || Math.abs(tile.floorHeight - centre.floorHeight) > 0.01f) continue;
+                count++;
+                if (dig && Math.abs(dx) + Math.abs(dy) < 4) {
+                    tile.floorTex = 3;
+                    tile.floorTexAtlas = null;
+                    tile.floorHeight -= 0.12f;
+                    tile.init(Level.Source.LEVEL_LOAD);
+                }
+            }
+        }
+        return count;
+    }
+
+    private static boolean isWater(Level level, int x, int y) {
+        Tile tile = level.getTileOrNull(x, y);
+        return tile != null && !tile.blockMotion && tile.data != null && tile.data.isWater;
+    }
+
+    private static void removeCameras(com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Entity> entities) {
+        if (entities == null) return;
+        for (int i = entities.size - 1; i >= 0; i--) {
+            if (entities.get(i) instanceof com.interrupt.dungeoneer.entities.Camera) entities.removeIndex(i);
+        }
+    }
+
+    private void takeShots() {
+        shotClock += Gdx.graphics.getDeltaTime();
+        boolean touring = testRoom != null && testRoom.cycles();
+        if (shotClock < (touring && shots > 0 ? 1.5f : 4f)) return;
+        shotClock = 0f;
+        shots++;
+        System.out.println("[HD Delver] " + Gdx.graphics.getFramesPerSecond() + " frames a second");
+        if (shots == 1 && System.getenv("HDDELVER_MENU") != null) {
+            com.interrupt.dungeoneer.GameApplication.SetScreen(new com.interrupt.dungeoneer.screens.MainMenuScreen());
+        }
+        // This runs before the frame is drawn, so the finished picture is the one on screen.
+        org.lwjgl.opengl.GL11.glReadBuffer(org.lwjgl.opengl.GL11.GL_FRONT);
+        Pixmap picture = ScreenUtils.getFrameBufferPixmap(0, 0, Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+        org.lwjgl.opengl.GL11.glReadBuffer(org.lwjgl.opengl.GL11.GL_BACK);
+        Pixmap upright = new Pixmap(picture.getWidth(), picture.getHeight(), Pixmap.Format.RGB888);
+        for (int y = 0; y < picture.getHeight(); y++) {
+            upright.drawPixmap(picture, 0, y, 0, picture.getHeight() - 1 - y, picture.getWidth(), 1);
+        }
+        String name = touring ? TestRoom.nameOfPicture(shots) : "shot-" + shots;
+        PixmapIO.writePNG(new FileHandle(shotFolder + "/" + name + ".png"), upright);
+        picture.dispose();
+        upright.dispose();
+        if (testRoom != null) testRoom.pictureTaken(shots);
+        if (shots >= (testRoom != null ? testRoom.picturesWanted() : 5)) Gdx.app.exit();
+    }
+}

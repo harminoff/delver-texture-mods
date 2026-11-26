@@ -1,0 +1,50 @@
+This note is for people reading the shaders; the game never loads it.
+
+How the HD lighting works
+-------------------------
+Delver bakes a level's fixed lights into the colour of each corner of a tile, and adds the lights that move
+(a torch in the hand, a fireball) at each corner too, then blends across the tile. A big wall therefore gets
+a moving light at only four points, and the game never asks which way a surface faces.
+
+These shaders light every pixel:
+
+  main.vert, main-dynamic.vert        pass on each corner's position (v_place) instead of lighting it
+  main.frag, main-transparent.frag    do the lighting
+
+What the fragment shader works out, and from what
+-------------------------------------------------
+The game sends a mod's shader very little: the camera's matrix, the light positions already multiplied by
+that matrix, and the texture. Everything else is derived.
+
+  The eye         The one place the camera's matrix sends to the middle of the screen at no distance.
+                  Three of the matrix's rows give three planes; the eye is where they cross.
+  Light positions Multiplied back out of the camera's matrix (the inverse of its upper 3 by 3 part, written
+                  with cross products because this GLSL has no inverse()).
+  The normal      The game sends none. cross(dFdx(v_place), dFdy(v_place)) is exact for flat faces.
+  Relief          The game has no normal maps. The texture's own brightness is read as height, one step
+                  either side in each of the texture's two directions, and the normal is tilted down the
+                  slope. Which way those directions run along the surface comes from dFdx/dFdy of the
+                  texture position. The step is 1/32 of a tile whatever the texture's size.
+  Shine           A highlight from each moving light, where the tilted normal lies halfway between the
+                  light and the eye.
+  Up and down     In a level y is up, so floors can be lit a little more than ceilings (v_hasUp says
+                  whether "up" is known; it isn't for a model, which is drawn in its own space).
+
+A light's reach is still measured the way the game measures it, in the camera matrix's stretched space, so
+ranges set in levels and data files mean what they did.
+
+The fixed light has no direction, so relief shows in it only by how each texel is tilted towards or away
+from the eye (c_fixedRelief). In a moving light it shows properly.
+
+The one-row texture sheet
+-------------------------
+The game puts a level's textures side by side in one row, one tile to a cell. A relief step past the edge
+of a cell would read the texture next door, so for level surfaces (recognised by the texture running once
+per tile up and down) the step is held inside its cell. Models and static props use other layouts and are
+not held; a faint line can show where two parts of a prop's texture meet.
+
+Other mods
+----------
+main.frag is used with main.vert and with main-dynamic.vert, and main-transparent.frag with main.vert. A
+mod that pairs one of these fragment shaders with a vertex shader of its own must also write v_place,
+v_lightMask and v_hasUp, or the pair won't link.

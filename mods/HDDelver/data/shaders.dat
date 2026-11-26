@@ -1,0 +1,7 @@
+[
+	{
+		"name": "post_filter_HD",
+		"vertex": "post_filter_hd.vert",
+		"fragment": "post_filter_hd.frag"
+	}
+]
