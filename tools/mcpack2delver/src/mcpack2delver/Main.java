@@ -1,0 +1,520 @@
+package mcpack2delver;
+
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.PrintWriter;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import javax.imageio.ImageIO;
+
+/**
+ * Turns a Minecraft Java Edition resource pack into a Delver mod that repaints the game's walls, floors
+ * and ceilings.
+ *
+ * Delver draws every wall, floor and ceiling from a few sheets of equal cells, and a level names a cell
+ * by sheet and number. A mod that has a file at the same path as one of the game's replaces it. So the
+ * mod written here is nothing but those sheets, with the cells listed in mapping.txt redrawn from the
+ * pack's block textures; every level, made by hand or generated, then shows the pack with no change to it.
+ */
+public final class Main {
+    /** Delver's own cells are 32 pixels a side. */
+    private static final int DELVER_CELL = 32;
+    /**
+     * The game lays a wall sheet out as one row, as wide as its cell count rounded up to a power of two
+     * times the cell. The biggest sheet has 64 cells, so 128 pixels makes a row 8192 wide, which every
+     * graphics card of the last decade takes.
+     */
+    private static final int SAFE_CELL = 128;
+    private static final int MAX_CELL = 256;
+
+    public static void main(String[] args) {
+        try {
+            System.exit(run(args));
+        } catch (IOException e) {
+            System.err.println("Error: " + e.getMessage());
+            System.exit(1);
+        }
+    }
+
+    /** The whole tool, returning what a command line would report: 0 for done. Also called by the DelverHD app. */
+    public static int run(String[] args) throws IOException {
+        List<File> sources = new ArrayList<File>();
+        File game = new File("C:\\Program Files (x86)\\Steam\\steamapps\\common\\Delver");
+        File out = null;
+        File mapFile = null;
+        String name = null;
+        int size = 0;
+        for (int i = 0; i < args.length; i++) {
+            String arg = args[i];
+            if (arg.equals("--game") || arg.equals("--out") || arg.equals("--name") || arg.equals("--size") || arg.equals("--map")) {
+                if (++i >= args.length) {
+                    throw new IOException(arg + " needs a value");
+                }
+                if (arg.equals("--game")) {
+                    game = new File(args[i]);
+                } else if (arg.equals("--out")) {
+                    out = new File(args[i]);
+                } else if (arg.equals("--name")) {
+                    name = args[i];
+                } else if (arg.equals("--map")) {
+                    mapFile = new File(args[i]);
+                } else {
+                    try {
+                        size = Integer.parseInt(args[i]);
+                    } catch (NumberFormatException e) {
+                        size = -1;
+                    }
+                    if (size < DELVER_CELL || size > MAX_CELL) {
+                        throw new IOException("--size must be from " + DELVER_CELL + " to " + MAX_CELL);
+                    }
+                }
+            } else if (arg.startsWith("--")) {
+                throw new IOException("unknown option " + arg);
+            } else {
+                sources.add(new File(arg));
+            }
+        }
+        if (sources.isEmpty()) {
+            System.out.println("Usage: mcpack2delver <pack> [<fallback pack> ...] [--out <folder>] [--name <mod name>]");
+            System.out.println("                     [--game <Delver folder>] [--size <pixels>] [--map <mapping.txt>]");
+            System.out.println();
+            System.out.println("A pack is a Minecraft Java Edition resource pack: a .zip, a folder, or a game .jar.");
+            System.out.println("A texture the first pack lacks is taken from the next one, as Minecraft itself does.");
+            System.out.println("The mod is written to <out>/<mod name>; copy or write it into <Delver>/mods.");
+            return 2;
+        }
+        File delverJar = new File(game, "delver.jar");
+        if (!delverJar.isFile()) {
+            throw new IOException("delver.jar not found in " + game + " (pass --game <Delver folder>)");
+        }
+        if (name == null) {
+            name = "MC-" + sources.get(0).getName().replaceFirst("\\.(zip|jar)$", "");
+        }
+        // The game takes each class name from the first "java" in a file's path, so a mod folder can't hold the word.
+        name = name.replaceAll("[^A-Za-z0-9 ._-]", "").replaceAll("(?i)java", "").replaceAll(" +", " ").trim();
+        if (name.isEmpty()) {
+            throw new IOException("the mod name has no usable characters (pass --name)");
+        }
+        File modDir = new File(out == null ? new File("out") : out, name);
+
+        Mapping mapping;
+        InputStream mapIn = mapFile != null ? new FileInputStream(mapFile) : Main.class.getResourceAsStream("mapping.txt");
+        if (mapIn == null) {
+            throw new IOException("mapping.txt is missing from the tool");
+        }
+        try {
+            mapping = Mapping.read(mapIn, mapFile != null ? mapFile.getName() : "mapping.txt");
+        } finally {
+            mapIn.close();
+        }
+
+        List<Pack> packs = new ArrayList<Pack>();
+        ZipFile delver = null;
+        try {
+            for (File source : sources) {
+                if (!source.exists()) {
+                    throw new IOException("no such pack: " + source);
+                }
+                Pack pack;
+                try {
+                    pack = new Pack(source);
+                } catch (IOException e) {
+                    throw new IOException(source.getName() + " is not a zip file or a folder: " + e.getMessage());
+                }
+                packs.add(pack);
+                if (!pack.looksLikeJavaPack()) {
+                    throw new IOException(source.getName() + (pack.looksLikeBedrockPack()
+                            ? " is a Bedrock Edition pack; only Java Edition packs can be read"
+                            : " has no assets/minecraft/textures folder, so it isn't a Java Edition resource pack"));
+                }
+            }
+            delver = new ZipFile(delverJar);
+            return convert(mapping, packs, delver, modDir, size);
+        } finally {
+            for (Pack pack : packs) {
+                pack.close();
+            }
+            if (delver != null) {
+                delver.close();
+            }
+        }
+    }
+
+    private static int convert(Mapping mapping, List<Pack> packs, ZipFile delver, File modDir, int size) throws IOException {
+        // The pack's resolution is the commonest width among the textures the table asks for.
+        Map<Integer, Integer> widths = new HashMap<Integer, Integer>();
+        for (Mapping.Sheet sheet : mapping.sheets) {
+            for (List<Mapping.Layer> layers : sheet.cells.values()) {
+                Found found = find(layers.get(0), mapping, packs);
+                if (found != null && found.image != null) {
+                    Integer count = widths.get(found.image.getWidth());
+                    widths.put(found.image.getWidth(), count == null ? 1 : count + 1);
+                }
+            }
+        }
+        if (widths.isEmpty()) {
+            throw new IOException("the pack has none of the block textures the table asks for; nothing was written");
+        }
+        int resolution = 0;
+        for (Map.Entry<Integer, Integer> e : widths.entrySet()) {
+            if (resolution == 0 || e.getValue() > widths.get(resolution)) {
+                resolution = e.getKey();
+            }
+        }
+        // Never go under Delver's own cell, so that the cells that keep Delver's picture lose nothing.
+        int cell = size > 0 ? size : Math.min(SAFE_CELL, Math.max(DELVER_CELL, resolution));
+        System.out.println("Pack resolution " + resolution + ", cells of " + cell + " pixels");
+        if (size == 0 && resolution > SAFE_CELL) {
+            System.out.println("  (scaled down to " + SAFE_CELL + ": a bigger cell makes a sheet too wide for some graphics cards; --size overrides)");
+        }
+
+        List<String> report = new ArrayList<String>();
+        int drawn = 0, partial = 0, kept = 0;
+        for (Mapping.Sheet sheet : mapping.sheets) {
+            ZipEntry entry = delver.getEntry(sheet.path);
+            if (entry == null) {
+                throw new IOException("delver.jar has no " + sheet.path);
+            }
+            BufferedImage base = ImageIO.read(new ByteArrayInputStream(Pack.readAll(delver.getInputStream(entry))));
+            int columns = sheet.columns;
+            if (base == null || base.getWidth() != columns * DELVER_CELL || base.getHeight() % DELVER_CELL != 0) {
+                throw new IOException(sheet.path + " in delver.jar isn't the sheet this tool expects (a different game version?)");
+            }
+            int rows = base.getHeight() / DELVER_CELL;
+            BufferedImage result = scale(base, columns * cell, rows * cell);
+            report.add("");
+            report.add(sheet.path);
+            for (Map.Entry<Integer, List<Mapping.Layer>> e : sheet.cells.entrySet()) {
+                int index = e.getKey();
+                if (index >= columns * rows) {
+                    throw new IOException(sheet.path + " has no cell " + index);
+                }
+                int cx = index % columns, cy = index / columns;
+                int[] shift = null;
+                StringBuilder line = new StringBuilder(String.format("  %2d  ", index));
+                int[] pixels = null;
+                boolean missedUpper = false;
+                for (Mapping.Layer layer : e.getValue()) {
+                    Found found = find(layer, mapping, packs);
+                    if (found == null) {
+                        if (pixels == null) {
+                            break;
+                        }
+                        missedUpper = true;
+                        line.append(" + (no ").append(layer.blocks.get(0)).append(')');
+                        continue;
+                    }
+                    int[] picture = prepare(found, layer, mapping, cell);
+                    if (sheet.sprites) {
+                        if (shift == null) {
+                            shift = placement(base, cx * DELVER_CELL, cy * DELVER_CELL, picture, cell);
+                        }
+                        picture = moved(picture, shift[0], shift[1], cell);
+                    }
+                    if (pixels == null) {
+                        pixels = picture;
+                        line.append(found.name);
+                    } else {
+                        overlay(pixels, picture, layer.mode, cell);
+                        line.append(" + ").append(found.name).append(':').append(layer.mode.name().toLowerCase());
+                    }
+                }
+                if (pixels == null) {
+                    kept++;
+                    report.add(line + "kept Delver's (the pack has no " + e.getValue().get(0).blocks + ")");
+                    continue;
+                }
+                // A cell Delver draws solid must stay solid, or the level shows through it.
+                if (opaque(base, cx * DELVER_CELL, cy * DELVER_CELL)) {
+                    fill(pixels);
+                }
+                result.setRGB(cx * cell, cy * cell, cell, cell, pixels, 0, cell);
+                if (missedUpper) {
+                    partial++;
+                } else {
+                    drawn++;
+                }
+                report.add(line.toString());
+            }
+            File file = new File(modDir, sheet.path);
+            File parent = file.getParentFile();
+            if (!parent.isDirectory() && !parent.mkdirs()) {
+                throw new IOException("can't create " + parent);
+            }
+            ImageIO.write(result, "png", file);
+        }
+
+        String summary = drawn + " cells redrawn, " + partial + " redrawn without one of their details, " + kept
+                + " kept as Delver's because the pack lacks the block";
+        PrintWriter writer = new PrintWriter(new File(modDir, "mcpack2delver-report.txt"), "UTF-8");
+        try {
+            writer.println("Made by mcpack2delver from: " + labels(packs));
+            writer.println("Pack resolution " + resolution + ", cells of " + cell + " pixels");
+            writer.println(summary);
+            writer.println("Cells that aren't listed keep Delver's picture by design.");
+            for (String line : report) {
+                writer.println(line);
+            }
+        } finally {
+            writer.close();
+        }
+        System.out.println(summary);
+        System.out.println("Wrote " + modDir.getAbsolutePath());
+        return 0;
+    }
+
+    private static String labels(List<Pack> packs) {
+        StringBuilder text = new StringBuilder();
+        for (Pack pack : packs) {
+            text.append(text.length() == 0 ? "" : ", ").append(pack.label);
+        }
+        return text.toString();
+    }
+
+    /** What a layer resolved to: a block's texture, or a plain colour when {@link #image} is null. */
+    private static final class Found {
+        String name;
+        BufferedImage image;
+        int colour;
+    }
+
+    private static Found find(Mapping.Layer layer, Mapping mapping, List<Pack> packs) throws IOException {
+        for (String block : layer.blocks) {
+            Found found = new Found();
+            found.name = block;
+            if (block.startsWith("#")) {
+                found.colour = Mapping.parseColour(block, "");
+                return found;
+            }
+            for (Pack pack : packs) {
+                found.image = pack.texture(block, mapping.oldNames.get(block));
+                if (found.image != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** A layer's picture as one cell of ARGB pixels: first animation frame, scaled, tinted. */
+    private static int[] prepare(Found found, Mapping.Layer layer, Mapping mapping, int cell) {
+        int[] pixels = new int[cell * cell];
+        if (found.image == null) {
+            java.util.Arrays.fill(pixels, 0xFF000000 | found.colour);
+            return pixels;
+        }
+        // An animated texture is its frames stacked top to bottom; the first one is used.
+        int side = Math.min(found.image.getWidth(), found.image.getHeight());
+        BufferedImage frame = new BufferedImage(side, side, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = frame.createGraphics();
+        g.drawImage(found.image, 0, 0, null);
+        g.dispose();
+        scale(frame, cell, cell).getRGB(0, 0, cell, cell, pixels, 0, cell);
+        if (layer.flip) {
+            for (int y = 0; y < cell; y++) {
+                for (int x = 0; x < cell / 2; x++) {
+                    int a = y * cell + x, b = y * cell + cell - 1 - x, swap = pixels[a];
+                    pixels[a] = pixels[b];
+                    pixels[b] = swap;
+                }
+            }
+        }
+        if (layer.tint != null && grey(pixels)) {
+            int tint = mapping.tints.get(layer.tint);
+            int tr = tint >> 16 & 255, tg = tint >> 8 & 255, tb = tint & 255;
+            for (int i = 0; i < pixels.length; i++) {
+                int p = pixels[i];
+                pixels[i] = (p & 0xFF000000) | ((p >> 16 & 255) * tr / 255) << 16 | ((p >> 8 & 255) * tg / 255) << 8 | (p & 255) * tb / 255;
+            }
+        }
+        return pixels;
+    }
+
+    /** The box round what can be seen in a cell of pixels, as {x0, y0, x1, y1} (the last two outside it), or null. */
+    private static int[] box(int[] pixels, int cell) {
+        int x0 = cell, y0 = cell, x1 = 0, y1 = 0;
+        for (int y = 0; y < cell; y++) {
+            for (int x = 0; x < cell; x++) {
+                if ((pixels[y * cell + x] >>> 24) >= 16) {
+                    x0 = Math.min(x0, x);
+                    y0 = Math.min(y0, y);
+                    x1 = Math.max(x1, x + 1);
+                    y1 = Math.max(y1, y + 1);
+                }
+            }
+        }
+        return x1 == 0 ? null : new int[] { x0, y0, x1, y1 };
+    }
+
+    /**
+     * How far to move a picture so that it sits where Delver's did in its cell: centred on it, and on the
+     * floor if Delver's stood on the floor, or against the ceiling if Delver's hung from it. A torch, a tuft
+     * of grass or a root keeps Minecraft's own size but ends up where the level expects it.
+     */
+    private static int[] placement(BufferedImage sheet, int x, int y, int[] picture, int cell) {
+        int[] old = new int[DELVER_CELL * DELVER_CELL];
+        sheet.getRGB(x, y, DELVER_CELL, DELVER_CELL, old, 0, DELVER_CELL);
+        int[] was = box(old, DELVER_CELL), is = box(picture, cell);
+        if (was == null || is == null) {
+            return new int[] { 0, 0 };
+        }
+        // What touches the top of its cell and ends well above the floor hangs; a torch whose sparks reach the top still stands.
+        boolean hangs = was[1] == 0 && was[3] < DELVER_CELL * 3 / 4;
+        // Centre on the end that is fixed (a torch's stem, a root's top), so the frames of an animation
+        // whose other end moves all land in the same place.
+        int rows = Math.max(1, (was[3] - was[1]) / 4), from = hangs ? was[1] : was[3] - rows;
+        int left = DELVER_CELL, right = 0;
+        for (int j = from; j < from + rows; j++) {
+            for (int i = 0; i < DELVER_CELL; i++) {
+                if ((old[j * DELVER_CELL + i] >>> 24) >= 16) {
+                    left = Math.min(left, i);
+                    right = Math.max(right, i + 1);
+                }
+            }
+        }
+        if (right == 0) {
+            left = was[0];
+            right = was[2];
+        }
+        int dx = (left + right) * cell / DELVER_CELL / 2 - (is[0] + is[2]) / 2;
+        int dy = hangs ? was[1] * cell / DELVER_CELL - is[1] : was[3] * cell / DELVER_CELL - is[3];
+        // Keep all of it inside the cell where it fits.
+        dx = Math.max(-is[0], Math.min(cell - is[2], dx));
+        dy = Math.max(-is[1], Math.min(cell - is[3], dy));
+        return new int[] { dx, dy };
+    }
+
+    private static int[] moved(int[] pixels, int dx, int dy, int cell) {
+        if (dx == 0 && dy == 0) {
+            return pixels;
+        }
+        int[] result = new int[pixels.length];
+        for (int y = 0; y < cell; y++) {
+            for (int x = 0; x < cell; x++) {
+                int fromX = x - dx, fromY = y - dy;
+                if (fromX >= 0 && fromX < cell && fromY >= 0 && fromY < cell) {
+                    result[y * cell + x] = pixels[fromY * cell + fromX];
+                }
+            }
+        }
+        return result;
+    }
+
+    /** True when a picture has next to no colour, as the textures Minecraft tints in game do. */
+    private static boolean grey(int[] pixels) {
+        long spread = 0, count = 0;
+        for (int p : pixels) {
+            if ((p >>> 24) < 16) {
+                continue;
+            }
+            int r = p >> 16 & 255, g = p >> 8 & 255, b = p & 255;
+            spread += Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
+            count++;
+        }
+        return count > 0 && spread / count < 12;
+    }
+
+    /** Draws the part of {@code over} that {@code mode} names onto {@code under}. */
+    private static void overlay(int[] under, int[] over, Mapping.Mode mode, int cell) {
+        if (mode == Mapping.Mode.INSET) {
+            BufferedImage whole = new BufferedImage(cell, cell, BufferedImage.TYPE_INT_ARGB);
+            whole.setRGB(0, 0, cell, cell, over, 0, cell);
+            int half = cell / 2;
+            int[] small = new int[half * half];
+            scale(whole, half, half).getRGB(0, 0, half, half, small, 0, half);
+            for (int y = 0; y < half; y++) {
+                for (int x = 0; x < half; x++) {
+                    int at = (y + cell / 4) * cell + x + cell / 4;
+                    under[at] = blend(under[at], small[y * half + x]);
+                }
+            }
+            return;
+        }
+        int x0 = 0, x1 = cell, y0 = 0, y1 = cell;
+        switch (mode) {
+            case POST: x0 = cell * 3 / 8; x1 = cell * 5 / 8; break;
+            case TOP: y1 = cell * 3 / 8; break;
+            case CAP: y1 = cell / 4; break;
+            case LEFT: x1 = cell / 2; break;
+            case RIGHT: x0 = cell / 2; break;
+            default: break;
+        }
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                under[y * cell + x] = blend(under[y * cell + x], over[y * cell + x]);
+            }
+        }
+    }
+
+    private static int blend(int under, int over) {
+        int a = over >>> 24;
+        if (a == 255) {
+            return over;
+        }
+        if (a == 0) {
+            return under;
+        }
+        int ua = under >>> 24;
+        int outA = a + ua * (255 - a) / 255;
+        if (outA == 0) {
+            return 0;
+        }
+        int result = outA << 24;
+        for (int shift = 16; shift >= 0; shift -= 8) {
+            int o = over >> shift & 255, u = under >> shift & 255;
+            result |= Math.min(255, (o * a + u * ua * (255 - a) / 255) / outA) << shift;
+        }
+        return result;
+    }
+
+    private static boolean opaque(BufferedImage sheet, int x, int y) {
+        for (int j = 0; j < DELVER_CELL; j++) {
+            for (int i = 0; i < DELVER_CELL; i++) {
+                if ((sheet.getRGB(x + i, y + j) >>> 24) != 255) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Makes a cell solid: what shows through goes over a darker shade of the cell's own colour. */
+    private static void fill(int[] pixels) {
+        long r = 0, g = 0, b = 0, weight = 0;
+        for (int p : pixels) {
+            int a = p >>> 24;
+            r += (p >> 16 & 255) * a;
+            g += (p >> 8 & 255) * a;
+            b += (p & 255) * a;
+            weight += a;
+        }
+        int back = weight == 0 ? 0xFF000000 : 0xFF000000 | (int) (r / weight / 2) << 16 | (int) (g / weight / 2) << 8 | (int) (b / weight / 2);
+        for (int i = 0; i < pixels.length; i++) {
+            if ((pixels[i] >>> 24) != 255) {
+                pixels[i] = blend(back, pixels[i]);
+            }
+        }
+    }
+
+    /** Pixel art scaled by a whole number keeps its hard pixels; anything else is smoothed. */
+    private static BufferedImage scale(BufferedImage image, int width, int height) {
+        BufferedImage scaled = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = scaled.createGraphics();
+        boolean whole = width % image.getWidth() == 0 && height % image.getHeight() == 0;
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                whole ? RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR : RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.drawImage(image, 0, 0, width, height, null);
+        g.dispose();
+        return scaled;
+    }
+}

@@ -1,0 +1,505 @@
+# Which Minecraft texture goes in which cell of Delver's sheets: walls and floors first, then the things
+# that stand in the world, then items.
+#
+#   sheet <path in delver.jar> [columns=N] [sprites]
+#                                                starts a sheet (4 columns unless said; cells numbered row by
+#                                                row from 0; "sprites" is explained further down)
+#   <cell> <layer> [+ <layer> ...]               the cell's picture: the first layer, then the others drawn over it
+#   alias <name> <old name>                      a block's file name in packs made before Minecraft 1.13
+#   tint <name> <rrggbb>                         a colour for layers marked @name
+#
+# A layer is  <block>[|<block>...][@tint][:mode][:flip]
+#   block   a file in assets/minecraft/textures/block, without ".png"; the first one the pack has is used.
+#           "#rrggbb" is a plain colour.
+#   @tint   Minecraft stores grass, leaves, vines and water in grey and colours them in game. A grey texture is
+#           multiplied by the tint; one the pack already coloured is left alone.
+#   :mode   which part of the cell an upper layer covers: over (all of it, the default), inset (a half-size
+#           copy in the middle), post (a vertical strip down the middle), top (the top three eighths),
+#           cap (the top quarter), left, right (a half).
+#   :flip   mirrors the picture left to right.
+#
+# A cell that isn't listed, or whose first layer the pack lacks, keeps Delver's own picture.
+
+tint grass   91bd59
+tint foliage 77ab2f
+tint water   3f76e4
+
+alias stone_bricks            stonebrick
+alias cracked_stone_bricks    stonebrick_cracked
+alias mossy_stone_bricks      stonebrick_mossy
+alias chiseled_stone_bricks   stonebrick_carved
+alias mossy_cobblestone       cobblestone_mossy
+alias oak_planks              planks_oak
+alias spruce_planks           planks_spruce
+alias oak_log                 log_oak
+alias red_wool                wool_colored_red
+alias green_wool              wool_colored_green
+alias white_terracotta        hardened_clay_stained_white
+alias green_terracotta        hardened_clay_stained_green
+alias grass_block_top         grass_top
+alias bricks                  brick
+alias nether_bricks           nether_brick
+alias oak_trapdoor            trapdoor
+alias oak_door_bottom         door_wood_lower
+alias polished_andesite       stone_andesite_smooth
+alias andesite                stone_andesite
+alias smooth_stone            stone_slab_top
+alias packed_ice              ice_packed
+alias black_stained_glass     glass_black
+alias cobweb                  web
+
+# ---- The main sheet: every area uses it ----
+sheet textures.png
+0  stone_bricks
+1  coarse_dirt|dirt
+2  cobblestone
+3  water_still@water
+4  cobbled_deepslate|cobblestone
+5  cobbled_deepslate|cobblestone + vine@foliage
+6  stone_bricks + spruce_trapdoor|oak_trapdoor:inset
+7  cracked_stone_bricks|stone_bricks
+8  oak_planks + tinted_glass|black_stained_glass|glass:inset
+9  oak_planks + tinted_glass|black_stained_glass|glass:inset
+10 #140c14 + iron_bars
+11 stone_bricks + vine@foliage
+12 mossy_cobblestone
+13 oak_planks
+14 calcite|white_terracotta|quartz_block_side + stripped_oak_log|oak_log:post
+15 spruce_planks|oak_planks
+16 bookshelf
+17 chiseled_stone_bricks
+18 chiseled_tuff_bricks|chiseled_stone_bricks
+19 deepslate_bricks|nether_bricks|stone_bricks
+# 20 and 23 are the edges of lava and water
+21 red_wool
+22 polished_andesite|smooth_stone|stone
+24 lava_still
+25 lava_flow
+26 water_flow@water
+27 grass_block_top@grass
+28 mossy_stone_bricks
+29 mossy_stone_bricks + vine@foliage
+30 tuff_bricks|polished_andesite|stone_bricks
+31 polished_tuff|smooth_stone|stone
+32 coarse_dirt|dirt
+33 cobblestone
+34 barrel_side|spruce_planks|oak_planks
+35 barrel_side|spruce_planks|oak_planks + iron_trapdoor|iron_bars:inset
+# 36 is the sky marker, 37 the pit
+38 calcite|white_terracotta|quartz_block_side + glowstone:inset
+39 calcite|white_terracotta|quartz_block_side
+40 grass_block_top@grass
+41 coarse_dirt|dirt + grass_block_top@grass:left
+42 calcite|white_terracotta|quartz_block_side + oak_door_bottom:inset
+43 sandstone_top|sandstone
+44 grass_block_top@grass
+45 coarse_dirt|dirt + grass_block_top@grass:left
+# 46, 47, 50 and 51 are buttons and switches
+48 coarse_dirt|dirt
+49 coarse_dirt|dirt + grass_block_top@grass:right
+# 52, 53, 56, 57, 60 and 61 are one picture of a rail track, six cells big
+54 mud_bricks|bricks
+55 mud_bricks|bricks + vine@foliage
+58 mud_bricks|bricks
+# 59 is the edge of lava
+
+sheet textures1.png
+# 0, 1, 4, 5, 8 and 9 are the rail track again
+2  mud_bricks|bricks
+3  mud_bricks|bricks + vine@foliage
+6  mud_bricks|bricks
+
+sheet textures/Room/textures.png
+0  bookshelf
+1  bookshelf
+3  bookshelf
+4  stripped_oak_log|oak_planks
+6  green_terracotta|green_wool
+8  oak_planks
+9  spruce_planks|oak_planks
+10 barrel_top|oak_planks
+11 barrel_top|oak_planks
+12 oak_planks
+13 oak_planks
+14 oak_planks
+15 red_wool
+
+sheet textures/Dungeon/textures.png
+0  stone_bricks
+1  stone_bricks
+2  cracked_stone_bricks|stone_bricks
+3  stone_bricks + vine@foliage
+4  stone_bricks + polished_deepslate|iron_block:top
+5  stone_bricks + polished_deepslate|iron_block:top
+6  stone_bricks + polished_deepslate|iron_block:top
+7  cracked_stone_bricks|stone_bricks
+8  mud_bricks|bricks
+9  mud_bricks|bricks + vine@foliage
+10 mud_bricks|bricks
+11 chiseled_deepslate|chiseled_stone_bricks
+12 coarse_dirt|dirt
+13 cobblestone
+14 cobblestone
+15 stone_bricks
+16 oak_planks
+17 oak_planks
+18 deepslate_tiles|iron_block
+19 cobbled_deepslate|cobblestone
+24 oak_planks
+25 oak_planks
+26 oak_planks
+27 red_wool
+28 bookshelf
+
+sheet textures/Cave/textures.png
+0  stone
+1  stone
+2  emerald_ore|stone
+8  cobblestone
+9  mossy_cobblestone
+10 cobblestone
+11 coarse_dirt|dirt
+
+sheet textures/Cold/textures.png
+0  stone_bricks + snow:cap
+1  chiseled_stone_bricks + snow:cap
+2  stone_bricks
+3  cracked_stone_bricks|stone_bricks + snow:cap
+4  stone_bricks + iron_bars:inset
+5  stone_bricks + iron_bars:inset
+6  stone_bricks
+8  snow
+9  snow
+10 cobblestone + snow:left
+11 cobblestone
+12 blue_ice|packed_ice|ice
+13 snow
+14 blue_ice|packed_ice|ice + snow:left
+15 blue_ice|packed_ice|ice
+
+sheet textures/Sewer/textures.png
+0  mossy_stone_bricks
+1  mossy_stone_bricks
+2  oak_planks
+3  mossy_stone_bricks + vine@foliage
+4  mossy_stone_bricks + iron_bars:inset
+5  mossy_stone_bricks + mossy_cobblestone:inset
+6  water_still@water
+7  water_flow@water
+8  mud_bricks|bricks
+9  mud_bricks|bricks + vine@foliage
+10 mud_bricks|bricks
+11 mud_bricks|bricks
+12 mud_bricks|bricks
+13 mud_bricks|bricks
+14 mud_bricks|bricks
+15 mud_bricks|bricks
+# 16 is the edge of the sewer's water
+
+sheet textures/Temple/textures.png
+0  tuff_bricks|stone_bricks
+1  tuff_bricks|stone_bricks + gold_block:inset
+2  tuff_bricks|stone_bricks
+3  gold_block
+4  tuff_bricks|stone_bricks + gold_block:top
+5  chiseled_tuff_bricks|chiseled_stone_bricks + gold_block:cap
+6  tuff_bricks|stone_bricks + gold_block:top
+7  cobblestone
+8  deepslate_tiles|nether_bricks|stone_bricks
+9  deepslate_tiles|nether_bricks|stone_bricks
+10 deepslate_tiles|nether_bricks|stone_bricks
+11 deepslate_tiles|nether_bricks|stone_bricks
+12 cobbled_deepslate|cobblestone
+13 deepslate_gold_ore|gold_ore|cobblestone
+14 cobbled_deepslate|cobblestone + vine@foliage
+16 deepslate_tiles|nether_bricks|stone_bricks + vine@foliage
+17 cobblestone
+20 gold_block
+21 raw_gold_block|gold_block
+22 gold_block
+23 gold_block + vine@foliage
+
+# ================= Things that stand in the world =================
+# On a "sprites" sheet a picture keeps Minecraft's own size and is moved to where Delver's was in the cell:
+# on the floor, or against the ceiling for things that hang. "item/<name>" is an item's picture.
+# Magic effects, the gargoyle, braziers and icicles have no match and keep Delver's picture. So do the
+# crystals, which are two cells tall, and the pumpkin, which Minecraft only has as a block.
+
+sheet sprites.png sprites
+1  short_grass|grass@grass
+2  hanging_roots|vine@foliage
+4  torch
+5  torch
+7  ladder
+12 red_mushroom
+13 brown_mushroom
+21 hanging_roots|vine@foliage
+22 hanging_roots|vine@foliage
+23 cobweb
+29 sweet_berry_bush_stage1|oak_leaves@foliage
+32 torch
+33 torch
+34 torch
+35 torch
+36 torch
+37 torch
+38 torch
+39 torch
+
+sheet textures/Dungeon/sprites.png sprites
+1  short_grass|grass@grass
+2  hanging_roots|vine@foliage
+3  dead_bush
+4  item/flower_pot
+5  item/flower_pot
+6  item/flower_pot
+7  ladder
+16 sugar_cane
+21 hanging_roots|vine@foliage
+22 hanging_roots|vine@foliage
+23 cobweb
+32 torch
+33 torch
+34 torch
+35 torch
+36 torch
+37 torch
+38 torch
+39 torch
+
+sheet textures/Cave/sprites.png sprites
+1  short_grass|grass@grass
+2  hanging_roots|vine@foliage
+3  dead_bush
+12 red_mushroom
+13 brown_mushroom
+17 cobweb
+21 hanging_roots|vine@foliage
+22 hanging_roots|vine@foliage
+23 cobweb
+32 torch
+33 torch
+34 torch
+35 torch
+36 torch
+37 torch
+38 torch
+39 torch
+
+sheet textures/Cold/sprites.png sprites
+1  short_grass|grass@grass
+4  soul_torch|torch
+5  soul_torch|torch
+7  ladder
+12 red_mushroom
+13 brown_mushroom
+21 hanging_roots|vine@foliage
+22 hanging_roots|vine@foliage
+23 cobweb
+
+sheet textures/Sewer/sprites.png sprites
+5  fern@foliage
+6  cobweb
+8  item/lantern
+9  item/lantern
+
+sheet textures/Temple/sprites.png sprites
+12 red_mushroom
+13 brown_mushroom
+19 fern@foliage
+21 hanging_roots|vine@foliage
+22 hanging_roots|vine@foliage
+23 cobweb
+
+# ================= Items =================
+# An item's picture is also how it looks in the hand. Delver's weapons point up and to the left and
+# Minecraft's up and to the right, so weapons are flipped. The rows of weapons are sizes in Delver; here
+# each row is a material. Wands, rings, amulets, shields and the unique weapons keep Delver's picture.
+
+tint leather a06540
+tint green   4a7a3a
+tint red     f82423
+tint blue    3c6cdc
+tint lime    2ea82e
+tint orange  e49a3a
+tint pink    e86fb0
+tint purple  8a3fc8
+
+alias item/wooden_sword   wood_sword
+alias item/wooden_axe     wood_axe
+alias item/golden_sword   gold_sword
+alias item/golden_axe     gold_axe
+alias item/golden_helmet      gold_helmet
+alias item/golden_chestplate  gold_chestplate
+alias item/golden_leggings    gold_leggings
+alias item/glass_bottle   potion_bottle_empty
+alias item/potion         potion_bottle_drinkable
+alias item/splash_potion  potion_bottle_splash
+alias item/beef           beef_raw
+alias item/cooked_beef    beef_cooked
+alias item/cooked_chicken chicken_cooked
+alias item/book           book_normal
+alias item/writable_book  book_writable
+alias item/written_book   book_written
+alias item/map            map_empty
+alias item/bow            bow_standby
+
+sheet items.png columns=8
+0  item/trial_key
+1  item/potion + item/potion_overlay@orange
+2  item/potion + item/potion_overlay@red
+3  item/potion + item/potion_overlay@blue
+4  item/potion + item/potion_overlay@lime
+5  item/potion + item/potion_overlay@pink
+6  item/glass_bottle
+7  item/honey_bottle
+8  item/stone_sword:flip
+9  item/stone_sword:flip
+10 item/golden_sword:flip
+11 item/mace:flip
+12 item/stone_axe:flip
+13 item/golden_axe:flip
+14 item/golden_axe:flip
+16  item/iron_sword:flip
+17  item/iron_sword:flip
+18 item/golden_sword:flip
+19 item/mace:flip
+20 item/iron_axe:flip
+21 item/golden_axe:flip
+22 item/firework_star
+23 item/firework_star
+24  item/diamond_sword:flip
+25  item/diamond_sword:flip
+26 item/golden_sword:flip
+27 item/mace:flip
+28 item/diamond_axe:flip
+29 item/golden_axe:flip
+30 item/splash_potion + item/potion_overlay@red
+31 item/splash_potion + item/potion_overlay@red
+38 item/splash_potion + item/potion_overlay@blue
+39 item/splash_potion + item/potion_overlay@blue
+40 item/leather_chestplate@leather + item/leather_chestplate_overlay
+41 item/leather_leggings@leather + item/leather_leggings_overlay
+42 item/chainmail_chestplate
+43 item/chainmail_leggings
+44 item/iron_chestplate
+45 item/iron_leggings
+46 item/splash_potion + item/potion_overlay@purple
+47 item/splash_potion + item/potion_overlay@purple
+55 item/leather_helmet@leather + item/leather_helmet_overlay
+58 item/bundle
+60 item/paper
+61 item/map
+63 item/iron_helmet
+64 item/bread
+65 item/apple
+67 item/beef
+68 item/cooked_chicken
+69 item/experience_bottle
+72 item/paper
+73 item/arrow
+74 item/bone
+75 item/porkchop
+78 item/lantern
+79 item/cooked_beef
+80 item/book
+81 item/writable_book
+82 item/written_book
+85 item/bucket
+86 item/bowl
+88 item/gold_nugget
+89 item/raw_gold|item/gold_ingot
+93 item/diamond
+94 item/gold_nugget
+95 item/raw_gold|item/gold_ingot
+128 item/bow
+129 item/bow
+130 item/bow
+131 item/bow
+132 item/bow
+136 item/bow_pulling_0
+137 item/bow_pulling_0
+138 item/bow_pulling_0
+139 item/bow_pulling_0
+140 item/bow_pulling_0
+144 item/bow_pulling_1
+145 item/bow_pulling_1
+146 item/bow_pulling_1
+147 item/bow_pulling_1
+148 item/bow_pulling_1
+152 item/bow_pulling_2
+153 item/bow_pulling_2
+154 item/bow_pulling_2
+155 item/bow_pulling_2
+156 item/bow_pulling_2
+
+sheet melee.png columns=8
+0  item/wooden_sword:flip
+1  item/wooden_sword:flip
+2  item/golden_sword:flip
+3  item/stick:flip
+4  item/blaze_rod:flip
+5  item/breeze_rod|item/blaze_rod:flip
+8  item/stone_sword:flip
+9  item/stone_sword:flip
+10 item/golden_sword:flip
+11 item/mace:flip
+12 item/stone_axe:flip
+13 item/golden_axe:flip
+16  item/iron_sword:flip
+17  item/iron_sword:flip
+18 item/golden_sword:flip
+19 item/mace:flip
+20 item/iron_axe:flip
+21 item/golden_axe:flip
+24  item/diamond_sword:flip
+25  item/diamond_sword:flip
+26 item/golden_sword:flip
+27 item/mace:flip
+28 item/diamond_axe:flip
+29 item/golden_axe:flip
+
+sheet armor.png columns=8
+0  item/leather_helmet@leather + item/leather_helmet_overlay
+1  item/chainmail_helmet
+2  item/iron_helmet
+3  item/chainmail_helmet
+4  item/iron_helmet
+5  item/netherite_helmet|item/iron_helmet
+6  item/golden_helmet
+7  item/turtle_helmet
+8  item/leather_chestplate@leather + item/leather_chestplate_overlay
+9  item/leather_chestplate@leather + item/leather_chestplate_overlay
+10 item/leather_chestplate@leather + item/leather_chestplate_overlay
+11 item/chainmail_chestplate
+12 item/chainmail_chestplate
+13 item/iron_chestplate
+14 item/golden_chestplate
+15 item/leather_chestplate@green + item/leather_chestplate_overlay
+16 item/leather_leggings@leather + item/leather_leggings_overlay
+17 item/leather_leggings@leather + item/leather_leggings_overlay
+18 item/leather_leggings@leather + item/leather_leggings_overlay
+19 item/chainmail_leggings
+20 item/chainmail_leggings
+21 item/iron_leggings
+22 item/golden_leggings
+23 item/leather_boots@leather + item/leather_boots_overlay
+
+sheet unique.png columns=8
+4 item/bow
+5 item/bow
+6 item/bow
+7 item/bow
+12 item/bow_pulling_0
+13 item/bow_pulling_0
+14 item/bow_pulling_0
+15 item/bow_pulling_0
+20 item/bow_pulling_1
+21 item/bow_pulling_1
+22 item/bow_pulling_1
+23 item/bow_pulling_1
+28 item/bow_pulling_2
+29 item/bow_pulling_2
+30 item/bow_pulling_2
+31 item/bow_pulling_2
+35 item/crossbow_standby
