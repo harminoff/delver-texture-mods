@@ -1,0 +1,22 @@
+# Build output
+/tools/mcpack2delver/build/
+
+# Converted mods hold other people's art (the pack's and Delver's); never commit them
+/out/
+
+# Resource packs and game jars are other people's content
+*.zip
+*.jar
+*.mcpack
+/packs/
+
+# Shader checker build output
+/tools/shadercheck/build/
+
+# Code mod loader and HD Delver's compiled code (tools\install-loader.ps1 and toolsuild-hd.ps1 make them)
+/tools/modloader/build/
+/mods/HDDelver/java/hddelver/
+
+# The DelverHD app (toolsuild-app.ps1 makes it)
+/tools/delverhd/build/
+/dist/

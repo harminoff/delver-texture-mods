@@ -1,0 +1,153 @@
+# Delver Texture Mods
+
+`mcpack2delver` turns a Minecraft Java Edition resource pack into a mod for
+[Delver](https://store.steampowered.com/app/249630/Delver/) that repaints the game's walls, floors and ceilings, its items, and the small things
+that stand in its levels (torches, plants, cobwebs, pots).
+
+## Use
+
+You need a JDK on the PATH (to build the tool) and Delver installed.
+
+```powershell
+.\tools\convert.ps1 C:\path\to\MyPack.zip -Install
+```
+
+That writes `<Delver>\mods\MC-MyPack`. Start Delver; new mods are on by default, and **Manage Mods** on the main
+menu turns them off again. Without `-Install` the mod goes to `out\MC-MyPack` for you to copy.
+
+| Option | What it does |
+|---|---|
+| a second, third... pack | A block the first pack lacks is taken from the next, as Minecraft does. A Minecraft `client.jar` works as a pack. |
+| `-Name <name>` | The mod folder's name (default `MC-<pack name>`). |
+| `-Size <pixels>` | The size of a cell, 32 to 256 (default: the pack's resolution, at least 32 and at most 128). |
+| `-Map <file>` | Your own table in place of the built-in `mapping.txt`. |
+| `-GameDir <folder>` | Where Delver is, if not in Steam's default folder. |
+| `-Out <folder>` | Where to write the mod folder. |
+
+Each mod holds `mcpack2delver-report.txt`, which lists what every cell was drawn from and which cells kept
+Delver's picture because the pack lacks the block.
+
+Only keep one converted pack switched on at a time: they all replace the same files, and the last one loaded wins.
+
+## How it works
+
+- Delver draws walls, floors, ceilings, items and standing sprites from sheets of equal cells, and levels and
+  data files name a cell by sheet and number. There are eight sheets of walls and floors (`textures.png`,
+  `textures1.png`, `textures/<area>/textures.png`), six of sprites (`sprites.png`, `textures/<area>/sprites.png`)
+  and four of items (`items.png`, `melee.png`, `armor.png`, `unique.png`).
+- A mod with a file at the same path as one of the game's replaces it. So the mod is just those sheets, redrawn.
+  Every level, hand-made or generated, shows the pack with no change to the level.
+- `tools/mcpack2delver/src/mcpack2delver/mapping.txt` says which Minecraft block or item goes in which cell
+  (about 370 cells). Its header explains the format. A cell can be one picture, or one with others drawn over
+  part of it (bars in a window, a vine, a gold band, a potion's coloured liquid).
+- A sprite keeps Minecraft's own size and is moved to where Delver's stood in its cell: on the floor, or against
+  the ceiling for things that hang.
+- Weapons are flipped, because Delver's point up and to the left and an item's picture is also how it looks in
+  the hand.
+- The tool starts from Delver's own sheets, read from your `delver.jar`, so any cell the table leaves out or the
+  pack can't fill keeps Delver's picture.
+
+## What to expect
+
+- **Monsters, doors, props (posts, bridges, shelves, barrels) and the HUD keep Delver's art.** Props are 3D
+  models painted from sheets of their own, which this tool doesn't touch.
+- **Some items and sprites have no match and stay Delver's:** wands, rings, amulets, shields, the unique
+  weapons, magic effects, braziers, crystals.
+- **Delver's weapon rows are sizes; here each row is a material** (wood, stone, iron, diamond), and maces
+  and hammers share Minecraft's one mace.
+- **Animated textures stand still.** Water, lava and the torch's flame use one frame.
+- **Grass, vines and water are tinted** with Minecraft's plains colours, since packs store them in grey.
+- **Some cells stay Delver's on purpose:** the rail track (one picture six cells big), the edges of water and
+  lava, buttons and switches, the sky marker.
+- **Packs bigger than 128x are scaled down** to 128. The game lays a sheet out as one row, and a bigger cell makes
+  that row too wide for some graphics cards. `-Size 256` overrides this at your own risk.
+- **Pre-1.13 packs** (`textures/blocks`, old file names) are read through the `alias` lines of the table.
+- **Bedrock packs and the single-picture packs from before Minecraft 1.5 are not read.**
+- The match of block to cell is a judgement, made from Delver's art. Edit `mapping.txt` (or pass `-Map`) to
+  change it.
+
+## Rules
+
+A converted mod holds the pack author's art and Delver's. Convert packs you have the right to use, for your own
+play. Don't upload a converted mod to the Workshop or anywhere else unless both the pack's licence and Delver's
+allow it; Mojang's own textures may not be redistributed at all. `out/`, packs and jars are git-ignored for
+this reason.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `tools/convert.ps1` | Converts a pack (builds the tool first if its source changed). |
+| `tools/build.ps1` | Builds `tools/mcpack2delver/build/mcpack2delver.jar`, for Java 8 so it also runs on Delver's own Java. |
+| `tools/mcpack2delver/src/` | The source: `Main` (the conversion), `Pack` (reads a pack in place), `Mapping` and `mapping.txt` (the table). |
+
+Reference material for Delver (the game's extracted assets and decompiled classes) is in the sister repo
+`..\Doom Delver\reference`, whose README also explains how Delver loads mods.
+
+## HD Delver (a second mod)
+
+`mods/HDDelver` is a shader mod, separate from the converter: per-pixel lighting from moving lights, an "HD"
+full-screen filter (glow, clarity, film-like contrast) and smoother water. Its own `README.md` says how to switch
+the filter on and what each setting does. It works alongside a converted pack.
+
+`tools\check-shaders.ps1` compiles a mod's shaders with Delver's own Java and libGDX and reports any that fail,
+which the game itself only shows as magenta.
+
+## The DelverHD app
+
+One window that does what the scripts here do, for people who don't have a developer kit installed.
+
+- **Setup**: installs the code mod loader into Delver (keeping the untouched jar as `delver.jar.original`), installs
+  the HD Delver mod, switches it on in the game's Mods list, and chooses the HD filter with post processing on. It
+  says what is and isn't in place, including when a game update has removed the loader.
+- **Minecraft texture packs**: pick a resource pack (and optionally a second one to fill its gaps), and it is
+  converted and written into the game's `mods` folder. Converted packs can be switched on and off from a list.
+- **HD settings**: a slider for each of HD Delver's strengths, and Low, Medium and High presets. Low keeps only
+  the effects that cost little; Medium drops light passed between surfaces; High is what the mod comes with.
+  Settings are written into the installed mod's shader files, so they work with or without the loader. With
+  the loader, a game that is running picks a change up within a second: keep the app beside the game (windowed)
+  and move a slider. Without the loader a change shows the next time the game starts. They are also kept in `mods\HDDelver\hd-settings.txt`, so installing
+  the mod again doesn't lose them.
+
+Build it with `toolsuild-app.ps1`; that makes `dist\DelverHD\DelverHD.jar` and `DelverHD.bat`. Those two
+files are all a player needs: the jar carries the loader, the mod and the converter, and runs on the Java that
+comes with Delver, which the .bat looks for where Steam usually puts the game. None of the game's code or art
+is in it.
+
+Close Delver, and anything else that has `delver.jar` open, before installing or removing the loader.
+
+Every job is also a command, which is how the app is tested:
+
+    java -jar DelverHD.jar [--game <folder>] status
+    java -jar DelverHD.jar install | install-loader | remove-loader | install-mod | remove-mod
+    java -jar DelverHD.jar preset low|medium|high
+    java -jar DelverHD.jar set c_mist=0.2 c_wet=0
+    java -jar DelverHD.jar convert <pack> [<fallback pack>] [--name <mod name>] [--size <pixels>]
+
+## Code mods (a loader)
+
+Delver 1.08 only loads data, art and shaders from mods, but it still has the hook its own switched-off script
+loader used. `tools\install-loader.ps1` adds two small classes to `delver.jar` (source in `tools\modloader\src`)
+and makes one the game's starting point; it fills that hook in and starts the game as usual. No class of the
+game is changed, and the untouched jar is kept beside it as `delver.jar.original`.
+
+```powershell
+.\tools\install-loader.ps1
+```
+
+```powershell
+.\tools\install-loader.ps1 -Uninstall
+```
+
+With the loader in, every enabled mod's `java` folder is put on the game's class path, so its classes can be
+named in `entities.dat` and the like, and each class listed in `java\main.txt` is created and run at start-up.
+`modloader-log.txt` beside the game says what was loaded.
+
+- Code mods are not sandboxed. This includes subscribed Workshop mods that have a `java` folder: only enable
+  mods you trust.
+- Steam's "verify integrity of game files" removes the loader; run the script again.
+- It is not ZephaniahNoah's Delver ModLoader or the Zila Script Loader, and mods that rely on those loaders'
+  own events won't get them. The published source of Delver ModLoader replaces the game's `Level` class with
+  one that doesn't match 1.08, which is why this one changes no game classes.
+
+HD Delver's code half (`mods\HDDelver\src`, built by `tools\build-hd.ps1 -Install`) is the first user of it.
