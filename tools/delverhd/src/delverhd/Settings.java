@@ -51,6 +51,8 @@ final class Settings {
         add("Picture", "Clarity", "c_clarity", 0, 0.8, false, "Local contrast: makes detail stand out.", FILTER);
         add("Picture", "Film look", "c_film", 0, 1, false, "A film-like response to light: soft highlights, firm darks.", FILTER);
         add("Picture", "Colour", "c_colour", 0.5, 1.6, false, "1 leaves colour as the game has it.", FILTER);
+        add("Picture", "Depth of field", "c_focus", 0, 1, true, "Things well beyond what you look at go soft.", FILTER);
+        add("Picture", "Motion blur", "c_motion", 0, 2, true, "The picture streaks as the view turns. Off as the mod comes.", FILTER);
         add("Picture", "Dark screen corners", "c_corners", 0, 0.8, false, "How much darker the corners of the screen are.", FILTER);
 
         add("Shade and air", "Shade where surfaces meet", "c_occlusion", 0, 6, true, "Corners, the foot of walls, doorways.", FILTER);
@@ -60,10 +62,15 @@ final class Settings {
         add("Shade and air", "Shafts in the haze", "c_shafts", 0, 1, true, "Things in front of a torch cut into its haze.", FILTER);
         add("Shade and air", "Dust in torchlight", "c_dust", 0, 4, true, "Specks drifting in the air near torches.", FILTER);
         add("Shade and air", "Heat shimmer", "c_shimmer", 0, 3, true, "The air wavers above flames and lava.", FILTER);
+        add("Shade and air", "Flicker of torchlight", "c_flicker", 0, 0.5, true, "The light round each torch wavers with its flame.", FILTER);
+        add("Shade and air", "Sparks from flames and lava", "c_embers", 0, 3, true, "Glowing sparks rise and fade.", FILTER);
         add("Shade and air", "Mist on the floor", "c_mist", 0, 0.4, true, "A thin mist lying on the lowest floor near you.", FILTER);
         add("Shade and air", "Reflections in floors", "c_wet", 0, 1, true, "Floors mirror the room a little.", FILTER);
 
         add("Surfaces", "Relief", "c_relief", 0, 0.15, false, "How deep the light and dark of a texture are taken to be.", WORLD);
+        add("Surfaces", "Relief from a pack's own maps", "c_mapRelief", 0, 6, true, "For texture packs converted with normal maps.", WORLD);
+        add("Surfaces", "Depth in surfaces", "c_depthMap", 0, 0.15, true, "Textures with maps are drawn with real depth: bricks stand proud of mortar.", WORLD);
+        add("Surfaces", "Glow from a pack's own maps", "c_mapGlow", 0, 2, true, "Parts a converted pack marks as giving light.", WORLD);
         add("Surfaces", "Relief from torches", "c_torchRelief", 0, 5, true, "How strongly stone catches torchlight on the side facing it.", WORLD);
         add("Surfaces", "Shade facing away from torches", "c_torchFacing", 0, 1, true, "Surfaces turned away from every torch are darker.", WORLD);
         add("Surfaces", "Pool of light near torches", "c_torchGlow", 0, 0.6, true, "Extra light close to a torch, pixel by pixel.", WORLD);
@@ -73,9 +80,12 @@ final class Settings {
         add("Water", "Reflections", "c_mirror", 0, 1.5, true, "Water mirrors what stands above it.", WATER);
         add("Water", "Waves in reflections", "c_waves", 0, 0.04, true, "How much the swell disturbs reflections.", WATER);
         add("Water", "Light on the bed", "c_bedLight", 0, 1.2, true, "Rippling light under the surface.", WATER);
+        add("Water", "Molten lava", "c_lava", 0, 1, false, "A dark crust with bright cracks that crawl and pulse.", WATER, "shaders/water.vert");
         add("Water", "Glints", "c_glint", 0, 1.2, false, "Sparkle where ripples meet.", WATER);
 
         add("Monsters and items", "Light from the side", "c_side", 0, 1.5, true, "Brighter towards a torch, darker away from it.", SPRITE);
+        add("Monsters and items", "Soft smoke and dust", "c_soft", 0, 0.5, true, "See-through pictures fade where they meet walls and floors.", SPRITE);
+        add("Monsters and items", "Living flames", "c_flames", 0, 2, false, "Flames sway and lick upward.", "shaders/sprite-fullbrite.frag");
         add("Monsters and items", "Rim light", "c_rim", 0, 1.5, true, "A lit outline when a torch is behind a figure.", SPRITE);
     }
 
@@ -177,24 +187,102 @@ final class Settings {
         if (!chosen.isEmpty()) apply(game, chosen);
     }
 
-    /**
-     * A named set of values: "high" is what the mod ships with; "medium" drops the most costly effect;
-     * "low" keeps only what costs little. Settings a preset doesn't mention go back to what the mod
-     * ships with.
-     */
+    /** The presets the app comes with, in the order it shows them. */
+    static final String[] PRESETS = {"Performance", "Balanced", "Full", "Cinematic", "Moody", "Subtle"};
+
+    private static final String[][] CHANGES = {
+        // Only what costs little: no shadows, reflections, bounce, depth or corner shading.
+        {"Performance", "c_bounce=0 c_shadows=0 c_wet=0 c_shafts=0 c_mirror=0 c_occlusion=0 c_dust=0 c_embers=0 c_focus=0 c_depthMap=0 c_mist=0"},
+        // Everything but the two costliest effects.
+        {"Balanced", "c_bounce=0 c_depthMap=0"},
+        // The mod as it comes.
+        {"Full", ""},
+        // A film look: soft distance, thick air, dark corners, a little streaking.
+        {"Cinematic", "c_focus=0.9 c_film=0.85 c_corners=0.45 c_haze=0.03 c_mist=0.2 c_glow=1.1 c_motion=0.4 c_dust=2.2 c_shafts=1"},
+        // Darker and heavier: deep shadows and corners, low mist, restless torchlight.
+        {"Moody", "c_shadows=0.95 c_occlusion=4.5 c_corners=0.5 c_colour=1 c_mist=0.25 c_torchFacing=1 c_glow=0.7 c_flicker=0.3 c_bounce=0.8"},
+        // Close to the game's own look, with better light: no mist, dust or soft distance, little gloss.
+        {"Subtle", "c_mist=0 c_dust=0 c_wet=0.15 c_focus=0 c_haze=0.01 c_shimmer=0.5 c_embers=0.5 c_bounce=0.8 c_film=0.4 c_corners=0.15 c_depthMap=0.03 c_flames=0.6 c_flicker=0.1 c_torchRelief=1.6 c_clarity=0.15"},
+    };
+
+    /** Every setting's value under a preset the app comes with (low, medium and high are older names). */
     static Map<String, Double> preset(String name) throws IOException {
-        Map<String, Double> values = new LinkedHashMap<String, Double>();
-        for (Setting setting : ALL) values.put(setting.name, shipped(setting));
-        if (name.equals("medium") || name.equals("low")) {
-            values.put("c_bounce", 0.0);
+        String wanted = name.equalsIgnoreCase("low") ? "Performance" : name.equalsIgnoreCase("medium") ? "Balanced"
+                : name.equalsIgnoreCase("high") ? "Full" : name;
+        for (String[] each : CHANGES) {
+            if (!each[0].equalsIgnoreCase(wanted)) continue;
+            Map<String, Double> values = new LinkedHashMap<String, Double>();
+            for (Setting setting : ALL) values.put(setting.name, shipped(setting));
+            values.putAll(fromText(each[1]));
+            return values;
         }
-        if (name.equals("low")) {
-            values.put("c_shadows", 0.0);
-            values.put("c_wet", 0.0);
-            values.put("c_shafts", 0.0);
-            values.put("c_mirror", 0.0);
-            values.put("c_occlusion", 0.0);
-            values.put("c_dust", 0.0);
+        throw new IOException("there is no preset called " + name);
+    }
+
+    // ---- Presets to keep and to share -------------------------------------------------------------
+
+    /** Where presets saved from the app are kept: a folder of small text files in the user's own folder. */
+    static File presetFolder() {
+        return new File(System.getProperty("user.home"), "DelverHD presets");
+    }
+
+    static final String EXTENSION = ".hdpreset";
+
+    /**
+     * A set of values as text: "name=value" for each setting, one a line. The same text on one line with
+     * spaces or semicolons between is read just as well, which is the form for pasting to someone.
+     */
+    static String toText(Map<String, Double> values, boolean oneLine) {
+        StringBuilder text = new StringBuilder(oneLine ? "DelverHD:" : "# A DelverHD preset. Open it from the app's HD settings page.\n");
+        for (Setting setting : ALL) {
+            Double value = values.get(setting.name);
+            if (value == null) continue;
+            text.append(setting.name).append('=').append(number(value)).append(oneLine ? ";" : "\n");
+        }
+        return text.toString();
+    }
+
+    /** Reads what toText wrote, in either form. Names it doesn't know and values it can't read are left out. */
+    static Map<String, Double> fromText(String text) {
+        Map<String, Double> values = new LinkedHashMap<String, Double>();
+        text = text.trim();
+        if (text.startsWith("DelverHD:")) text = text.substring("DelverHD:".length());
+        for (String part : text.split("[;\\s]+")) {
+            int equals = part.indexOf('=');
+            if (equals <= 0 || part.startsWith("#")) continue;
+            Setting setting = named(part.substring(0, equals));
+            if (setting == null) continue;
+            try {
+                values.put(setting.name, Math.max(setting.low, Math.min(setting.high, Double.parseDouble(part.substring(equals + 1)))));
+            } catch (NumberFormatException skipped) {
+                // Not a number; left out.
+            }
+        }
+        return values;
+    }
+
+    static Map<String, Double> read(File file) throws IOException {
+        Map<String, Double> values = fromText(Game.read(file).replaceAll("(?m)^#.*$", ""));
+        if (values.isEmpty()) throw new IOException(file.getName() + " has no DelverHD settings in it");
+        return values;
+    }
+
+    static File save(String name, Map<String, Double> values) throws IOException {
+        String safe = name.replaceAll("[^A-Za-z0-9 ._-]", "").trim();
+        if (safe.isEmpty()) throw new IOException("the name has no usable characters");
+        File folder = presetFolder();
+        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("could not make " + folder);
+        File file = new File(folder, safe + EXTENSION);
+        Game.write(file, toText(values, false));
+        return file;
+    }
+
+    /** What is in the installed mod now, for every setting it has. */
+    static Map<String, Double> current(Game game) {
+        Map<String, Double> values = new LinkedHashMap<String, Double>();
+        for (Setting setting : ALL) {
+            Double value = installed(game, setting);
+            if (value != null) values.put(setting.name, value);
         }
         return values;
     }

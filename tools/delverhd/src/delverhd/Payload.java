@@ -67,6 +67,17 @@ final class Payload {
         }
     }
 
+    /** Everything a stream has to give, which is then closed. */
+    static byte[] bytesOf(InputStream in) throws IOException {
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            copy(in, out);
+            return out.toByteArray();
+        } finally {
+            in.close();
+        }
+    }
+
     static void copy(InputStream in, OutputStream out) throws IOException {
         byte[] buffer = new byte[65536];
         for (int read = in.read(buffer); read >= 0; read = in.read(buffer)) out.write(buffer, 0, read);

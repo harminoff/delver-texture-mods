@@ -60,9 +60,12 @@ import javax.swing.plaf.basic.BasicSliderUI;
  *
  *   DelverHD [--game <folder>] status
  *   DelverHD install | install-loader | remove-loader | install-mod | remove-mod
- *   DelverHD preset low|medium|high
+ *   DelverHD preset Performance|Balanced|Full|Cinematic|Moody|Subtle|<file>
+ *   DelverHD save-preset <name>      (what is set now, into the user's "DelverHD presets" folder)
+ *   DelverHD share                   (what is set now, as one line to paste to someone)
  *   DelverHD set c_mist=0.2 c_wet=0
  *   DelverHD convert <pack> [<fallback pack>] [--name <mod name>] [--size <pixels>]
+ *   DelverHD makemaps [<mod folder>]
  */
 public final class App {
     private static final Preferences REMEMBERED = Preferences.userNodeForPackage(App.class);
@@ -101,7 +104,7 @@ public final class App {
                 return 2;
             }
             // Only jobs that replace files the game holds open need it closed.
-            boolean replaces = what.startsWith("install") || what.startsWith("remove");
+            boolean replaces = what.startsWith("install") || what.startsWith("remove") || what.equals("makemaps");
             if (replaces && Game.running()) {
                 System.err.println("Delver is running; close it first.");
                 return 2;
@@ -120,7 +123,12 @@ public final class App {
             } else if (what.equals("remove-mod")) {
                 game.removeHd();
             } else if (what.equals("preset") && words.size() == 2) {
-                Settings.apply(game, Settings.preset(words.get(1)));
+                File file = new File(words.get(1));
+                Settings.apply(game, file.isFile() ? Settings.read(file) : Settings.preset(words.get(1)));
+            } else if (what.equals("save-preset") && words.size() == 2) {
+                System.out.println("Saved " + Settings.save(words.get(1), Settings.current(game)));
+            } else if (what.equals("share")) {
+                System.out.println(Settings.toText(Settings.current(game), true));
             } else if (what.equals("set")) {
                 Map<String, Double> values = new LinkedHashMap<String, Double>();
                 for (String word : words.subList(1, words.size())) {
@@ -132,6 +140,9 @@ public final class App {
                     values.put(word.substring(0, equals), Double.valueOf(word.substring(equals + 1)));
                 }
                 Settings.apply(game, values);
+            } else if (what.equals("makemaps")) {
+                List<String> made = words.size() > 1 ? MapMaker.forMod(game, new File(words.get(1))) : MapMaker.forGame(game);
+                for (String line : made) System.out.println(line);
             } else if (what.equals("convert") && words.size() >= 2) {
                 List<String> arguments = new ArrayList<String>(words.subList(1, words.size()));
                 arguments.add("--game");
@@ -141,7 +152,8 @@ public final class App {
                 return mcpack2delver.Main.run(arguments.toArray(new String[0]));
             } else {
                 System.err.println("Commands: status, install, install-loader, remove-loader, install-mod, remove-mod,");
-                System.err.println("          preset low|medium|high, set name=value ..., convert <pack> [<fallback>] [--name N] [--size N]");
+                System.err.println("          preset low|medium|high, set name=value ..., convert <pack> [<fallback>] [--name N] [--size N],");
+                System.err.println("          makemaps [<mod folder>]");
                 return 2;
             }
             return 0;
@@ -444,6 +456,7 @@ public final class App {
     private final List<Flat> sizeButtons = new ArrayList<Flat>();
     private String size;
     private JLabel settingsNote;
+    private JPanel savedRow;
     private JCheckBox applyAtOnce;
     private boolean showing;
     private final Map<String, JSlider> sliders = new LinkedHashMap<String, JSlider>();
@@ -711,8 +724,29 @@ public final class App {
         JScrollPane list = scroll(packList, CARD);
         list.setPreferredSize(new Dimension(100, 110));
 
+        JPanel own = clear(new BorderLayout(12, 0));
+        JPanel holder = clear(new BorderLayout());
+        holder.add(button("Make maps for Delver's own textures", false, () -> {
+            packLog.setText("");
+            work("Making maps", true, () -> {
+                final List<String> made = MapMaker.forGame(game);
+                game.setModEnabled("mods/" + MapMaker.MOD, true);
+                SwingUtilities.invokeLater(() -> {
+                    for (String line : made) packLog.append(line + "\n");
+                    packLog.append("\nWritten to mods\\" + MapMaker.MOD + " and switched on. HD Delver uses them, with the loader, wherever no\n"
+                            + "texture mod has replaced the sheet.\n");
+                });
+            });
+        }), BorderLayout.CENTER);
+        own.add(holder, BorderLayout.WEST);
+        own.add(label("Works out how each of the game's wall, floor and ceiling textures is shaped and how it shines, for HD Delver to light them by.",
+                DIM, Font.PLAIN, 12.5f), BorderLayout.CENTER);
+        JPanel upper = clear(new BorderLayout(0, 12));
+        upper.add(titled("Convert a pack", form), BorderLayout.NORTH);
+        upper.add(titled("Without a pack", own), BorderLayout.SOUTH);
+
         JPanel page = clear(new BorderLayout(0, 12));
-        page.add(titled("Convert a pack", form), BorderLayout.NORTH);
+        page.add(upper, BorderLayout.NORTH);
         page.add(titled("Progress", scroll(packLog, FIELD)), BorderLayout.CENTER);
         page.add(titled("Converted packs in the game (tick to switch on)", list), BorderLayout.SOUTH);
         return page;
@@ -813,22 +847,49 @@ public final class App {
 
     private Component settingsPage() {
         JPanel presets = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        for (final String name : new String[] {"low", "medium", "high"}) {
-            presets.add(button(Character.toUpperCase(name.charAt(0)) + name.substring(1), false, () -> {
+        for (final String name : Settings.PRESETS) {
+            presets.add(button(name, false, () -> {
                 try {
-                    showValues(Settings.preset(name));
-                    settingsNote.setForeground(WANTING);
-                    settingsNote.setText("Preset shown; press Apply to use it.");
+                    use(Settings.preset(name), name);
                 } catch (IOException problem) {
                     say(problem.getMessage(), JOptionPane.ERROR_MESSAGE);
                 }
             }));
         }
-        presets.add(label("   High is what the mod comes with. A preset is applied when you press Apply.", DIM, Font.PLAIN, 12.5f));
+        presets.add(label("   Full is what the mod comes with.", DIM, Font.PLAIN, 12.5f));
+
+        savedRow = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        JPanel sharing = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        sharing.add(button("Save as...", false, this::savePreset));
+        sharing.add(button("Open a file...", false, this::openPreset));
+        sharing.add(button("Copy to share", false, () -> {
+            java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+                    .setContents(new java.awt.datatransfer.StringSelection(Settings.toText(shown(), true)), null);
+            note("Copied. Paste it to someone; they press Paste shared.", GOOD);
+        }));
+        sharing.add(button("Paste shared", false, () -> {
+            try {
+                String text = (String) java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+                        .getData(java.awt.datatransfer.DataFlavor.stringFlavor);
+                Map<String, Double> values = Settings.fromText(text);
+                if (values.isEmpty()) note("What is on the clipboard isn't a DelverHD preset.", WANTING);
+                else use(values, "the pasted preset");
+            } catch (Exception none) {
+                note("There is no text on the clipboard.", WANTING);
+            }
+        }));
         settingsNote = label(" ", WANTING, Font.PLAIN, 12.5f);
-        JPanel quality = clear(new BorderLayout(0, 8));
-        quality.add(presets, BorderLayout.NORTH);
+        JPanel rows = clear(null);
+        rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
+        for (JPanel row : new JPanel[] {presets, savedRow, sharing}) {
+            row.setAlignmentX(Component.LEFT_ALIGNMENT);
+            rows.add(row);
+            rows.add(Box.createVerticalStrut(6));
+        }
+        JPanel quality = clear(new BorderLayout(0, 4));
+        quality.add(rows, BorderLayout.NORTH);
         quality.add(settingsNote, BorderLayout.SOUTH);
+        refreshSaved();
 
         JPanel list = clear(new GridBagLayout());
         GridBagConstraints at = new GridBagConstraints();
@@ -883,8 +944,7 @@ public final class App {
 
         JPanel foot = clear(new FlowLayout(FlowLayout.LEFT, 8, 0));
         foot.add(button("Apply", true, () -> {
-            final Map<String, Double> values = new LinkedHashMap<String, Double>();
-            for (Settings.Setting setting : Settings.ALL) values.put(setting.name, valueOf(setting, sliders.get(setting.name)));
+            final Map<String, Double> values = shown();
             work("Applying the settings", false, () -> Settings.apply(game, values));
         }));
         foot.add(button("Undo changes", false, this::refreshSettings));
@@ -894,10 +954,83 @@ public final class App {
                 DIM, Font.PLAIN, 12f));
 
         JPanel page = clear(new BorderLayout(0, 12));
-        page.add(titled("Quality", quality), BorderLayout.NORTH);
+        page.add(titled("Presets", quality), BorderLayout.NORTH);
         page.add(titled("Strengths", scroll(padded, CARD)), BorderLayout.CENTER);
         page.add(foot, BorderLayout.SOUTH);
         return page;
+    }
+
+    /** What the sliders say now. */
+    private Map<String, Double> shown() {
+        Map<String, Double> values = new LinkedHashMap<String, Double>();
+        for (Settings.Setting setting : Settings.ALL) values.put(setting.name, valueOf(setting, sliders.get(setting.name)));
+        return values;
+    }
+
+    private void note(String text, Color colour) {
+        settingsNote.setForeground(colour);
+        settingsNote.setText(text);
+    }
+
+    /** Shows a set of values on the sliders and, with "Apply as I move a slider" ticked, applies it. */
+    private void use(Map<String, Double> values, final String name) {
+        showValues(values);
+        if (applyAtOnce.isSelected() && game.found() && game.hdVersion() != null) {
+            final Map<String, Double> all = shown();
+            work("Applying " + name, false, () -> Settings.apply(game, all));
+        } else {
+            note(name + " is shown; press Apply to use it.", WANTING);
+        }
+    }
+
+    private void savePreset() {
+        String name = JOptionPane.showInputDialog(frame, "A name for this preset:", "DelverHD", JOptionPane.PLAIN_MESSAGE);
+        if (name == null || name.trim().isEmpty()) return;
+        try {
+            File file = Settings.save(name, shown());
+            refreshSaved();
+            note("Saved as " + file.getPath() + ". Send that file to share it.", GOOD);
+        } catch (IOException problem) {
+            say(problem.getMessage(), JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void openPreset() {
+        JFileChooser chooser = new JFileChooser(Settings.presetFolder().isDirectory() ? Settings.presetFolder() : new File(System.getProperty("user.home")));
+        chooser.setDialogTitle("A DelverHD preset (" + Settings.EXTENSION + ")");
+        if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+        try {
+            use(Settings.read(chooser.getSelectedFile()), chooser.getSelectedFile().getName());
+        } catch (IOException problem) {
+            say(problem.getMessage(), JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    /** A button for each preset saved from the app. */
+    private void refreshSaved() {
+        savedRow.removeAll();
+        savedRow.add(label("Yours", DIM, Font.PLAIN, 12.5f));
+        File[] files = Settings.presetFolder().listFiles();
+        int count = 0;
+        if (files != null) {
+            for (final File file : files) {
+                if (!file.getName().endsWith(Settings.EXTENSION)) continue;
+                final String name = file.getName().substring(0, file.getName().length() - Settings.EXTENSION.length());
+                Flat one = new Flat(name, false);
+                one.addActionListener(e -> {
+                    try {
+                        use(Settings.read(file), name);
+                    } catch (IOException problem) {
+                        say(problem.getMessage(), JOptionPane.ERROR_MESSAGE);
+                    }
+                });
+                savedRow.add(one);
+                count++;
+            }
+        }
+        if (count == 0) savedRow.add(label("none saved yet", DIM, Font.PLAIN, 12.5f));
+        savedRow.revalidate();
+        savedRow.repaint();
     }
 
     private static int stepOf(Settings.Setting setting, double value) {
