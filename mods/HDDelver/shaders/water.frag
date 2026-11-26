@@ -1,8 +1,7 @@
 // HD Delver: water and lava. Smooth ripples in place of Delver's blocky ones, a second layer that drifts
 // underneath for depth, glints where ripples meet, and a brighter surface seen at a low angle.
 //
-// This pairs with the game's own water.vert, which is left alone so that the surface still meets its
-// edges.
+// This pairs with the mod's water.vert, which is the game's own but for laying lava flat.
 //
 // With the mod's code half running (u_sceneOn above 0) the shader is also handed a copy of the room as
 // drawn so far, its depth, and which way the eye is looking. From those it mirrors what stands above
@@ -29,6 +28,7 @@ const float c_ripple = 0.03;   // how far ripples bend the picture
 const float c_depth = 0.35;    // how much of the layer underneath shows
 const float c_glint = 0.5;     // how bright the glints are
 const float c_graze = 0.22;    // how much brighter the surface is far away
+const float c_lava = 1.0;      // how molten lava looks: a dark crust with bright cracks that crawl and pulse; 0 leaves it as it was
 
 // These need the code half.
 const float c_mirror = 0.9;    // how strong reflections are; 0 switches them off
@@ -174,6 +174,19 @@ void main() {
   vec3 shine = (body * 0.6 + 0.4) * glint * c_glint * lit * (0.4 + 0.6 * away);
 
   vec3 colour = v_color.rgb * body * (1.0 + c_graze * away) + shine;
+
+  // Lava: red well above blue marks it. A dark crust drifts slowly over it, split by bright cracks
+  // that pulse; it gives its own light, so the level's light isn't applied to it.
+  float molten = smoothstep(0.25, 0.55, body.r - body.b) * c_lava;
+  if (molten > 0.0) {
+    float crawl = u_time * 0.0006;
+    float grain = snoise(place * 1.3 + vec2(crawl, -crawl * 0.7)) + 0.5 * snoise(place * 3.1 - vec2(crawl * 1.3, crawl));
+    float cracks = pow(1.0 - min(abs(grain), 1.0), 5.0);
+    float pulse = 0.75 + 0.25 * sin(u_time * 0.02 + grain * 5.0);
+    vec3 crust = body * 0.45;
+    vec3 hot = vec3(1.0, 0.5, 0.12) * 1.5 + body * 0.6;
+    colour = mix(colour, mix(crust, hot, clamp(cracks * pulse * 1.3, 0.0, 1.0)), min(molten, 1.0));
+  }
 
   // Falling water is left as it is: it faces the wrong way to mirror a room.
   if (u_sceneOn > 0.5 && u_waterSpeed == 0.0) {

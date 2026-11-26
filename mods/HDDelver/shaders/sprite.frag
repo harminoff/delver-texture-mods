@@ -19,6 +19,13 @@ uniform vec3 u_FixedAt[8];
 uniform vec4 u_FixedColour[8];
 uniform float u_FixedCount;
 
+// Also from the code half: the depth of the room as drawn before these pictures, the size of the
+// canvas it is drawn on, and the camera's near and far distances.
+uniform sampler2D u_sceneDepth;
+uniform vec2 u_canvas;
+uniform vec4 u_lens;
+uniform float u_softOn;
+
 varying vec4 v_color;
 varying vec2 v_texCoords;
 varying float v_fogFactor;
@@ -27,7 +34,14 @@ varying vec3 v_place;
 
 const float c_side = 0.9;      // how much brighter the side towards a torch is, and darker the side away
 const float c_rim = 0.7;       // how bright the rim is that a torch behind a figure gives it
+const float c_soft = 0.15;     // how far from a wall or floor, in tiles, see-through pictures (smoke, dust) start to fade; 0 is off
 const float c_round = 1.6;     // how rounded a picture is taken to be
+
+// How far from the eye, straight ahead, a depth value is.
+float aheadOf(float depth) {
+    float d = depth * 2.0 - 1.0;
+    return 2.0 * u_lens.x * u_lens.y / (u_lens.y + u_lens.x - d * (u_lens.y - u_lens.x));
+}
 
 float height(vec2 at) {
     vec4 texel = texture2D(u_texture, at);
@@ -94,6 +108,14 @@ void main() {
             rim /= max(total, 0.25);
             color.rgb += mix(texel.rgb, vec3(1.0), 0.5) * min(rim, vec3(1.0)) * c_rim * lit;
         }
+    }
+
+    // Smoke, dust and other see-through pictures fade out where they meet the room, where otherwise
+    // they are cut off in a hard line. Solid pictures are drawn without blending, so this leaves
+    // monsters and items as they are.
+    if (u_softOn > 0.5 && c_soft > 0.0) {
+        float gap = aheadOf(texture2D(u_sceneDepth, gl_FragCoord.xy / u_canvas).r) - aheadOf(gl_FragCoord.z);
+        color.a *= smoothstep(0.0, c_soft, gap);
     }
 
     gl_FragColor = mix(u_FogColor, color, v_fogFactor);

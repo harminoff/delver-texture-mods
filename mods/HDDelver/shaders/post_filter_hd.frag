@@ -1,5 +1,5 @@
 // HD Delver: the "HD" full-screen filter. Shade in corners and crevices, shadows and hazy air in
-// torchlight, dust drifting in it, air wavering over flames and lava, mist lying on the floor, light passed on between surfaces, floors that mirror the room, glow round bright things,
+// torchlight, soft distance when you look at something near, dust drifting in it, sparks rising from flames, air wavering over flames and lava, mist lying on the floor, light passed on between surfaces, floors that mirror the room, glow round bright things,
 // clearer detail, a film-like response to light, a little more colour, darker corners.
 //
 // The game hands a filter the finished picture (u_texture), three blurred quarter-size copies of it
@@ -44,6 +44,11 @@ uniform vec3 u_fogTone;
 uniform vec3 u_eyeAt;
 uniform mat3 u_toWorld;
 uniform float u_clock;
+// How far away the middle of the view is, eased over time: where the eye is taken to be focused.
+uniform float u_focus;
+// Where the eye was a frame ago, and how to turn a direction in the level into one seen from there.
+uniform vec3 u_prevEye;
+uniform mat3 u_prevToView;
 // The nearest flames and lava as the eye sees them (across, up, away), and in w how wide each is.
 uniform vec4 u_HeatAt[8];
 uniform float u_HeatCount;
@@ -59,17 +64,25 @@ const float c_corners = 0.30;     // how much darker the corners get
 const float c_occlusion = 3.2;    // shade where surfaces meet (needs the code half)
 const float c_occlusionReach = 0.9;   // how far, in tiles, a surface shades its neighbours
 const float c_haze = 0.020;       // glow in the air round torches (needs the code half); 0 switches it off
-const float c_shafts = 0.85;      // how far things standing in front of a torch cut into that glow
-const float c_shadows = 0.75;     // how dark the shadows are that things cast in torchlight; 0 switches them off
-const float c_wet = 0.35;         // how strongly floors mirror the room (needs the code half); 0 switches it off
+const float c_shafts = 0.6;       // how far things standing in front of a torch cut into that glow
+const float c_shadows = 0.5;      // how dark the shadows are that things cast in torchlight; 0 switches them off
+const float c_wet = 0.18;         // how strongly floors mirror the room (needs the code half); 0 switches it off
 const float c_wetReach = 7.0;     // how far away, in tiles, something can be and still show in a floor
-const float c_bounce = 1.5;       // how much light and colour a surface picks up from lit ones beside it; 0 switches it off
+const float c_bounce = 1.0;       // how much light and colour a surface picks up from lit ones beside it; 0 switches it off
 const float c_bounceReach = 1.8;  // how far, in tiles, that light carries
 const float c_mist = 0.15;        // how thick the mist lying on the floor is (needs the code half); 0 switches it off
 const float c_mistHeight = 0.35;  // how high above the floor, in tiles, the mist thins to about a third
 const float c_dust = 1.6;         // how bright the dust drifting in torchlight is (needs the code half); 0 switches it off
 const float c_shimmer = 1.0;      // how much the air wavers above flames and lava (needs the code half); 0 switches it off
-const float c_shadowReach = 2.5;  // how far, in tiles, from a surface something can be and still shade it
+const float c_focus = 0.6;        // how much things well beyond what you look at go soft (needs the code half); 0 switches it off
+const float c_motion = 0.0;       // how much the picture streaks as the view turns (needs the code half); 0 is off
+const float c_embers = 1.0;       // how bright the sparks rising from flames and lava are (needs the code half); 0 switches them off
+const float c_flicker = 0.18;     // how much torchlight wavers; read by the code half, which does the wavering
+const float c_shadowReach = 2.5;
+
+// Nearer the eye than this, in tiles, is what is held in the hand. It is drawn into the same picture as
+// the room, but it casts no shadow there, isn't mirrored in the floor, and isn't shaded by the room.
+const float c_hand = 0.6;  // how far, in tiles, from a surface something can be and still shade it
 
 // Light above a threshold, squared so that it comes in gently.
 vec3 bright(vec3 colour) {
@@ -100,8 +113,11 @@ vec3 placeAt(vec2 at) {
 }
 
 // A fixed value between 0 and 1 for each pixel, used to stagger samples so that steps don't show.
+// Samples are placed the same way at every pixel. Turning them differently at each pixel hides the
+// small number of them, but shows as a grid of fine lines when still and as static when moved, both
+// worse than the faint banding of leaving them alone; more samples are taken to keep that banding down.
 float grain(vec2 at) {
-    return fract(52.9829189 * fract(dot(at * u_resolution, vec2(0.06711056, 0.00583715))));
+    return 0.5;
 }
 
 // Where on the screen a place in front of the eye is seen.
@@ -128,15 +144,15 @@ float openness(vec2 at, vec3 here, vec3 normal) {
     vec2 reach = min(c_occlusionReach / (here.z * 2.0 * u_lens.zw), vec2(0.12));
     float turn = grain(at) * 6.2831853;
     float closed = 0.0;
-    for (int i = 0; i < 12; i++) {
-        float part = (float(i) + 0.5) / 12.0;
+    for (int i = 0; i < 20; i++) {
+        float part = (float(i) + 0.5) / 20.0;
         float angle = turn + float(i) * 2.3999632;
         vec3 to = placeAt(at + vec2(cos(angle), sin(angle)) * sqrt(part) * reach) - here;
         float span = length(to);
         float facing = max(dot(normal, to) / max(span, 0.0001) - 0.12, 0.0);
         closed += facing * (1.0 - smoothstep(0.35 * c_occlusionReach, c_occlusionReach, span));
     }
-    return clamp(1.0 - c_occlusion * closed / 12.0, 0.0, 1.0);
+    return clamp(1.0 - c_occlusion * closed / 20.0, 0.0, 1.0);
 }
 
 // Light passed on by nearby surfaces: a wall beside a lit floor picks up some of the floor's light
@@ -146,17 +162,21 @@ vec3 bounced(vec2 at, vec3 here, vec3 normal) {
     vec2 reach = min(c_bounceReach / (here.z * 2.0 * u_lens.zw), vec2(0.2));
     float turn = grain(at + 0.53) * 6.2831853;
     vec3 gathered = vec3(0.0);
-    for (int i = 0; i < 8; i++) {
-        float part = (float(i) + 0.5) / 8.0;
+    for (int i = 0; i < 16; i++) {
+        float part = (float(i) + 0.5) / 16.0;
         float angle = turn + float(i) * 2.3999632;
         vec2 on = at + vec2(cos(angle), sin(angle)) * sqrt(part) * reach;
-        vec3 to = placeAt(on) - here;
+        vec3 there = placeAt(on);
+        vec3 to = there - here;
         float span = length(to);
         float facing = max(dot(normal, to) / max(span, 0.0001), 0.0);
-        float carries = facing * (1.0 - smoothstep(0.3 * c_bounceReach, c_bounceReach, span));
-        gathered += texture2D(u_texture3, on).rgb * carries;
+        // What is held in the hand passes no light on to the room.
+        float carries = facing * (1.0 - smoothstep(0.3 * c_bounceReach, c_bounceReach, span)) * step(c_hand, there.z);
+        // The widest blur of the picture is read: with the same few places looked at from every pixel, a
+        // sharper one would stamp a faint copy of every bright thing at each of them.
+        gathered += texture2D(u_texture1, on).rgb * carries;
     }
-    return gathered / 8.0;
+    return gathered / 16.0;
 }
 
 // How much of a point is veiled by mist lying on the floor: 0 none, 1 hidden. The mist is thickest at
@@ -227,6 +247,43 @@ vec3 dust(vec2 at, float reachOfSight) {
     return sum;
 }
 
+// Sparks rising from flames and lava. Each source of heat sends up a few, one after another: a spark
+// climbs, circling outward a little, and fades as it goes. They have their places in the level, so
+// they stay put as the eye moves.
+vec3 embers(vec2 at, float reachOfSight) {
+    vec3 sight = normalize(vec3((at * 2.0 - 1.0) * u_lens.zw, 1.0));
+    // Two level directions across the floor, as the eye sees them.
+    vec3 east = vec3(u_toWorld[0].x, u_toWorld[1].x, u_toWorld[2].x);
+    vec3 south = vec3(u_toWorld[0].z, u_toWorld[1].z, u_toWorld[2].z);
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+        if (float(i) < u_HeatCount) {
+            vec3 source = u_HeatAt[i].xyz;
+            float wide = u_HeatAt[i].w;
+            float along = dot(source, sight);
+            if (along < 0.2) continue;
+            // Nowhere near this source's column of sparks: nothing to work out.
+            vec3 from = sight * along - source;
+            float rise = dot(from, u_up);
+            if (rise < -0.2 || rise > 2.3 || length(from - u_up * rise) > wide + 0.6) continue;
+            for (int j = 0; j < 5; j++) {
+                float id = float(i) * 7.0 + float(j);
+                float life = fract(u_clock * (0.2 + 0.12 * chance(vec3(id, 1.0, 2.0))) + chance(vec3(id, 3.0, 4.0)));
+                float turn = id * 2.4 + life * 3.0;
+                vec3 spark = source + u_up * life * (1.2 + 0.8 * chance(vec3(id, 5.0, 6.0)))
+                           + (east * cos(turn) + south * sin(turn)) * (wide * 0.5 + 0.25 * life);
+                float away = length(spark);
+                if (away > reachOfSight + 0.05) continue;
+                float shown = max(0.012, away * u_lens.w / 600.0);
+                float glow = (1.0 - smoothstep(shown * 0.4, shown, length(cross(sight, spark))))
+                           * (1.0 - life) * (1.0 - life) * smoothstep(0.0, 0.08, life);
+                sum += mix(vec3(1.0, 0.35, 0.08), vec3(1.0, 0.75, 0.3), 1.0 - life) * glow;
+            }
+        }
+    }
+    return sum;
+}
+
 // How much of the torchlight falling on a surface is blocked by something on screen between it and
 // the torch: 0 none, 1 all. A line is walked from the surface towards each of the nearest torches and
 // counts as blocked where it passes behind what the eye sees there.
@@ -251,14 +308,17 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
             if (share > 0.01) {
                 // Stop short of the torch itself, which sits in its own wall.
                 float reach = min(span * 0.85, c_shadowReach);
-                for (int j = 0; j < 8; j++) {
-                    vec3 place = from + direction * reach * (float(j) + jitter) / 8.0;
+                for (int j = 0; j < 14; j++) {
+                    vec3 place = from + direction * reach * (float(j) + jitter) / 14.0;
                     if (place.z < u_lens.x * 2.0) break;
                     vec2 on = screenOf(place);
                     if (on.x < 0.0 || on.x > 1.0 || on.y < 0.0 || on.y > 1.0) break;
-                    float behind = place.z - distanceAt(on);
-                    // Far behind means the line passed at the back of something, not through it.
-                    if (behind > slack && behind < 0.5) {
+                    float there = distanceAt(on);
+                    if (there < c_hand) continue;
+                    float behind = place.z - there;
+                    // Far behind means the line passed at the back of something, not through it. Flat
+                    // pictures such as grass have no thickness, so little is allowed.
+                    if (behind > slack && behind < 0.18) {
                         dark += share;
                         break;
                     }
@@ -287,10 +347,12 @@ vec4 mirroredInFloor(vec2 at, vec3 here, vec3 look) {
         on = screenOf(place);
         if (on.x < 0.0 || on.x > 1.0 || on.y < 0.0 || on.y > 1.0) break;
         if (texture2D(u_depth, on).r > 0.99999) continue;   // open sky is left out
-        float behind = place.z - distanceAt(on);
+        float there = distanceAt(on);
+        if (there < c_hand) continue;
+        float behind = place.z - there;
         if (behind > 0.0) {
             // Far behind means the line passed at the back of something, not into it.
-            found = behind < stride * 1.5 + 0.25;
+            found = behind < stride * 1.2 + 0.1;
             if (found) {
                 // The step overshot; halve back and forth to where the line really meets the surface.
                 float back = stride / 1.22;
@@ -332,11 +394,12 @@ vec3 haze(vec2 at, float reachOfSight) {
             if (c_shafts > 0.0 && glow > 0.02 && i < 4 && torch.z > 0.2) {
                 vec2 lampOn = screenOf(torch);
                 float open = 0.0;
-                for (int j = 0; j < 8; j++) {
-                    vec2 on = clamp(mix(at, lampOn, (float(j) + jitter) / 8.0), 0.0, 1.0);
-                    open += step(torch.z - 0.3, distanceAt(on));
+                for (int j = 0; j < 20; j++) {
+                    vec2 on = clamp(mix(at, lampOn, (float(j) + jitter) / 20.0), 0.0, 1.0);
+                    float there = distanceAt(on);
+                    open += there < c_hand ? 1.0 : smoothstep(torch.z - 0.6, torch.z - 0.1, there);
                 }
-                glow *= mix(1.0, open / 8.0, c_shafts);
+                glow *= mix(1.0, open / 20.0, c_shafts);
             }
             vec3 tone = u_TorchColour[i].rgb;
             sum += tone / max(max(tone.r, max(tone.g, tone.b)), 0.25) * min(dot(tone, vec3(0.3333)) * 2.0, 1.0) * glow;
@@ -384,13 +447,48 @@ void main() {
     if (u_depthOn > 0.5) {
         bool sky = texture2D(u_depth, v_texCoords).r > 0.99999;
         vec3 here = placeAt(v_texCoords);
+        // Turning the view streaks the picture: each point is drawn smeared back towards where it was
+        // seen a frame ago. Whatever is held in the hand moves with the eye and is left sharp.
+        if (c_motion > 0.0 && u_focus > 0.0 && here.z > 0.7) {
+            vec3 before = u_prevToView * (u_eyeAt + u_toWorld * here - u_prevEye);
+            if (before.z > 0.05) {
+                vec2 moved = (v_texCoords - screenOf(before)) * c_motion;
+                moved *= min(1.0, 0.03 / max(length(moved), 0.00001));
+                vec3 streak = colour;
+                for (int i = 1; i < 6; i++) streak += texture2D(u_texture, seenAt - moved * float(i) / 5.0).rgb;
+                colour = streak / 6.0;
+            }
+        }
+        // Depth of field: the eye is focused on what is in the middle of the view, and things well
+        // beyond that go soft. Nearer things stay sharp, so the hand and what it holds always are.
+        float soft = 0.0;
+        if (c_focus > 0.0 && u_focus > 0.0) {
+            float reach = length(here);
+            soft = c_focus * smoothstep(0.35, 0.9, max(reach - u_focus, 0.0) / max(reach, 0.001));
+            // The blur is made here from what lies about as far away or further. The game's own blurred
+            // copies of the picture can't be used: they smear near things, a plant or what is held in
+            // the hand, over what is behind them, which shows as a ghost round them.
+            if (soft > 0.02) {
+                vec2 spread = soft * 7.0 / u_resolution;
+                vec3 sum = colour;
+                float count = 1.0;
+                for (int i = 0; i < 10; i++) {
+                    float angle = float(i) * 2.3999632;
+                    vec2 on = v_texCoords + vec2(cos(angle), sin(angle)) * sqrt((float(i) + 0.5) / 10.0) * spread;
+                    float counts = step(here.z * 0.8, distanceAt(on));
+                    sum += texture2D(u_texture, on).rgb * counts;
+                    count += counts;
+                }
+                colour = sum / count;
+            }
+        }
         // Nothing shows through fog, so shade and shadow fade out with it.
         float fade = 1.0 - smoothstep(0.5 * u_fogReach, u_fogReach, here.z);
         float open = 1.0;
         float shadow = 0.0;
         vec4 mirror = vec4(0.0);
         vec3 passedOn = vec3(0.0);
-        if (!sky && fade > 0.0) {
+        if (!sky && fade > 0.0 && here.z > c_hand) {
             vec3 normal = facingAt(v_texCoords, here);
             if (c_occlusion > 0.0) open = mix(1.0, openness(v_texCoords, here, normal), fade);
             if (u_TorchCount > 0.5 && c_shadows > 0.0) shadow = shadowed(v_texCoords, here, normal) * fade;
@@ -416,12 +514,15 @@ void main() {
         if (u_TorchCount > 0.5 && c_dust > 0.0 && u_clock > 0.0) {
             motes = dust(v_texCoords, sky ? u_fogReach : min(length(here), u_fogReach)) * c_dust;
         }
+        if (u_HeatCount > 0.5 && c_embers > 0.0 && u_clock > 0.0) {
+            motes += embers(v_texCoords, sky ? u_fogReach : min(length(here), u_fogReach)) * c_embers;
+        }
         if (c_mist > 0.0 && u_eyeHeight > 0.0) {
             veil = veiled(here, sky ? u_fogReach : min(length(here), u_fogReach));
         }
         if (u_depthOn > 1.5) {   // the code half's way of showing one part alone, for checking
             vec3 part = u_depthOn < 2.5 ? vec3(open) : (u_depthOn < 3.5 ? vec3(1.0 - shadow)
-                      : (u_depthOn < 4.5 ? air : (u_depthOn < 5.5 ? mirror.rgb * mirror.a : (u_depthOn < 6.5 ? passedOn * 3.0 : (u_depthOn < 7.5 ? vec3(veil) : motes)))));
+                      : (u_depthOn < 4.5 ? air : (u_depthOn < 5.5 ? mirror.rgb * mirror.a : (u_depthOn < 6.5 ? passedOn * 3.0 : (u_depthOn < 7.5 ? vec3(veil) : (u_depthOn < 8.5 ? motes : vec3(soft)))))));
             gl_FragColor = vec4(part, 1.0);
             return;
         }
@@ -451,8 +552,9 @@ void main() {
     // glow of torches in the air.
     if (veil > 0.0) {
         // Paler and greyer than the place itself, as mist is, and never darker than it.
-        float brightness = dot(mid, vec3(0.299, 0.587, 0.114));
-        vec3 mistLight = mix(mid, vec3(brightness), 0.45) * 1.2 + 0.03 + u_fogTone * 0.1 + air * 2.0;
+        // From the place itself, not a blurred copy of the picture, which would carry ghosts of near things.
+        float brightness = dot(colour, vec3(0.299, 0.587, 0.114));
+        vec3 mistLight = mix(colour, vec3(brightness), 0.45) * 1.2 + 0.03 + u_fogTone * 0.1 + air * 2.0;
         colour = mix(colour, mistLight, veil);
     }
     colour += air + motes;

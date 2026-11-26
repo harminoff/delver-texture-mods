@@ -21,6 +21,13 @@ uniform vec3 u_FixedAt[8];
 uniform vec4 u_FixedColour[8];
 uniform float u_FixedCount;
 
+// Also from the code half, when a texture mod came with them (the Minecraft pack converter writes
+// them from packs that have such maps): for the sheet being drawn, which way each texel tilts and
+// how it shines. The normal map's alpha is 0 on a texture that has no maps of its own.
+uniform sampler2D u_normalMap;
+uniform sampler2D u_shineMap;
+uniform float u_pbrOn;
+
 varying vec4 v_color;
 varying vec2 v_texCoords;
 varying float v_fogFactor;
@@ -39,6 +46,11 @@ const float c_relief = 0.05;
 const float c_fixedRelief = 0.6;
 // The same where the code half says where the torches are, and how bright their highlights are
 // beside a moving light's.
+// With a pack's own maps: how strongly its relief shows, and how brightly its glowing parts glow.
+const float c_mapRelief = 2.5;
+const float c_mapGlow = 0.7;
+// How deep, in tiles, a texture whose maps carry depth is drawn; 0 draws it flat.
+const float c_depthMap = 0.03;
 const float c_torchRelief = 2.6;
 const float c_torchShine = 1.0;
 // How much a surface's brightness depends on whether it faces the torches: 0 leaves the game's flat
@@ -88,11 +100,53 @@ void main() {
     // Relief. Which way the texture's two directions run along the surface comes from how the texture
     // position changes across the screen; the texture's brightness one step either side gives a slope.
     vec3 normal = face;
+    float mapped = 0.0;     // 1 where the texture has maps of its own
+    float openMap = 1.0;    // how open to light its map says this texel is
     vec3 r1 = cross(acrossY, face);
     vec3 r2 = cross(face, acrossX);
     float det = dot(acrossX, r1);
     float pixel = max(length(acrossX), length(acrossY));
     // Far away a texel is smaller than a pixel and relief would only shimmer.
+    // Depth. A texture whose maps say how deep each texel lies (the shine map's alpha: 255 at the
+    // surface, less further in) is drawn as if it had that depth: the line of sight is followed down
+    // into the surface until it meets it, and the texture is read there. Bricks then stand proud of
+    // their mortar, and slide over it a little as the eye moves.
+    vec2 uv = v_texCoords;
+    float sunk = 0.0;
+    if (u_pbrOn > 0.5 && c_depthMap > 0.0 && v_hasUp > 0.5 && abs(det) > 1e-12 && pixel < 0.05
+            && texture2D(u_normalMap, v_texCoords).a > 0.5) {
+        vec2 ddx = dFdx(v_texCoords);
+        vec2 ddy = dFdy(v_texCoords);
+        vec3 gradU = (r1 * ddx.x + r2 * ddy.x) / det;
+        vec3 gradV = (r1 * ddx.y + r2 * ddy.y) / det;
+        float perU = length(gradU);
+        // The sheet is one row of textures; a line of sight that leaves a texture's side comes back in
+        // at its other side, as it would on a wall of them.
+        float cells = abs(length(gradV) - 1.0) < 0.25 ? exp2(floor(log2(1.0 / max(perU, 1e-6)) + 0.5)) : 0.0;
+        float cell = floor(v_texCoords.x * cells);
+        float straight = max(dot(toEye, face), 0.3);
+        vec3 aside = (face * dot(toEye, face) - toEye) / straight * c_depthMap * (1.0 - smoothstep(0.025, 0.05, pixel));
+        vec2 whole = vec2(dot(gradU, aside), dot(gradV, aside));
+        vec2 at = v_texCoords;
+        float down = 0.0, lay = 0.0, lastDown = 0.0, lastLay = 0.0;
+        for (int i = 0; i < 24; i++) {
+            lay = 1.0 - texture2D(u_shineMap, at).a;
+            if (down >= lay) break;
+            lastDown = down;
+            lastLay = lay;
+            down += 1.0 / 24.0;
+            at = v_texCoords + whole * down;
+            if (cells > 0.0) at.x = (cell + fract(at.x * cells - cell)) / cells;
+        }
+        // Between the last step above the surface and the first below it, where the two lines cross.
+        float before = lastLay - lastDown, after = down - lay;
+        float meet = down - (down - lastDown) * after / max(before + after, 1e-5);
+        uv = v_texCoords + whole * meet;
+        if (cells > 0.0) uv.x = (cell + fract(uv.x * cells - cell)) / cells;
+        sunk = meet;
+        tex_Color = texture2D(u_texture, uv);
+    }
+
     float relief = c_relief * v_lightMask * (1.0 - smoothstep(0.02, 0.06, pixel));
     if (relief > 0.0 && abs(det) > 1e-12) {
         vec2 dx = dFdx(v_texCoords);
@@ -104,23 +158,41 @@ void main() {
         if (perTileU > 0.0 && perTileV > 0.0) {
             float stepU = c_step * perTileU;
             float stepV = c_step * perTileV;
-            float lowU = v_texCoords.x - stepU;
-            float highU = v_texCoords.x + stepU;
+            float lowU = uv.x - stepU;
+            float highU = uv.x + stepU;
             // The game puts a level's textures side by side in one row, one tile to a cell, and a step
             // past the edge of a cell would read the texture next door. Models use other layouts.
             if (abs(perTileV - 1.0) < 0.25) {
                 float cells = exp2(floor(log2(1.0 / perTileU) + 0.5));
-                float cell = floor(v_texCoords.x * cells);
+                float cell = floor(uv.x * cells);
                 lowU = max(lowU, (cell + 0.002) / cells);
                 highU = min(highU, (cell + 0.998) / cells);
             }
-            float slopeU = height(vec2(highU, v_texCoords.y)) - height(vec2(lowU, v_texCoords.y));
-            float slopeV = height(vec2(v_texCoords.x, v_texCoords.y + stepV))
-                         - height(vec2(v_texCoords.x, v_texCoords.y - stepV));
+            float slopeU = height(vec2(highU, uv.y)) - height(vec2(lowU, uv.y));
+            float slopeV = height(vec2(uv.x, uv.y + stepV))
+                         - height(vec2(uv.x, uv.y - stepV));
             vec3 slope = (slopeU * alongU / perTileU + slopeV * alongV / perTileV) / (2.0 * c_step);
-            normal = normalize(face - relief * slope);
+            vec4 shaped = u_pbrOn > 0.5 ? texture2D(u_normalMap, uv) : vec4(0.0);
+            if (shaped.a > 0.5) {
+                // The pack says which way this texel tilts: red across the texture, green up it.
+                // Packs differ widely in how steep they make their maps: hand-made ones are gentle and are
+                // strengthened here; machine-made ones can be near vertical, and no tilt is let past a limit.
+                float nearby = relief / c_relief;
+                vec2 tilt = (shaped.rg * 2.0 - 1.0) * c_mapRelief * nearby;
+                tilt *= min(1.0, 0.55 / max(length(tilt), 0.0001));
+                normal = normalize(face + alongU / perTileU * tilt.x - alongV / perTileV * tilt.y);
+                mapped = 1.0;
+                openMap = mix(1.0, shaped.b, 0.7 * nearby);
+            } else {
+                normal = normalize(face - relief * slope);
+            }
         }
     }
+
+    // How a texture with maps of its own shines: smooth parts sharply and brightly, rough parts hardly.
+    vec4 shineMap = mapped > 0.5 ? texture2D(u_shineMap, uv) : vec4(0.0);
+    float gloss = mix(c_gloss, 6.0 + 120.0 * shineMap.r * shineMap.r, mapped);
+    float metal = mapped * smoothstep(0.85, 0.92, shineMap.g);
 
     // The level's fixed light, baked into the corners by the game. That says how bright a place is
     // but not where the light comes from. Where the code half has said where the torches are, relief
@@ -152,7 +224,7 @@ void main() {
                 total += share;
                 float catches = max(dot(normal, direction), 0.0);
                 fromTorches += share * (catches - max(facesIt, 0.0));
-                float glint = pow(max(dot(normal, normalize(direction + toEye)), 0.0), c_gloss);
+                float glint = pow(max(dot(normal, normalize(direction + toEye)), 0.0), gloss);
                 shine += u_FixedColour[i].rgb * share * glint;
                 // The pool is two tiles across whatever the light's range, and no brighter for a brighter light.
                 float close = max(1.0 - span / min(u_FixedColour[i].a, 2.0), 0.0);
@@ -170,8 +242,9 @@ void main() {
         light *= mix(1.0, 1.0 + towards, c_torchFacing * clamp(reach * 6.0, 0.0, 1.0) * v_lightMask);
         light += min(glow, vec3(1.0)) * c_torchGlow * lit;
     }
-    float shaping = c_upLight * normal.y * v_hasUp + mix(fromEye, fromTorches, known);
-    light *= max(1.0 + shaping * v_lightMask, 0.4);
+    // A pack's maps say outright how a surface tilts, so they need less help than relief worked out from a picture.
+    float shaping = c_upLight * normal.y * v_hasUp + mix(fromEye, fromTorches, known) * mix(1.0, 0.8, mapped);
+    light *= max(1.0 + shaping * v_lightMask, 0.4) * openMap * (1.0 - 0.35 * sunk);
 
     // The lights that move.
     if (u_UsedLights != 0) {
@@ -191,7 +264,7 @@ void main() {
                 vec3 direction = span > 0.0 ? toLight / span : normal;
                 float facing = max(dot(normal, direction), 0.0);
                 light += u_LightColors[i].rgb * falloff * mix(c_minFacing, 1.0, facing);
-                float glint = pow(max(dot(normal, normalize(direction + toEye)), 0.0), c_gloss);
+                float glint = pow(max(dot(normal, normalize(direction + toEye)), 0.0), gloss);
                 shine += u_LightColors[i].rgb * falloff * glint * facing;
             }
         }
@@ -199,7 +272,10 @@ void main() {
 
     vec4 color = vec4(light, 1.0) * tex_Color;
     float lum = dot(tex_Color.rgb, vec3(0.299, 0.587, 0.114));
-    color.rgb += shine * c_shine * (0.25 + 0.75 * lum) * mix(vec3(1.0), tex_Color.rgb, 0.5) * tex_Color.a;
+    float shines = mix(0.25 + 0.75 * lum, 0.1 + 2.4 * shineMap.r, mapped);
+    color.rgb += shine * c_shine * shines * mix(vec3(1.0), tex_Color.rgb, mix(0.5, 1.0, metal)) * tex_Color.a;
+    // Parts the pack marks as giving light of their own.
+    color.rgb += tex_Color.rgb * shineMap.b * mapped * c_mapGlow;
 
     gl_FragColor = mix(u_FogColor, color, v_fogFactor);
 }

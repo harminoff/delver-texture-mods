@@ -18,13 +18,14 @@ import java.lang.reflect.Field;
  *
  *   HDDELVER_ROOM=1                 make the room
  *   HDDELVER_VIEW=name              where to look from: hall (default), torch, pool, pillar, ledge, lamp,
- *                                   figures, backlit, lava
+ *                                   figures, backlit, lava, fire
  *   HDDELVER_VIEW=all               each view in turn, one to a picture (with HDDELVER_SHOT)
  *   HDDELVER_VIEW=x,y,h,x,y,h       or the eye's place and the place it looks at, in tiles (h is height)
  *
  * The room is 16 tiles by 12 with a floor at -0.5 and a ceiling at 1.5:
  *   four pillars, a pool three tiles square in the middle, a ledge half a tile high along the east
- *   side, a low beam in the north-west corner, a tile of lava in the south-west corner, torches on
+ *   side, a low beam in the north-west corner, a pool of lava in the south-west corner, a fire burning
+ *   on the floor to the north-east, torches on
  *   the west and north walls and a white one on the south, a blue lamp over the ledge, and a few
  *   monsters and items standing about as pictures (they do nothing).
  */
@@ -42,11 +43,13 @@ final class TestRoom {
         {15.5f, 4.0f, 0.9f, 15.5f, 11.0f, 0.3f},     // lamp: along the ledge towards the lamp
         {4.6f, 8.6f, 0.0f, 3.2f, 6.4f, -0.1f},       // figures: a monster beside the west torch
         {8.5f, 5.6f, 0.0f, 8.5f, 2.2f, 0.0f},        // backlit: a monster with the north torch behind it
-        {4.2f, 10.2f, 0.1f, 1.4f, 12.3f, -0.4f},     // lava: the lava tile in its corner
+        {5.2f, 9.0f, 0.5f, 2.0f, 12.0f, -0.6f},      // lava: the lava pool in its corner
+        {12.5f, 6.2f, 0.0f, 12.5f, 3.5f, -0.1f},     // fire: the fire burning on the floor
     };
-    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava"};
+    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire"};
 
     private boolean built;
+    private float turned;
     private float[] view;
     private final boolean cycle;
 
@@ -109,6 +112,8 @@ final class TestRoom {
         camera.position.set(view[0], view[2], view[1]);
         camera.up.set(0f, 1f, 0f);
         camera.lookAt(view[3], view[5], view[4]);
+        // HDDELVER_SPIN turns the view steadily, for checking effects that depend on it moving.
+        if (System.getenv("HDDELVER_SPIN") != null) camera.rotate(com.badlogic.gdx.math.Vector3.Y, (turned += 1.2f));
         camera.update();
     }
 
@@ -127,7 +132,7 @@ final class TestRoom {
                 }
                 if (x >= 14) tile.floorHeight = 0.0f;         // the ledge
                 if (x <= 3 && y <= 3) tile.ceilHeight = 0.6f; // the low beam
-                if (x == 1 && y == 12) tile.floorTex = 24;    // lava
+                if (x <= 2 && y >= 11) tile.floorTex = 24;    // a pool of lava
                 level.setTile(x, y, tile);
             }
         }
@@ -136,6 +141,15 @@ final class TestRoom {
         level.entities.add(torch(8.5f, 12.85f, 0.15f, new Color(1.0f, 1.0f, 1.0f, 1f)));
         level.entities.add(new Light(15.5f, 11.0f, 1.0f, new Color(0.45f, 0.65f, 1.0f, 1f), 8f));
 
+        // A fire that neither burns out nor spreads.
+        com.interrupt.dungeoneer.entities.Fire fire = new com.interrupt.dungeoneer.entities.Fire();
+        fire.x = 12.5f;
+        fire.y = 3.5f;
+        fire.z = -0.5f;
+        fire.lifeTime = 1e9f;
+        fire.spreadChance = 0f;
+        fire.hurtChance = 0f;
+        level.entities.add(fire);
         figure(level, 3.0f, 6.5f, "entities_dungeon", 0);
         figure(level, 8.5f, 3.2f, "entities_dungeon", 8);
         figure(level, 12.5f, 6.5f, "entities_undead", 0);

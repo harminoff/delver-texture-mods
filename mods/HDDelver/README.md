@@ -11,6 +11,14 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   cracks and plank gaps catch a moving light on one side and fall into shade on the other.
 - **More lights.** With the code half, up to 12 moving lights shine at once instead of the game's 4, so a
   fight full of fireballs no longer has lights popping in and out. (`LIGHTS` in `src/hddelver/Main.java`.)
+- **Normal and shine maps from texture mods.** With the code half, a texture mod can bring its own maps: beside
+  a sheet such as `textures.png`, a `textures_n.png` (red, green: which way each texel tilts across and up the
+  texture; blue: how open it is to light; alpha 0 where a texture has no maps) and a `textures_s.png` (red:
+  smoothness; green: mirror-likeness; blue: glow; alpha: depth). Where a texture has them they replace the relief and shine
+  worked out from the picture. The Minecraft pack converter writes them from packs that follow the LabPBR standard.
+- **Depth in surfaces** (parallax). Where a texture's maps say how deep each texel lies (the shine sheet's
+  alpha: 255 at the surface, less further in), it is drawn with that depth: bricks stand proud of their mortar
+  and cobbles bulge, shifting a little as you move. Needs the code half and maps (`c_depthMap`).
 - **Shine.** A highlight from each moving light that slides across a surface as you walk. Bright surfaces such
   as gold shine most.
 - **Up and down.** Floors are lit a little more than ceilings.
@@ -33,6 +41,18 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   places in the level, so they stay put as you walk past. Part of the HD filter; needs the code half.
 - **Heat shimmer.** The air wavers above torch flames, fires and lava, bending what is seen through it. Part of
   the HD filter; needs the code half.
+- **Depth of field.** The eye is taken to be focused on whatever is in the middle of the view, eased over time,
+  and things well beyond that go soft. Nearer things stay sharp, so the hand and what it holds always are.
+  Part of the HD filter; needs the code half.
+- **Motion blur.** The picture streaks as the view turns. Off as the mod comes (`c_motion`); needs the code half.
+- **Soft smoke and dust.** See-through pictures fade out where they meet a wall or the floor, where the game
+  cuts them off in a hard line. Needs the code half.
+- **Fire.** Four things together. Flames sway and lick upward all the time, where the game swaps between a few
+  still pictures (any yellow or orange part of a picture that gives its own light counts as flame; this one
+  needs no code). The light round each torch wavers with its flame, each torch in its own time; only the light
+  the mod adds wavers, over the level's steady baked light. Sparks rise from flames, fires and lava and fade.
+  Lava lies still and flush with the floor (the game lifts and rolls it like water), with a dark crust that
+  drifts, split by bright cracks that pulse (also without code).
 - **Mist on the floor.** A thin mist lies on the lowest floor you could walk to near by, so stairs take you down into it; it is
   thickest low down and in the distance, and takes its
   light from what is round it, so it glows faintly near torches. Part of the HD filter; needs the code half.
@@ -75,9 +95,9 @@ within a second. A file that won't build is ignored and the shader stays as it w
 
 For checking effects without playing, the code half can put a purpose-made room behind the menus: pillars, a
 pool, a ledge, a low beam, lava, three torches and a blue lamp. Start the game from its folder with
-`HDDELVER_ROOM=1` set, and `HDDELVER_VIEW` set to `hall`, `torch`, `pool`, `pillar`, `ledge`, `lamp`, `figures`, `backlit`, `lava` or `all` (or six
+`HDDELVER_ROOM=1` set, and `HDDELVER_VIEW` set to `hall`, `torch`, `pool`, `pillar`, `ledge`, `lamp`, `figures`, `backlit`, `lava`, `fire` or `all` (or six
 numbers: the eye's x, y and height, then the same for where it looks). `HDDELVER_SHOT=<folder>` saves five
-pictures there and closes the game; `HDDELVER_DEBUG=ao|shadow|haze|wet|bounce|mist|dust` shows one effect alone. The room is
+pictures there and closes the game; `HDDELVER_DEBUG=ao|shadow|haze|wet|bounce|mist|dust|focus` shows one effect alone. The room is
 described at the top of `src/hddelver/TestRoom.java`. None of this does anything in normal play.
 
 ## What it can't do
@@ -100,17 +120,18 @@ Every strength is a named number at the top of its file:
 
 | File | Numbers |
 |---|---|
-| `shaders/post_filter_hd.frag` | `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_shadows`, `c_shadowReach`, `c_haze`, `c_shafts` |
-| `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_upLight`, `c_minFacing`. Keep the two files the same. |
-| `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round` (need the code half) |
-| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`; with the code half `c_mirror`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
+| `shaders/post_filter_hd.frag` | `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_embers`, `c_flicker`, `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_shadows`, `c_shadowReach`, `c_haze`, `c_shafts` |
+| `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_upLight`, `c_minFacing`. Keep the two files the same. |
+| `shaders/sprite-fullbrite.frag` | `c_flames` |
+| `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half) |
+| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_lava`; with the code half `c_mirror`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
 
 After a change, run `tools\check-shaders.ps1` from the repo: a shader with a mistake in it makes the game draw
 plain magenta, and the check finds the mistake first.
 
 ## Working with other mods
 
-It replaces `main.vert`, `main-dynamic.vert`, `main.frag`, `main-transparent.frag`, `sprite.vert`, `sprite.frag` and `water.frag`. A mod that
+It replaces `main.vert`, `main-dynamic.vert`, `main.frag`, `main-transparent.frag`, `sprite.vert`, `sprite.frag`, `sprite-fullbrite.vert`, `sprite-fullbrite.frag` and `water.frag`. A mod that
 replaces the same files conflicts with it, and a mod that pairs `main.frag` with a vertex shader of its own
 needs the three extra outputs described in `shaders/hd-lighting.glsl.txt`. Texture mods, including the converted
 Minecraft packs, work alongside it.

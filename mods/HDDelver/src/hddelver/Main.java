@@ -52,6 +52,7 @@ public final class Main implements Runnable {
         if ("bounce".equals(name)) return 6f;
         if ("mist".equals(name)) return 7f;
         if ("dust".equals(name)) return 8f;
+        if ("focus".equals(name)) return 9f;
         return 1f;
     }
     private float shotClock;
@@ -104,6 +105,7 @@ public final class Main implements Runnable {
         try {
             giveFilterDepth();
             watchWater();
+            watchWorld();
             shareFixedLights();
             reloadChangedShaders();
             if (testRoom != null) testRoom.everyFrame();
@@ -250,7 +252,9 @@ public final class Main implements Runnable {
             String newVertex = newer.get(vertex), newFragment = newer.get(fragment);
             if (newVertex == null && newFragment == null) continue;
             String useVertex = newVertex != null ? newVertex : vertex, useFragment = newFragment != null ? newFragment : fragment;
-            ShaderProgram made = old instanceof WaterProgram ? new WaterProgram(useVertex, useFragment, this)
+            ShaderProgram made = old instanceof WorldProgram ? new WorldProgram(useVertex, useFragment, this)
+                    : old instanceof SpriteProgram ? new SpriteProgram(useVertex, useFragment, this)
+                    : old instanceof WaterProgram ? new WaterProgram(useVertex, useFragment, this)
                     : old instanceof FilterProgram ? new FilterProgram(useVertex, useFragment, this)
                     : new ShaderProgram(useVertex, useFragment);
             if (!made.isCompiled()) {
@@ -276,6 +280,32 @@ public final class Main implements Runnable {
         if (rebuilt > 0) System.out.println("[HD Delver] settings changed: " + rebuilt + " shader(s) rebuilt");
     }
 
+    private String tunedFrom;
+    private final java.util.Map<String, Float> tunedValues = new java.util.HashMap<String, Float>();
+
+    /**
+     * A strength the code half itself uses, kept with the others at the top of the filter's file so
+     * that the DelverHD app can set it and a change shows at once.
+     */
+    private float tuned(String name, float otherwise) {
+        String text = shaderTexts.get("post_filter_hd.frag");
+        if (text == null) return otherwise;
+        if (text != tunedFrom) {
+            tunedFrom = text;
+            tunedValues.clear();
+            java.util.regex.Matcher line = java.util.regex.Pattern.compile("const\\s+float\\s+(c_\\w+)\\s*=\\s*([0-9.]+)").matcher(text);
+            while (line.find()) {
+                try {
+                    tunedValues.put(line.group(1), Float.valueOf(line.group(2)));
+                } catch (NumberFormatException skipped) {
+                    // Written as something other than a plain number; the usual value stands.
+                }
+            }
+        }
+        Float value = tunedValues.get(name);
+        return value == null ? otherwise : value;
+    }
+
     private java.io.File[] shaderFiles() {
         java.io.File[] found = shaderFolder.listFiles(new java.io.FilenameFilter() {
             @Override
@@ -294,6 +324,145 @@ public final class Main implements Runnable {
             ((com.badlogic.gdx.utils.ArrayMap<?, ?>) field.get(info)).clear();
         } catch (Exception unknown) {
             // A different build of the game; the lists are refilled as the game draws.
+        }
+    }
+
+    // ---- Normal and shine maps from texture mods ------------------------------------------------------
+
+    private static final int NORMAL_UNIT = 7, SHINE_UNIT = 8;
+    /** For each sheet of wall textures the game has loaded: its two maps, or an empty pair if it has none. */
+    private final java.util.Map<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture[]> sheetMaps =
+            new java.util.IdentityHashMap<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture[]>();
+    private static final com.badlogic.gdx.graphics.Texture[] NO_MAPS = new com.badlogic.gdx.graphics.Texture[0];
+    private final boolean mapsOff = "0".equals(System.getenv("HDDELVER_PBR"));
+    private boolean worldHookFailed, mapsAnnounced;
+
+    /** Makes sure the game's shader for walls and floors is one that calls worldStarts. */
+    private void watchWorld() {
+        ShaderInfo info = GlRenderer.worldShaderInfo;
+        if (worldHookFailed || info == null || info.shader == null || info.shader instanceof WorldProgram) return;
+        ShaderProgram old = info.shader;
+        if (!old.isCompiled() || !old.hasUniform("u_pbrOn")) return;   // another mod's shader, or the game's own
+        WorldProgram ours = new WorldProgram(old.getVertexShaderSource(), old.getFragmentShaderSource(), this);
+        if (!ours.isCompiled()) {
+            ours.dispose();
+            worldHookFailed = true;
+            return;
+        }
+        info.shader = ours;
+        if (GlRenderer.smoothLighting == old) GlRenderer.smoothLighting = ours;
+        info.init();
+        old.dispose();
+    }
+
+    /** Called as the game starts drawing walls and floors from a sheet: hands over that sheet's maps. */
+    void worldStarts(ShaderProgram shader) {
+        boolean on = false;
+        if (!mapsOff && !worldHookFailed) {
+            try {
+                com.badlogic.gdx.graphics.Texture[] maps = mapsOfBoundSheet();
+                if (maps.length == 2) {
+                    maps[0].bind(NORMAL_UNIT);
+                    maps[1].bind(SHINE_UNIT);
+                    Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0);
+                    shader.setUniformi("u_normalMap", NORMAL_UNIT);
+                    shader.setUniformi("u_shineMap", SHINE_UNIT);
+                    on = true;
+                }
+            } catch (Throwable problem) {
+                worldHookFailed = true;
+                System.out.println("[HD Delver] normal and shine maps are off: " + problem);
+            }
+        }
+        shader.setUniformf("u_pbrOn", on ? 1f : 0f);
+    }
+
+    private com.badlogic.gdx.graphics.Texture[] mapsOfBoundSheet() {
+        int bound = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_TEXTURE_BINDING_2D);
+        for (com.interrupt.dungeoneer.gfx.TextureAtlas atlas : com.interrupt.dungeoneer.gfx.TextureAtlas.cachedRepeatingAtlases.values()) {
+            if (atlas == null || atlas.texture == null || atlas.texture.getTextureObjectHandle() != bound) continue;
+            com.badlogic.gdx.graphics.Texture[] maps = sheetMaps.get(atlas.texture);
+            if (maps == null) {
+                // Making a texture binds it; that is done on a unit of our own so the game's sheet stays bound.
+                Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0 + NORMAL_UNIT);
+                try {
+                    maps = loadMaps(atlas);
+                } finally {
+                    Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0);
+                }
+                sheetMaps.put(atlas.texture, maps);
+                if (maps.length == 2 && !mapsAnnounced) {
+                    mapsAnnounced = true;
+                    System.out.println("[HD Delver] using normal and shine maps that came with a texture mod (" + atlas.filename + ")");
+                }
+            }
+            return maps;
+        }
+        return NO_MAPS;
+    }
+
+    /** A sheet's maps are beside it in a mod: textures.png has textures_n.png and textures_s.png. */
+    private static com.badlogic.gdx.graphics.Texture[] loadMaps(com.interrupt.dungeoneer.gfx.TextureAtlas atlas) {
+        if (atlas.filename == null || !atlas.filename.endsWith(".png")) return NO_MAPS;
+        String stem = atlas.filename.substring(0, atlas.filename.length() - 4);
+        if (!mapsBelong(atlas.filename, stem + "_n.png")) return NO_MAPS;
+        com.badlogic.gdx.graphics.Texture normal = loadMap(atlas, stem + "_n.png");
+        if (normal == null) return NO_MAPS;
+        com.badlogic.gdx.graphics.Texture shine = loadMap(atlas, stem + "_s.png");
+        if (shine == null) {
+            normal.dispose();
+            return NO_MAPS;
+        }
+        return new com.badlogic.gdx.graphics.Texture[] {normal, shine};
+    }
+
+    /**
+     * Maps are for the pictures they were made from. They are used when they come from the same mod as
+     * the sheet of textures does, or when the sheet is the game's own and some mod supplies maps for it
+     * (the DelverHD app makes those). Maps for the game's textures are not put on another mod's.
+     */
+    private static boolean mapsBelong(String sheet, String map) {
+        FileHandle sheetFile = com.interrupt.dungeoneer.game.Game.modManager.findFile(sheet);
+        FileHandle mapFile = com.interrupt.dungeoneer.game.Game.modManager.findFile(map);
+        if (sheetFile == null || mapFile == null || !mapFile.exists()) return false;
+        String sheetHome = home(sheetFile.path(), sheet), mapHome = home(mapFile.path(), map);
+        return sheetHome.equals(mapHome) || sheetHome.isEmpty() || sheetHome.equals(".");
+    }
+
+    private static String home(String path, String name) {
+        path = path.replace('\\', '/');
+        String home = path.endsWith(name) ? path.substring(0, path.length() - name.length()) : path;
+        while (home.endsWith("/")) home = home.substring(0, home.length() - 1);
+        return home;
+    }
+
+    /** Lays a map out as the game lays the sheet itself out: every cell in one row. */
+    private static com.badlogic.gdx.graphics.Texture loadMap(com.interrupt.dungeoneer.gfx.TextureAtlas atlas, String filename) {
+        FileHandle file = com.interrupt.dungeoneer.game.Game.modManager.findFile(filename);
+        if (file == null || !file.exists()) return null;
+        Pixmap map = new Pixmap(file);
+        try {
+            int cell = map.getWidth() / atlas.columns;
+            int tall = cell * Math.max(atlas.rowScale, 1);
+            int rows = map.getHeight() / tall;
+            if (cell <= 0 || rows <= 0 || cell != atlas.spriteSize) return null;   // not made for this sheet
+            int across = 1;
+            while (across < atlas.columns * rows) across *= 2;
+            Pixmap row = new Pixmap(cell * across, tall, Pixmap.Format.RGBA8888);
+            row.setBlending(Pixmap.Blending.None);
+            int place = 0;
+            for (int y = 0; y < rows; y++) {
+                for (int x = 0; x < atlas.columns; x++) {
+                    row.drawPixmap(map, place * cell, 0, x * cell, y * tall, cell, tall);
+                    place++;
+                }
+            }
+            com.badlogic.gdx.graphics.Texture made = new com.badlogic.gdx.graphics.Texture(row);
+            made.setWrap(com.badlogic.gdx.graphics.Texture.TextureWrap.Repeat, com.badlogic.gdx.graphics.Texture.TextureWrap.Repeat);
+            row.dispose();
+            return made;
+        } finally {
+            map.dispose();
         }
     }
 
@@ -365,6 +534,13 @@ public final class Main implements Runnable {
             fixedAt[i * 3] = light.x;
             fixedAt[i * 3 + 1] = light.z;
             fixedAt[i * 3 + 2] = light.y;
+            // A flame's light wavers, each flame in its own time. Only what the mod adds to the light
+            // wavers; the level's own baked light under it is steady.
+            if (light instanceof com.interrupt.dungeoneer.entities.Torch) {
+                float seed = light.x * 12.9f + light.y * 78.2f, t = GlRenderer.time;
+                fade *= 1f + tuned("c_flicker", 0.18f) * (0.55f * (float) Math.sin(t * 9.1f + seed)
+                        + 0.3f * (float) Math.sin(t * 17.3f + seed * 1.7f) + 0.15f * (float) Math.sin(t * 31f + seed * 2.3f));
+            }
             fixedColour[i * 4] = colour.r * fade;
             fixedColour[i * 4 + 1] = colour.g * fade;
             fixedColour[i * 4 + 2] = colour.b * fade;
@@ -374,7 +550,10 @@ public final class Main implements Runnable {
         tellFixedLights(GlRenderer.smoothLightingTransparent);
         // Monsters, items and the like are drawn with the shader the game keeps under this name.
         ShaderInfo sprites = ShaderManager.getShaderManager().getCompiledShader("sprite");
-        if (sprites != null) tellFixedLights(sprites.shader);
+        if (sprites != null) {
+            watchSprites(sprites);
+            tellFixedLights(sprites.shader);
+        }
         if (!lightsAnnounced && chosen.size > 0) {
             lightsAnnounced = true;
             System.out.println("[HD Delver] relief and shine follow the level's fixed lights (" + levelLights.size + " in this level)");
@@ -402,6 +581,49 @@ public final class Main implements Runnable {
     }
 
     private boolean filterHookFailed;
+    private final java.nio.FloatBuffer depthRead = com.badlogic.gdx.utils.BufferUtils.newFloatBuffer(1);
+    private float focus = 8f, focusWanted = 8f;
+    private int focusAge;
+    private final Vector3 prevEye = new Vector3();
+    private final Matrix3 prevToView = new Matrix3();
+    private boolean viewKept;
+
+    /**
+     * How far away the thing in the middle of the view is, eased so that a glance past a pillar doesn't
+     * snap the focus. The depth of one pixel is read back from the canvas every few frames.
+     */
+    private float focusOn(PerspectiveCamera camera) {
+        if ("0".equals(System.getenv("HDDELVER_FOCUS"))) return 0f;
+        try {
+            Object canvas = canvasField == null ? null : canvasField.get(GameManager.renderer);
+            if (canvas instanceof DepthCanvas && focusAge++ % 4 == 0) {
+                DepthCanvas ours = (DepthCanvas) canvas;
+                int reading = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL30.GL_READ_FRAMEBUFFER_BINDING);
+                org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_READ_FRAMEBUFFER, ours.getFramebufferHandle());
+                depthRead.clear();
+                org.lwjgl.opengl.GL11.glReadPixels(ours.getWidth() / 2, ours.getHeight() / 2, 1, 1,
+                        org.lwjgl.opengl.GL11.GL_DEPTH_COMPONENT, org.lwjgl.opengl.GL11.GL_FLOAT, depthRead);
+                org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_READ_FRAMEBUFFER, reading);
+                float depth = depthRead.get(0) * 2f - 1f;
+                float away = 2f * camera.near * camera.far / (camera.far + camera.near - depth * (camera.far - camera.near));
+                focusWanted = Math.max(0.5f, Math.min(away, 30f));
+            }
+        } catch (Throwable unreadable) {
+            // The focus stays where it was.
+        }
+        focus += (focusWanted - focus) * Math.min(Gdx.graphics.getDeltaTime() * 4f, 1f);
+        return focus;
+    }
+
+    /** Remembers this frame's view, for streaking the next one as the view turns. */
+    private void keepView(PerspectiveCamera camera) {
+        prevEye.set(camera.position);
+        float[] v = prevToView.val;
+        v[0] = across.x; v[1] = camera.up.x; v[2] = camera.direction.x;
+        v[3] = across.y; v[4] = camera.up.y; v[5] = camera.direction.y;
+        v[6] = across.z; v[7] = camera.up.z; v[8] = camera.direction.z;
+        viewKept = true;
+    }
     /** Things that burn in the level, and each frame the nearest sources of heat as the eye sees them. */
     private final com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Entity> flames =
             new com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Entity>();
@@ -570,6 +792,11 @@ public final class Main implements Runnable {
             w[3] = camera.up.x; w[4] = camera.up.y; w[5] = camera.up.z;
             w[6] = camera.direction.x; w[7] = camera.direction.y; w[8] = camera.direction.z;
             shader.setUniformMatrix("u_toWorld", toWorld);
+            shader.setUniformf("u_focus", focusOn(camera));
+            if (!viewKept) keepView(camera);
+            shader.setUniformf("u_prevEye", prevEye.x, prevEye.y, prevEye.z);
+            shader.setUniformMatrix("u_prevToView", prevToView);
+            keepView(camera);
             findHeat(GameManager.renderer.loadedLevel, camera.position);
             for (int i = 0; i < heatCount; i++) {
                 seen.set(heatPlace[i * 4], heatPlace[i * 4 + 1], heatPlace[i * 4 + 2]).sub(camera.position);
@@ -632,7 +859,8 @@ public final class Main implements Runnable {
         if (!on) shader.setUniformf("u_sceneOn", 0f);
     }
 
-    private boolean shareScene(ShaderProgram shader) throws Exception {
+    /** Makes sure this frame's copy of the room has been taken and is bound; false if it can't be. */
+    private boolean sceneReady() throws Exception {
         GlRenderer renderer = GameManager.renderer;
         if (renderer == null || canvasField == null) return false;
         Object canvas = canvasField.get(renderer);
@@ -653,6 +881,53 @@ public final class Main implements Runnable {
             scene.takeFrom(ours.getFramebufferHandle());
         }
         scene.bind();
+        return true;
+    }
+
+    // ---- Smoke and dust that fade where they meet the room -------------------------------------------
+
+    private boolean spriteHookFailed;
+    private int softFailures;
+
+    private void watchSprites(ShaderInfo info) {
+        if (spriteHookFailed || info.shader == null || info.shader instanceof SpriteProgram) return;
+        ShaderProgram old = info.shader;
+        if (!old.isCompiled() || !old.hasUniform("u_softOn")) return;   // another mod's shader, or the game's own
+        SpriteProgram ours = new SpriteProgram(old.getVertexShaderSource(), old.getFragmentShaderSource(), this);
+        if (!ours.isCompiled()) {
+            ours.dispose();
+            spriteHookFailed = true;
+            return;
+        }
+        info.shader = ours;
+        info.init();
+        old.dispose();
+    }
+
+    /** Called as the game starts drawing monsters, items, smoke and the like. */
+    void spritesStart(ShaderProgram shader) {
+        boolean on = false;
+        if (softFailures < 3 && !"0".equals(System.getenv("HDDELVER_SOFT"))) {
+            try {
+                if (sceneReady()) {
+                    PerspectiveCamera camera = GameManager.renderer.camera;
+                    shader.setUniformi("u_sceneDepth", SceneCopy.DEPTH_UNIT);
+                    shader.setUniformf("u_canvas", (float) scene.width, (float) scene.height);
+                    shader.setUniformf("u_lens", camera.near, camera.far, 0f, 0f);
+                    on = true;
+                }
+                softFailures = 0;
+            } catch (Throwable problem) {
+                softFailures++;
+                System.out.println("[HD Delver] soft smoke and dust: " + problem);
+            }
+        }
+        shader.setUniformf("u_softOn", on ? 1f : 0f);
+    }
+
+    private boolean shareScene(ShaderProgram shader) throws Exception {
+        if (!sceneReady()) return false;
+        GlRenderer renderer = GameManager.renderer;
 
         PerspectiveCamera camera = renderer.camera;
         float tanY = (float) Math.tan(Math.toRadians(camera.fieldOfView * 0.5));
