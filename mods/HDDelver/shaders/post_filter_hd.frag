@@ -95,6 +95,7 @@ const float c_embers = 1.0;       // how bright the sparks rising from flames an
 const float c_lavaLight = 1.0;    // how brightly lava lights what is round it; read by the code half, which gives the light
 const float c_flicker = 0.18;     // how much torchlight wavers; read by the code half, which does the wavering
 const float c_shadowReach = 2.5;
+const float c_flame = 0.12;      // how wide a torch's flame is, in tiles: wider makes shadows softer the further they fall from what casts them
 
 // Nearer the eye than this, in tiles, is what is held in the hand. It is drawn into the same picture as
 // the room, but it casts no shadow there, isn't mirrored in the floor, and isn't shaded by the room.
@@ -411,7 +412,8 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
                 // Stop short of the torch itself, which sits in its own wall.
                 float reach = min(span * 0.85, c_shadowReach);
                 for (int j = 0; j < 14; j++) {
-                    vec3 place = from + direction * reach * (float(j) + jitter) / 14.0;
+                    float gone = reach * (float(j) + jitter) / 14.0;
+                    vec3 place = from + direction * gone;
                     if (place.z < u_lens.x * 2.0) break;
                     vec2 on = screenOf(place);
                     if (on.x < 0.0 || on.x > 1.0 || on.y < 0.0 || on.y > 1.0) break;
@@ -421,7 +423,12 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
                     // Far behind means the line passed at the back of something, not through it. Flat
                     // pictures such as grass have no thickness, so little is allowed.
                     if (behind > slack && behind < 0.18) {
-                        dark += share;
+                        // A flame is not a point: the further the shadow falls from what casts it, and
+                        // the nearer that is to the torch, the wider its soft edge. Past a little way a
+                        // thin thing (a blade of grass, a leg) is all soft edge and hardly darkens at
+                        // all, so shadows are sharp where they touch and fade as they reach out.
+                        float soft = c_flame * gone / max(span - gone, 0.15);
+                        dark += share / (1.0 + soft / 0.09);
                         break;
                     }
                 }

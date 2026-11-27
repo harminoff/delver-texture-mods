@@ -115,6 +115,12 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   the picture jumps or bends, so the detail inside textures is left as it is (`c_smooth`).
 - **Shadows in torchlight.** Things on screen that stand between a surface and a nearby torch shade it:
   pillars, ledges, props, plants, monsters. Part of the HD filter; needs the code half.
+  A flame is not a point, so a shadow is sharp where it touches what casts it and softens as it reaches
+  out; past a little way a thin thing such as a blade of grass hardly darkens at all (`c_flame`, the
+  flame's width in tiles).
+- **Soft highlights.** Right by a torch the light on a wall can pass full brightness, which the game cuts
+  off flat; it now rolls off smoothly instead, so the stone keeps its detail (`c_highlights`, in the
+  lighting of walls, models and figures).
 - **Hazy air round torches.** A soft glow in the air near each torch, cut into shafts by whatever stands in
   front of it. Part of the HD filter; needs the code half.
 - **Shade where surfaces meet** (ambient occlusion): the foot of a wall, corners, doorways, under ledges and
@@ -175,11 +181,11 @@ Every strength is a named number at the top of its file:
 
 | File | Numbers |
 |---|---|
-| `shaders/post_filter_hd.frag` | `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_shadows`, `c_shadowReach`, `c_haze`, `c_shafts` |
-| `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_upLight`, `c_minFacing`. Keep the two files the same. |
+| `shaders/post_filter_hd.frag` | `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
+| `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. |
 | `shaders/sprite-fullbrite.frag` | `c_flames` |
 | `shaders/water-edges.frag` | `c_shore` (needs the code half) |
-| `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_spriteSmooth`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
+| `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_spriteSmooth`, `c_highlights`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
 | `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_lava`, `c_lavaScale`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_offScreen`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
 
 After a change, run `tools\check-shaders.ps1` from the repo: a shader with a mistake in it makes the game draw

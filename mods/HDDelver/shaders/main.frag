@@ -80,6 +80,7 @@ const float c_gloss = 28.0;
 // daylight. Lights that move (a carried torch, fireballs, the glow of lava) keep their own colour.
 const float c_lightColour = 1.0;
 const float c_lightContrast = 1.0;
+const float c_highlights = 1.0;   // how softly light past full brightness rolls off, so stone by a torch keeps its detail; 0 cuts it off as the game does
 
 // How smoothly a texture's pixels meet: 1 blends the line between two of them over one pixel of the
 // screen, so slanted lines in a texture (mortar, cracks) are smooth instead of stepped and distant ones
@@ -91,6 +92,12 @@ const float c_texSmooth = 1.0;
 const float c_step = 1.0 / 32.0;
 
 // The light, with the colour and contrast chosen above.
+// How light past full brightness is rolled off: unchanged up to 0.8, then easing towards 1.
+vec3 rolledOff(vec3 c) {
+    vec3 over = max(c - 0.8, 0.0);
+    return min(c, 0.8) + 0.2 * (1.0 - exp(-over / 0.2));
+}
+
 vec3 graded(vec3 light) {
     float amount = dot(light, vec3(0.299, 0.587, 0.114));
     return mix(vec3(amount), light, c_lightColour) * pow(max(amount, 0.0001), c_lightContrast - 1.0);
@@ -379,5 +386,8 @@ void main() {
     // Parts the pack marks as giving light of their own.
     color.rgb += tex_Color.rgb * shineMap.b * mapped * c_mapGlow;
 
+    // Light past full brightness rolls off instead of being cut off at the top: right by a torch the
+    // stone keeps its detail rather than going flat yellow.
+    color.rgb = mix(color.rgb, rolledOff(color.rgb), c_highlights * tex_Color.a);
     gl_FragColor = mix(u_FogColor, color, v_fogFactor);
 }

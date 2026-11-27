@@ -177,6 +177,9 @@ final class TestRoom {
         fire.hurtChance = 0f;
         level.entities.add(fire);
         figure(level, 3.0f, 6.5f, "entities_dungeon", 0);
+        // Tufts of grass between the west torch and the eye, for the long thin shadows they cast.
+        figure(level, 2.3f, 7.3f, "sprite", 1);
+        figure(level, 2.6f, 5.7f, "sprite", 1);
         figure(level, 8.5f, 3.2f, "entities_dungeon", 8);
         figure(level, 12.5f, 6.5f, "entities_undead", 0);
         figure(level, 6.0f, 10.0f, "item", 2);
