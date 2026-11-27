@@ -118,6 +118,12 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   A flame is not a point, so a shadow is sharp where it touches what casts it and softens as it reaches
   out; past a little way a thin thing such as a blade of grass hardly darkens at all (`c_flame`, the
   flame's width in tiles).
+  Monsters, plants and items are flat pictures turned to the eye, so a shadow taken from the picture on
+  screen would be their outline seen from the eye, stretched and ragged, and would come and go as they pass
+  behind something or off the screen. The code half says where the nearest stand and how big they are, and
+  each casts a soft shadow from that shape instead, which holds still as you move. Their pictures also
+  don't count as corners in the shade where surfaces meet (no dark band across the bottom of each, no ghost
+  of it on the wall behind); each has a little shade at its foot instead.
 - **Soft highlights.** Right by a torch the light on a wall can pass full brightness, which the game cuts
   off flat; it now rolls off smoothly instead, so the stone keeps its detail (`c_highlights`, in the
   lighting of walls, models and figures).

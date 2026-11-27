@@ -1285,6 +1285,97 @@ public final class Main implements Runnable {
         return mistLies;
     }
 
+    private static final int FIGURES = 12;
+    /** Beyond this many tiles from the eye a figure casts no shadow of its own. */
+    private static final float FIGURE_REACH = 9f;
+    private final float[] figureAt = new float[FIGURES * 4];
+    private final float[] figureTall = new float[FIGURES * 2];
+    private final float[] figureDistance = new float[FIGURES];
+    private final Vector3 figureWork = new Vector3();
+    private boolean figuresFailed;
+
+    /**
+     * Monsters, plants, items: the game draws each as a flat picture turned to face the eye, so a shadow
+     * worked out from the picture on screen is its outline seen from the eye, stretched and ragged, and
+     * comes and goes as the picture passes behind something or off the screen. The filter is told
+     * instead where each of the nearest stands and how big it is (as the eye sees it: the middle of its
+     * foot, across, up, away, and how wide; and how tall, and how solid), and casts a soft shadow from
+     * that shape, which stays put however the eye moves.
+     */
+    private void shareFigures(ShaderProgram shader, PerspectiveCamera camera, Level level) {
+        if (figuresFailed || !shader.hasUniform("u_FigureCount")) return;
+        int count = 0;
+        try {
+            if (level != null) {
+                java.util.Arrays.fill(figureDistance, Float.MAX_VALUE);
+                count = gatherFigures(level.entities, camera, count);
+                count = gatherFigures(level.non_collidable_entities, camera, count);
+                count = gatherFigures(level.static_entities, camera, count);
+            }
+            if (count > 0) {
+                shader.setUniform4fv("u_FigureAt", figureAt, 0, FIGURES * 4);
+                shader.setUniform2fv("u_FigureTall", figureTall, 0, FIGURES * 2);
+            }
+        } catch (Throwable problem) {
+            figuresFailed = true;
+            count = 0;
+            System.out.println("[HD Delver] figures cast no shadows of their own: " + problem);
+        }
+        shader.setUniformf("u_FigureCount", (float) count);
+    }
+
+    /** Adds the figures among these to the nearest few; returns how many are kept now. */
+    private int gatherFigures(com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Entity> list, PerspectiveCamera camera, int count) {
+        if (list == null) return count;
+        Vector3 eye = camera.position, up = camera.up, away = camera.direction;
+        for (int i = 0; i < list.size; i++) {
+            com.interrupt.dungeoneer.entities.Entity entity = list.get(i);
+            if (entity == null || !entity.isActive || entity.hidden) continue;
+            if (!(entity.drawable instanceof com.interrupt.dungeoneer.gfx.drawables.DrawableSprite)) continue;
+            if (entity instanceof com.interrupt.dungeoneer.entities.Player) continue;
+            String kind = entity.getClass().getSimpleName();
+            if (kind.contains("Particle") || kind.contains("Projectile")) continue;
+            // Torches and fires are flat pictures too, but they give the light: they cast no shadow, and are
+            // only listed so the filter knows not to take their pictures for corners.
+            boolean glowing = kind.contains("Torch") || kind.contains("Fire") || entity.drawable.fullbrite;
+            float scale = entity.drawable.scale * entity.scale;
+            if (scale <= 0.05f) continue;
+            float middle = entity.z + entity.yOffset;
+            float foot = middle - 0.5f * scale;
+            float distance = eye.dst(entity.x, middle, entity.y);
+            if (distance > FIGURE_REACH) continue;
+            // Keep the nearest: take an empty place, or the furthest kept if this is nearer.
+            int slot = count < FIGURES ? count : -1;
+            if (slot < 0) {
+                float furthest = distance;
+                for (int k = 0; k < FIGURES; k++) {
+                    if (figureDistance[k] > furthest) {
+                        furthest = figureDistance[k];
+                        slot = k;
+                    }
+                }
+                if (slot < 0) continue;
+            } else {
+                count++;
+            }
+            figureWork.set(entity.x, foot, entity.y).sub(eye);
+            figureAt[slot * 4] = figureWork.dot(across);
+            figureAt[slot * 4 + 1] = figureWork.dot(up);
+            figureAt[slot * 4 + 2] = figureWork.dot(away);
+            // A solid thing (a monster) as wide as it is in the game; a plant or other picture with no
+            // body of its own as a thinner, fainter one.
+            boolean solid = entity.isSolid;
+            float wide = solid ? Math.max(entity.collision.x, 0.15f) * 1.1f : 0.22f * scale;
+            // A torch's or a fire's picture is thin and hangs by a wall: only it, not round it, is a picture.
+            // Told apart by a width below 0.
+            figureAt[slot * 4 + 3] = glowing ? -0.12f : Math.min(wide, 0.6f);
+            figureTall[slot * 2] = scale * (solid ? 0.85f : 0.6f);
+            figureTall[slot * 2 + 1] = glowing ? 0f : solid ? 1f : 0.8f;
+            figureDistance[slot] = distance;
+        }
+        return count;
+    }
+
     /**
      * Called as the game starts drawing the finished frame through the HD filter: says where the
      * level's nearest fixed lights are as the eye sees them (across, up, away), for haze and shadows.
@@ -1309,6 +1400,7 @@ public final class Main implements Runnable {
                     shader.setUniform3fv("u_TorchAt", torchSeen, 0, FIXED * 3);
                     shader.setUniform4fv("u_TorchColour", fixedColour, 0, FIXED * 4);
                 }
+                shareFigures(shader, camera, renderer.loadedLevel);
                 filterFailures = 0;
             } catch (Throwable problem) {
                 count = 0;

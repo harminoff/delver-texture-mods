@@ -33,6 +33,12 @@ uniform float u_fogReach;
 uniform vec3 u_TorchAt[8];
 uniform vec4 u_TorchColour[8];
 uniform float u_TorchCount;
+// From the code half: the nearest figures (monsters, plants, items), as the eye sees them: the middle of
+// each one's foot (across, up, away) and how wide it is; and how tall, and how solid (1 a body, less a
+// plant). Without the code half the count stays 0.
+uniform vec4 u_FigureAt[12];
+uniform vec2 u_FigureTall[12];
+uniform float u_FigureCount;
 // Which way is up in the level, as the eye sees it; all zero without the code half.
 uniform vec3 u_up;
 // From the code half: how rough the floors are, when a texture mod's maps say (1 for rough stone, which
@@ -192,21 +198,73 @@ vec3 facingAt(vec2 at, vec3 here) {
     return dot(normal, here) > 0.0 ? -normal : normal;
 }
 
+// Up in the level, as the eye sees it, for figures standing upright.
+vec3 levelUp() {
+    return dot(u_up, u_up) > 0.25 ? u_up : vec3(0.0, 1.0, 0.0);
+}
+
+// Whether a place (as the eye sees it) is on one of the figures. Their flat pictures, turned to the
+// eye, cast no shadow from what is on screen: that would be their outline seen from the eye, stretched
+// and ragged. They cast one from their shape instead (figureShade).
+bool onFigure(vec3 place, vec3 up) {
+    for (int i = 0; i < 12; i++) {
+        if (float(i) < u_FigureCount) {
+            vec3 d = place - u_FigureAt[i].xyz;
+            float along = dot(d, up);
+            // The picture is as wide as it is tall, whatever the body in it: all of it counts.
+            // A width below 0 is a torch or a fire: thin, and only its picture.
+            float w = u_FigureAt[i].w;
+            float aside = w < 0.0 ? -w * 1.5 + 0.03 : max(w * 1.8, u_FigureTall[i].x * 0.85) + 0.08;
+            float lowest = w < 0.0 ? 0.2 : -0.06;   // and it hangs above the floor
+            if (along > lowest && along < u_FigureTall[i].x * 1.7 + 0.06 && length(d - up * along) < aside) return true;
+        }
+    }
+    return false;
+}
+
 // 1 in the open, less where nearby surfaces close in: the foot of a wall, a corner, a doorway.
 float openness(vec2 at, vec3 here, vec3 normal) {
     // Look round in a spiral, turned differently at each pixel so the pattern doesn't show.
     vec2 reach = min(c_occlusionReach / (here.z * 2.0 * u_lens.zw), vec2(0.12));
     float turn = grain(at) * 6.2831853;
     float closed = 0.0;
+    // Figures (monsters, plants, items) are flat pictures turned to the eye: they are not corners, so they
+    // neither take this shade nor give it, which would put a dark band across the bottom of each and
+    // blocky ghosts of it on what is behind. Each gives a little shade at its foot instead.
+    // Only where one is near, so most of the picture pays nothing for them.
+    bool figures = false;
+    for (int i = 0; i < 12; i++) {
+        // Near on screen, at this point's distance: what is looked at round it may be in front of it.
+        vec3 middle = u_FigureAt[i].xyz + levelUp() * u_FigureTall[i].x * 0.6;
+        if (float(i) < u_FigureCount && middle.z > 0.05
+            && length(here.xy - middle.xy * (here.z / middle.z)) < (c_occlusionReach + u_FigureTall[i].x * 1.2 + 0.3) * max(here.z / middle.z, 1.0)) figures = true;
+    }
+    vec3 up = levelUp();
+    if (figures && onFigure(here, up)) return 1.0;
     for (int i = 0; i < 20; i++) {
         float part = (float(i) + 0.5) / 20.0;
         float angle = turn + float(i) * 2.3999632;
-        vec3 to = placeAt(at + vec2(cos(angle), sin(angle)) * sqrt(part) * reach) - here;
+        vec3 there = placeAt(at + vec2(cos(angle), sin(angle)) * sqrt(part) * reach);
+        if (figures && onFigure(there, up)) continue;
+        vec3 to = there - here;
         float span = length(to);
         float facing = max(dot(normal, to) / max(span, 0.0001) - 0.12, 0.0);
         closed += facing * (1.0 - smoothstep(0.35 * c_occlusionReach, c_occlusionReach, span));
     }
-    return clamp(1.0 - c_occlusion * closed / 20.0, 0.0, 1.0);
+    float open = clamp(1.0 - c_occlusion * closed / 20.0, 0.0, 1.0);
+    if (figures) {
+        for (int i = 0; i < 12; i++) {
+            if (float(i) < u_FigureCount) {
+                vec3 d = here - u_FigureAt[i].xyz;
+                float along = dot(d, up);
+                float aside = length(d - up * along);
+                float wide = abs(u_FigureAt[i].w);
+                open *= 1.0 - 0.4 * u_FigureTall[i].y * (1.0 - smoothstep(wide * 0.5, wide * 2.0, aside))
+                                * (1.0 - smoothstep(0.03, 0.18, abs(along)));
+            }
+        }
+    }
+    return open;
 }
 
 // Light passed on by nearby surfaces: a wall beside a lit floor picks up some of the floor's light
@@ -387,6 +445,36 @@ vec3 embers(vec2 at, float reachOfSight) {
     return sum;
 }
 
+// How much the figures block the line from a surface towards a torch: each is an upright post as wide
+// and tall as it is. As with everything, the shadow softens the further it falls from what casts it.
+float figureShade(vec3 from, vec3 direction, float span, vec3 up) {
+    float most = 0.0;
+    for (int i = 0; i < 12; i++) {
+        if (float(i) < u_FigureCount) {
+            vec3 foot = u_FigureAt[i].xyz;
+            float wide = abs(u_FigureAt[i].w), tall = u_FigureTall[i].x;
+            // Where the line and the post come closest.
+            vec3 apart = from - foot;
+            float tilt = dot(direction, up);
+            float t = (tilt * dot(up, apart) - dot(direction, apart)) / max(1.0 - tilt * tilt, 0.0001);
+            t = clamp(t, 0.0, span * 0.9);
+            float h = clamp(dot(apart + direction * t, up), 0.0, tall);
+            t = clamp(dot(foot + up * h - from, direction), 0.0, span * 0.9);
+            float miss = length(from + direction * t - foot - up * h);
+            // Its own picture, and the floor right at its foot (shaded where surfaces meet), aren't shadow:
+            // the shadow comes in softly a little way out.
+            float clear_ = smoothstep(wide * 0.6, wide * 1.6 + 0.12, t);
+            if (clear_ > 0.0) {
+                float soft = c_flame * t / max(span - t, 0.15);
+                float edge = wide * 0.5 + soft * 1.5;
+                float blocked = 1.0 - smoothstep(wide - edge * 0.5, wide + edge, miss);
+                most = max(most, blocked * clear_ * u_FigureTall[i].y / (1.0 + soft / 0.09));
+            }
+        }
+    }
+    return most;
+}
+
 // How much of the torchlight falling on a surface is blocked by something on screen between it and
 // the torch: 0 none, 1 all. A line is walked from the surface towards each of the nearest torches and
 // counts as blocked where it passes behind what the eye sees there.
@@ -396,6 +484,7 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
     float dark = 0.0;
     vec3 from = here + normal * (0.03 + 0.01 * here.z);
     float slack = 0.02 + 0.012 * here.z;
+    vec3 up = levelUp();
     for (int i = 0; i < 4; i++) {
         if (float(i) < u_TorchCount) {
             vec3 toTorch = u_TorchAt[i] - from;
@@ -424,7 +513,7 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
                     float behind = place.z - there;
                     // Far behind means the line passed at the back of something, not through it. Flat
                     // pictures such as grass have no thickness, so little is allowed.
-                    if (behind > slack && behind < 0.18) {
+                    if (behind > slack && behind < 0.18 && !onFigure(place, up)) {
                         blockedAt = gone;
                         break;
                     }
@@ -439,7 +528,7 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
                             vec3 between = from + direction * mid;
                             float midBehind = between.z - distanceAt(screenOf(between));
                             if (midBehind > slack && midBehind < 0.18) {
-                                blockedAt = mid;
+                                if (!onFigure(between, up)) blockedAt = mid;
                                 break;
                             }
                             if (midBehind >= 0.18) far_ = mid;
@@ -450,14 +539,17 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
                     wasBehind = behind;
                     wasGone = gone;
                 }
+                float blocked = 0.0;
                 if (blockedAt >= 0.0) {
                     // A flame is not a point: the further the shadow falls from what casts it, and the
                     // nearer that is to the torch, the wider its soft edge. Past a little way a thin thing
                     // (a blade of grass, a leg) is all soft edge and hardly darkens at all, so shadows
                     // are sharp where they touch and fade as they reach out.
                     float soft = c_flame * blockedAt / max(span - blockedAt, 0.15);
-                    dark += share / (1.0 + soft / 0.09);
+                    blocked = 1.0 / (1.0 + soft / 0.09);
                 }
+                if (u_FigureCount > 0.5) blocked = max(blocked, figureShade(from, direction, span, up));
+                dark += share * blocked;
             }
         }
     }
