@@ -60,7 +60,7 @@ import javax.swing.plaf.basic.BasicSliderUI;
  *
  *   DelverHD [--game <folder>] status
  *   DelverHD install | install-loader | remove-loader | install-mod | remove-mod
- *   DelverHD preset Performance|Balanced|Full|Cinematic|Moody|Subtle|<file>
+ *   DelverHD preset Off|Performance|Balanced|Full|Natural|Cinematic|Moody|Subtle|<file>
  *   DelverHD save-preset <name>      (what is set now, into the user's "DelverHD presets" folder)
  *   DelverHD share                   (what is set now, as one line to paste to someone)
  *   DelverHD set c_mist=0.2 c_wet=0

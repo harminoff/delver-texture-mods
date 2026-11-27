@@ -43,6 +43,7 @@ final class Settings {
     private static final String FILTER = "shaders/post_filter_hd.frag";
     private static final String WATER = "shaders/water.frag";
     private static final String SPRITE = "shaders/sprite.frag";
+    private static final String[] LIT = {"shaders/main.frag", "shaders/main-transparent.frag", "shaders/sprite.frag"};
 
     static final List<Setting> ALL = new ArrayList<Setting>();
 
@@ -65,11 +66,21 @@ final class Settings {
         add("Shade and air", "Flicker of torchlight", "c_flicker", 0, 0.5, true, "The light round each torch wavers with its flame.", FILTER);
         add("Shade and air", "Sparks from flames and lava", "c_embers", 0, 3, true, "Glowing sparks rise and fade.", FILTER);
         add("Shade and air", "Mist on the floor", "c_mist", 0, 0.4, true, "A thin mist lying on the lowest floor near you.", FILTER);
+        add("Shade and air", "Smooth edges", "c_smooth", 0, 1, true, "The outlines of things and the creases where walls meet floors are smoothed, not stepped.", FILTER);
+        add("Shade and air", "Ice that mirrors", "c_ice", 0, 1.5, true, "Ice floors in cold places mirror the room clearly.", FILTER);
+        add("Shade and air", "Slippery ice", "c_slide", 0, 1, true, "Ice in cold places is slippery to walk on: you slide, and turn more slowly.", FILTER);
+        add("Shade and air", "Frost on walls", "c_frost", 0, 2, true, "Rime on walls in cold places, gathered low and in corners, glinting.", FILTER);
         add("Shade and air", "Reflections in floors", "c_wet", 0, 1, true, "Floors mirror the room a little.", FILTER);
 
+        add("Light", "Colour of the light", "c_lightColour", 0, 1, false, "1 keeps the game's orange torches and coloured lamps; 0 makes all light white.", LIT);
+        add("Light", "Contrast of the light", "c_lightContrast", 0.5, 2.5, false, "Above 1, dim places grow darker and lit ones stay bright: deeper shade, as in daylight.", LIT);
+
+        add("Surfaces", "Smooth texture pixels", "c_texSmooth", 0, 1, true, "Slanted lines in textures are smooth instead of stepped, and distant ones don't sparkle; 0 is hard pixels.", WORLD);
+        add("Surfaces", "Light from above", "c_upLight", 0, 0.3, false, "Floors a little brighter than walls, ceilings a little darker.", WORLD);
         add("Surfaces", "Relief", "c_relief", 0, 0.15, false, "How deep the light and dark of a texture are taken to be.", WORLD);
         add("Surfaces", "Relief from a pack's own maps", "c_mapRelief", 0, 6, true, "For texture packs converted with normal maps.", WORLD);
-        add("Surfaces", "Depth in surfaces", "c_depthMap", 0, 0.15, true, "Textures with maps are drawn with real depth: bricks stand proud of mortar.", WORLD);
+        add("Surfaces", "Depth in surfaces", "c_depthMap", 0, 0.3, true, "Textures with maps are drawn with real depth: bricks stand proud of mortar.", WORLD);
+        add("Surfaces", "Shadows in surfaces", "c_depthShadow", 0, 1, true, "With depth, raised parts of a texture shade the parts beside them from torches.", WORLD);
         add("Surfaces", "Glow from a pack's own maps", "c_mapGlow", 0, 2, true, "Parts a converted pack marks as giving light.", WORLD);
         add("Surfaces", "Relief from torches", "c_torchRelief", 0, 5, true, "How strongly stone catches torchlight on the side facing it.", WORLD);
         add("Surfaces", "Shade facing away from torches", "c_torchFacing", 0, 1, true, "Surfaces turned away from every torch are darker.", WORLD);
@@ -80,9 +91,17 @@ final class Settings {
         add("Water", "Reflections", "c_mirror", 0, 1.5, true, "Water mirrors what stands above it.", WATER);
         add("Water", "Waves in reflections", "c_waves", 0, 0.04, true, "How much the swell disturbs reflections.", WATER);
         add("Water", "Light on the bed", "c_bedLight", 0, 1.2, true, "Rippling light under the surface.", WATER);
-        add("Water", "Molten lava", "c_lava", 0, 1, false, "A dark crust with bright cracks that crawl and pulse.", WATER, "shaders/water.vert");
+        add("Water", "Molten lava", "c_lava", 0, 1, false, "Lava as a flowing, glowing liquid with a dark skin.", WATER, "shaders/water.vert");
+        add("Water", "Size of lava's swirls", "c_lavaScale", 0.4, 3, false, "How fine lava's swirls and patches of skin are: more makes them smaller.", WATER);
+        add("Water", "Bubbles in lava", "c_bubbles", 0, 2, false, "How often bubbles swell and burst in lava.", WATER);
+        add("Water", "Ripples where things move", "c_rings", 0, 3, true, "Rings spread across water where you, monsters or things thrown go in or wade.", WATER);
+        add("Water", "Waterfalls", "c_falls", 0, 1, false, "Falling water as a rushing sheet of white streaks.", WATER);
+        add("Water", "Churning under falls", "c_churn", 0, 2, true, "The pool foams and heaves where a fall lands.", WATER);
+        add("Water", "Spray and mist", "c_spray", 0, 2, true, "Drops thrown up, and mist hanging, where a waterfall lands.", FILTER);
+        add("Water", "Light from lava", "c_lavaLight", 0, 2, true, "Lava lights the walls, floor and figures round it, pulsing with its seams.", FILTER);
         add("Water", "Glints", "c_glint", 0, 1.2, false, "Sparkle where ripples meet.", WATER);
 
+        add("Monsters and items", "Smooth monsters and items", "c_spriteSmooth", 0, 1, false, "Stepped outlines become clean slants and pixels meet smoothly; 0 is hard pixels.", SPRITE);
         add("Monsters and items", "Light from the side", "c_side", 0, 1.5, true, "Brighter towards a torch, darker away from it.", SPRITE);
         add("Monsters and items", "Soft smoke and dust", "c_soft", 0, 0.5, true, "See-through pictures fade where they meet walls and floors.", SPRITE);
         add("Monsters and items", "Living flames", "c_flames", 0, 2, false, "Flames sway and lick upward.", "shaders/sprite-fullbrite.frag");
@@ -188,21 +207,27 @@ final class Settings {
     }
 
     /** The presets the app comes with, in the order it shows them. */
-    static final String[] PRESETS = {"Performance", "Balanced", "Full", "Cinematic", "Moody", "Subtle"};
+    static final String[] PRESETS = {"Off", "Performance", "Balanced", "Full", "Natural", "Cinematic", "Moody", "Subtle"};
 
     private static final String[][] CHANGES = {
+        // Every effect at the value that switches it off, to compare with the game's own look. Moving lights
+        // are still lit pixel by pixel and water still ripples smoothly: no setting reaches those.
+        {"Off", "c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_glint=0 c_side=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaLight=0 c_falls=0 c_churn=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0"},
         // Only what costs little: no shadows, reflections, bounce, depth or corner shading.
         {"Performance", "c_bounce=0 c_shadows=0 c_wet=0 c_shafts=0 c_mirror=0 c_occlusion=0 c_dust=0 c_embers=0 c_focus=0 c_depthMap=0 c_mist=0"},
         // Everything but the two costliest effects.
         {"Balanced", "c_bounce=0 c_depthMap=0"},
         // The mod as it comes.
         {"Full", ""},
+        // Closer to Minecraft's shader packs with a converted pack: near-white light with deeper shade, stone
+        // in plain colour, less glow, darker shadows between stones, where surfaces meet and from torches.
+        {"Natural", "c_colour=0.85 c_film=0.8 c_glow=0.5 c_clarity=0.2 c_depthShadow=0.85 c_occlusion=4 c_lightColour=0.35 c_lightContrast=1.3 c_shadows=0.8 c_torchFacing=1"},
         // A film look: soft distance, thick air, dark corners, a little streaking.
         {"Cinematic", "c_focus=0.9 c_film=0.85 c_corners=0.45 c_haze=0.03 c_mist=0.2 c_glow=1.1 c_motion=0.4 c_dust=2.2 c_shafts=1"},
         // Darker and heavier: deep shadows and corners, low mist, restless torchlight.
         {"Moody", "c_shadows=0.95 c_occlusion=4.5 c_corners=0.5 c_colour=1 c_mist=0.25 c_torchFacing=1 c_glow=0.7 c_flicker=0.3 c_bounce=0.8"},
         // Close to the game's own look, with better light: no mist, dust or soft distance, little gloss.
-        {"Subtle", "c_mist=0 c_dust=0 c_wet=0.15 c_focus=0 c_haze=0.01 c_shimmer=0.5 c_embers=0.5 c_bounce=0.8 c_film=0.4 c_corners=0.15 c_depthMap=0.03 c_flames=0.6 c_flicker=0.1 c_torchRelief=1.6 c_clarity=0.15"},
+        {"Subtle", "c_mist=0 c_dust=0 c_wet=0.15 c_focus=0 c_haze=0.01 c_shimmer=0.5 c_embers=0.5 c_bounce=0.8 c_film=0.4 c_corners=0.15 c_depthMap=0.06 c_flames=0.6 c_flicker=0.1 c_torchRelief=1.6 c_clarity=0.15"},
     };
 
     /** Every setting's value under a preset the app comes with (low, medium and high are older names). */
