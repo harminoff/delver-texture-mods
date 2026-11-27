@@ -28,6 +28,7 @@
 
 tint grass   91bd59
 tint foliage 77ab2f
+tint moss    7d9468
 tint water   3f76e4
 
 alias stone_bricks            stonebrick
@@ -68,13 +69,13 @@ sheet textures.png
 9  oak_planks + tinted_glass|black_stained_glass|glass:inset
 10 #140c14 + iron_bars
 11 stone_bricks + vine@foliage
-12 mossy_cobblestone
+12 mossy_cobblestone|cobblestone@moss
 13 oak_planks
-14 calcite|white_terracotta|quartz_block_side + stripped_oak_log|oak_log:post
+14 calcite|white_terracotta|quartz_block_side|polished_diorite|smooth_stone + stripped_oak_log|oak_log:post
 15 spruce_planks|oak_planks
 16 bookshelf
-17 chiseled_stone_bricks
-18 chiseled_tuff_bricks|chiseled_stone_bricks
+17 chiseled_stone_bricks|stone_bricks
+18 chiseled_tuff_bricks|chiseled_stone_bricks|stone_bricks
 19 deepslate_bricks|nether_bricks|stone_bricks
 # 20 and 23 are the edges of lava and water
 21 red_wool
@@ -83,8 +84,8 @@ sheet textures.png
 25 lava_flow
 26 water_flow@water
 27 grass_block_top@grass
-28 mossy_stone_bricks
-29 mossy_stone_bricks + vine@foliage
+28 mossy_stone_bricks|stone_bricks@moss
+29 mossy_stone_bricks|stone_bricks@moss + vine@foliage
 30 tuff_bricks|polished_andesite|stone_bricks
 31 polished_tuff|smooth_stone|stone
 32 coarse_dirt|dirt
@@ -92,11 +93,11 @@ sheet textures.png
 34 barrel_side|spruce_planks|oak_planks
 35 barrel_side|spruce_planks|oak_planks + iron_trapdoor|iron_bars:inset
 # 36 is the sky marker, 37 the pit
-38 calcite|white_terracotta|quartz_block_side + glowstone:inset
-39 calcite|white_terracotta|quartz_block_side
+38 calcite|white_terracotta|quartz_block_side|polished_diorite|smooth_stone + glowstone:inset
+39 calcite|white_terracotta|quartz_block_side|polished_diorite|smooth_stone
 40 grass_block_top@grass
 41 coarse_dirt|dirt + grass_block_top@grass:left
-42 calcite|white_terracotta|quartz_block_side + oak_door_bottom:inset
+42 calcite|white_terracotta|quartz_block_side|polished_diorite|smooth_stone + oak_door_bottom:inset
 43 sandstone_top|sandstone
 44 grass_block_top@grass
 45 coarse_dirt|dirt + grass_block_top@grass:left
@@ -142,14 +143,14 @@ sheet textures/Dungeon/textures.png
 8  mud_bricks|bricks
 9  mud_bricks|bricks + vine@foliage
 10 mud_bricks|bricks
-11 chiseled_deepslate|chiseled_stone_bricks
+11 chiseled_deepslate|chiseled_stone_bricks|stone_bricks
 12 coarse_dirt|dirt
 13 cobblestone
 14 cobblestone
 15 stone_bricks
 16 oak_planks
 17 oak_planks
-18 deepslate_tiles|iron_block
+18 deepslate_tiles|iron_block|polished_andesite
 19 cobbled_deepslate|cobblestone
 24 oak_planks
 25 oak_planks
@@ -162,13 +163,13 @@ sheet textures/Cave/textures.png
 1  stone
 2  emerald_ore|stone
 8  cobblestone
-9  mossy_cobblestone
+9  mossy_cobblestone|cobblestone@moss
 10 cobblestone
 11 coarse_dirt|dirt
 
 sheet textures/Cold/textures.png
 0  stone_bricks + snow:cap
-1  chiseled_stone_bricks + snow:cap
+1  chiseled_stone_bricks|stone_bricks + snow:cap
 2  stone_bricks
 3  cracked_stone_bricks|stone_bricks + snow:cap
 4  stone_bricks + iron_bars:inset
@@ -184,12 +185,12 @@ sheet textures/Cold/textures.png
 15 blue_ice|packed_ice|ice
 
 sheet textures/Sewer/textures.png
-0  mossy_stone_bricks
-1  mossy_stone_bricks
+0  mossy_stone_bricks|stone_bricks@moss
+1  mossy_stone_bricks|stone_bricks@moss
 2  oak_planks
-3  mossy_stone_bricks + vine@foliage
-4  mossy_stone_bricks + iron_bars:inset
-5  mossy_stone_bricks + mossy_cobblestone:inset
+3  mossy_stone_bricks|stone_bricks@moss + vine@foliage
+4  mossy_stone_bricks|stone_bricks@moss + iron_bars:inset
+5  mossy_stone_bricks|stone_bricks@moss + mossy_cobblestone|cobblestone@moss:inset
 6  water_still@water
 7  water_flow@water
 8  mud_bricks|bricks
@@ -208,7 +209,7 @@ sheet textures/Temple/textures.png
 2  tuff_bricks|stone_bricks
 3  gold_block
 4  tuff_bricks|stone_bricks + gold_block:top
-5  chiseled_tuff_bricks|chiseled_stone_bricks + gold_block:cap
+5  chiseled_tuff_bricks|chiseled_stone_bricks|stone_bricks + gold_block:cap
 6  tuff_bricks|stone_bricks + gold_block:top
 7  cobblestone
 8  deepslate_tiles|nether_bricks|stone_bricks

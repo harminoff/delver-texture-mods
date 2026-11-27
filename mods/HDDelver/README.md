@@ -180,7 +180,7 @@ Every strength is a named number at the top of its file:
 | `shaders/sprite-fullbrite.frag` | `c_flames` |
 | `shaders/water-edges.frag` | `c_shore` (needs the code half) |
 | `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_spriteSmooth`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
-| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_lava`, `c_lavaScale`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
+| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_lava`, `c_lavaScale`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_offScreen`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
 
 After a change, run `tools\check-shaders.ps1` from the repo: a shader with a mistake in it makes the game draw
 plain magenta, and the check finds the mistake first.

@@ -90,6 +90,7 @@ final class Settings {
         add("Surfaces", "Highlights from moving lights", "c_shine", 0, 1.5, false, "Highlights from a torch you carry, fireballs and the like.", WORLD);
 
         add("Water", "Reflections", "c_mirror", 0, 1.5, true, "Water mirrors what stands above it.", WATER);
+        add("Water", "Mirroring past the screen", "c_offScreen", 0, 1, true, "Where what water would mirror is off the screen (looking down into it), the room at the screen's edge stands in.", WATER);
         add("Water", "Waves in reflections", "c_waves", 0, 0.04, true, "How much the swell disturbs reflections.", WATER);
         add("Water", "Light on the bed", "c_bedLight", 0, 1.2, true, "Rippling light under the surface.", WATER);
         add("Water", "Molten lava", "c_lava", 0, 1, false, "Lava as a flowing, glowing liquid with a dark skin.", WATER, "shaders/water.vert");
@@ -215,7 +216,7 @@ final class Settings {
     private static final String[][] CHANGES = {
         // Every effect at the value that switches it off, to compare with the game's own look. Moving lights
         // are still lit pixel by pixel and water still ripples smoothly: no setting reaches those.
-        {"Off", "c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_glint=0 c_side=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaLight=0 c_falls=0 c_churn=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0 c_torchGlint=0 c_shore=0"},
+        {"Off", "c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_glint=0 c_side=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaLight=0 c_falls=0 c_churn=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0 c_torchGlint=0 c_shore=0 c_offScreen=0"},
         // Only what costs little: no shadows, reflections, bounce, depth or corner shading.
         {"Performance", "c_bounce=0 c_shadows=0 c_wet=0 c_shafts=0 c_mirror=0 c_occlusion=0 c_dust=0 c_embers=0 c_focus=0 c_depthMap=0 c_mist=0"},
         // Everything but the two costliest effects.

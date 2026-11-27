@@ -39,6 +39,7 @@ const float c_churn = 1.0;     // how much the water churns and foams where a fa
 // These need the code half.
 const float c_mirror = 0.9;    // how strong reflections are; 0 switches them off
 const float c_waves = 0.010;   // how much ripples disturb reflections
+const float c_offScreen = 0.6; // how much water mirrors where what it would mirror is off the screen (looking down into it, say); 0 shows only the water there
 const float c_bed = 0.4;       // how far down, in tiles, the imagined bed lies
 const float c_bedLight = 0.55; // how bright the rippling light on the bed is; 0 switches it off
 const float c_bedDark = 0.35;  // how much darker the water is where you look straight down into it
@@ -146,12 +147,15 @@ vec4 mirrored(vec3 from, vec3 along) {
   float stride = 0.12;
   bool found = false;
   bool sky = false;
+  bool left = false;   // whether the ray went off the screen, or past the eye, before meeting anything
+  vec2 last = from.xy / (from.z * u_lens.zw) * 0.5 + 0.5;
   for (int i = 0; i < 20; i++) {
     at += along * stride;
     stride *= 1.25;
-    if (at.z < u_lens.x * 2.0) break;
+    if (at.z < u_lens.x * 2.0) { left = true; break; }
     on = at.xy / (at.z * u_lens.zw) * 0.5 + 0.5;
-    if (on.x < 0.0 || on.x > 1.0 || on.y < 0.0 || on.y > 1.0) break;
+    if (on.x < 0.0 || on.x > 1.0 || on.y < 0.0 || on.y > 1.0) { left = true; break; }
+    last = on;
     float depth = texture2D(u_sceneDepth, on).r;
     float there = aheadOf(depth);
     if (depth > 0.99999) { sky = true; continue; }
@@ -173,6 +177,18 @@ vec4 mirrored(vec3 from, vec3 along) {
       }
       break;
     }
+  }
+  // Off the screen: what it would meet isn't in the copy of the room. The nearest thing to it is what is
+  // at the edge where the ray left, which is the room carrying on out of sight; it stands in, a little
+  // softened and trusted less, so water seen from above still mirrors the room round it instead of
+  // going dark.
+  if (!found && !sky && left && c_offScreen > 0.0) {
+    vec2 edgeAt = clamp(last, vec2(0.002), vec2(0.998));
+    vec2 across = vec2(0.012, 0.0);
+    vec3 there = (texture2D(u_scene, edgeAt).rgb * 2.0 + texture2D(u_scene, clamp(edgeAt + across, 0.002, 0.998)).rgb
+                + texture2D(u_scene, clamp(edgeAt - across, 0.002, 0.998)).rgb) * 0.25;
+    mirrorReach = 1000.0;
+    return vec4(there, c_offScreen);
   }
   if (!found && !sky) return vec4(0.0);
   vec2 edge = smoothstep(vec2(0.0), vec2(0.08), on) * (1.0 - smoothstep(vec2(0.92), vec2(1.0), on));
