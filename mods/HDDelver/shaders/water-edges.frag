@@ -1,0 +1,134 @@
+// HD Delver: the edges of water and lava, where they meet the floor and walls.
+//
+// The game draws these from a small strip of pixel art (a pale wavy band for water, a dark one for
+// lava), pushed about by noise. Its hard steps and the noise's big jumps show as jagged white teeth
+// along the shore. With the code half running, the strip is drawn instead as a soft line of foam lapping
+// at the shore: smooth at the screen's own resolution, rising and falling slowly, with a fainter line
+// of the last wave running back, in the colour of the game's band. Without the code half it is drawn as
+// the game draws it.
+#ifdef GL_ES
+precision mediump float;
+#endif
+
+uniform sampler2D u_texture;
+uniform vec4 u_FogColor;
+uniform float u_time;
+uniform float u_noise_mod;
+
+// From the code half: the sheet being drawn from (pixels across and up, and one texture's width), and 1
+// when it is running. Without it both stay 0.
+uniform vec3 u_sheetSize;
+uniform float u_edgesOn;
+
+varying vec4 v_position;
+varying vec4 v_color;
+varying vec2 v_texCoords;
+varying vec2 v_baseTex;   // from water-edges.vert: where in the sheet this is, before the game's wobble
+varying float v_fogFactor;
+varying float v_eyeDistance;
+
+const float c_shore = 1.0;   // how wide the soft foam at the edges of water is; 0 draws the edges as the game does
+
+//
+// Description : Array and textureless GLSL 2D simplex noise function.
+//      Author : Ian McEwan, Ashima Arts.
+//  Maintainer : ijm
+//     Lastmod : 20110822 (ijm)
+//     License : Copyright (C) 2011 Ashima Arts. All rights reserved.
+//               Distributed under the MIT License. See LICENSE file.
+//               https://github.com/ashima/webgl-noise
+//
+vec3 mod289(vec3 x) {
+  return x - floor(x * (1.0 / 289.0)) * 289.0;
+}
+
+vec2 mod289(vec2 x) {
+  return x - floor(x * (1.0 / 289.0)) * 289.0;
+}
+
+vec3 permute(vec3 x) {
+  return mod289(((x*34.0)+1.0)*x);
+}
+
+float snoise(vec2 v)
+  {
+  const vec4 C = vec4(0.211324865405187,  // (3.0-sqrt(3.0))/6.0
+                      0.366025403784439,  // 0.5*(sqrt(3.0)-1.0)
+                     -0.577350269189626,  // -1.0 + 2.0 * C.x
+                      0.024390243902439); // 1.0 / 41.0
+  vec2 i  = floor(v + dot(v, C.yy) );
+  vec2 x0 = v -   i + dot(i, C.xx);
+  vec2 i1;
+  i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+  vec4 x12 = x0.xyxy + C.xxzz;
+  x12.xy -= i1;
+  i = mod289(i);
+  vec3 p = permute( permute( i.y + vec3(0.0, i1.y, 1.0 ))
+		+ i.x + vec3(0.0, i1.x, 1.0 ));
+  vec3 m = max(0.5 - vec3(dot(x0,x0), dot(x12.xy,x12.xy), dot(x12.zw,x12.zw)), 0.0);
+  m = m*m ;
+  m = m*m ;
+  vec3 x = 2.0 * fract(p * C.www) - 1.0;
+  vec3 h = abs(x) - 0.5;
+  vec3 ox = floor(x + 0.5);
+  vec3 a0 = x - ox;
+  m *= 1.79284291400159 - 0.85373472095314 * ( a0*a0 + h*h );
+  vec3 g;
+  g.x  = a0.x  * x0.x  + h.x  * x0.y;
+  g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+  return 130.0 * dot(m, g);
+}
+
+// The game's own way: its strip of art, pushed about by noise.
+vec4 asTheGameDoes() {
+  vec2 noisePoint = v_position.xz * 0.06;
+  noisePoint.x += (u_time * 0.000055 * u_noise_mod);
+  noisePoint.y += (u_time * 0.00015 * u_noise_mod) + v_position.y * 0.02;
+  float nc = snoise(noisePoint * 30.0);
+  float offset = 0.03 * u_noise_mod * 0.6;
+  vec4 tex_Color = texture2D(u_texture, vec2(v_texCoords.x, v_texCoords.y - (nc * offset) - offset));
+  tex_Color.rgb += nc * 0.1;
+  if (tex_Color.a < 0.1) discard;
+  return mix(u_FogColor, v_color * tex_Color, v_fogFactor);
+}
+
+void main() {
+  if (u_edgesOn < 0.5 || c_shore <= 0.0 || u_sheetSize.x <= 0.0) {
+    gl_FragColor = asTheGameDoes();
+    return;
+  }
+
+  // Where in the edge's own texture this is: its band lies along the bottom, at the shore.
+  vec2 texel = v_baseTex * u_sheetSize.xy;
+  float cell = u_sheetSize.z;
+  vec2 corner = floor(texel / cell) * cell;
+  float out_ = 1.0 - (texel.y - corner.y) / cell;   // 0 at the shore, 1 at the far side of the strip
+
+  // Lapping: the line of foam reaches out and draws back slowly, unevenly along the shore. The edges of
+  // falls (u_noise_mod 4) churn more.
+  float along = v_position.x + v_position.z;
+  float t = u_time * 0.02;
+  float churn = u_noise_mod > 2.0 ? 1.0 : 0.0;
+  float swell = sin(t * 0.8 + along * 1.3);
+  float wobble = snoise(vec2(along * 2.5, t * 0.2)) * 0.6 + snoise(vec2(along * 6.0 + 5.0, -t * 0.35)) * 0.4;
+  float reach = (0.13 + 0.05 * wobble + 0.035 * swell) * (1.0 + 0.5 * churn) * c_shore;
+  float soft = max(fwidth(out_) * 1.2, 0.004);
+  float band = 1.0 - smoothstep(reach - soft, reach + soft, out_);
+  // Thickest at the shore and thinning towards its edge, broken into bubbles.
+  float bubbles = snoise(v_position.xz * 22.0 + vec2(t * 0.3, -t * 0.2)) * 0.5 + 0.5;
+  float foam = band * (0.5 + 0.5 * (1.0 - smoothstep(0.0, reach, out_))) * (0.7 + 0.3 * bubbles);
+  // The last wave, running back out: a fainter, thinner line just beyond.
+  float back = reach + 0.06 + 0.04 * sin(t * 0.8 + along * 1.3 + 1.8);
+  float trail = (1.0 - smoothstep(0.0, soft + 0.012, abs(out_ - back))) * 0.35 * (0.6 + 0.4 * bubbles);
+  float amount = clamp(max(foam, trail), 0.0, 1.0) * 0.9;
+  if (amount < 0.01) discard;
+
+  // In the colour of the game's band (pale for water, dark for lava), which water lifts towards white.
+  vec3 tint = texture2D(u_texture, (corner + vec2(cell * 0.5, cell - 0.5)) / u_sheetSize.xy).rgb;
+  float pale = smoothstep(0.25, 0.45, dot(tint, vec3(0.3333)));
+  vec3 colour = mix(tint, mix(vec3(0.82, 0.88, 0.92), tint, 0.3), pale);
+  // White water scatters what light there is, so it shows even where the place is dim.
+  colour *= mix(v_color.rgb, max(v_color.rgb, vec3(0.14)), pale);
+
+  gl_FragColor = vec4(mix(u_FogColor.rgb, colour, v_fogFactor), amount);
+}

@@ -74,7 +74,16 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   water does (`c_falls`, no code needed). Lava falls are the lava described above, drawn out into long
   tongues as they fall. With the code half, the pool under a fall foams and heaves (`c_churn`), lava under a
   lava fall glows hotter, and spray is thrown up with a little mist hanging over the place (`c_spray`, part
-  of the HD filter).
+  of the HD filter). The pool mirrors the fall above it: the game draws falls after pools, so the pool's copy
+  of the room has no falls in it, and the code half tells the water where each nearby fall is instead.
+- **Soft edges to water.** Where water meets the floor and walls the game draws a strip of pixel art pushed
+  about by noise, which shows as jagged white teeth. With the code half it is a soft line of foam lapping at
+  the shore instead, smooth at the screen's own resolution, rising and falling slowly with a fainter line of
+  the last wave running back; lava's edge is its dark crust, drawn the same way (`c_shore` in
+  `water-edges.frag`; 0 is the game's edge).
+- **Torchlight on water.** With the code half, a carried torch, a fireball and other moving lights glint on
+  water: a bright spot broken up by the ripples, with a soft sheen round it, as a torch shows on dark water
+  (`c_torchGlint`). The level's own lamps are already in the room the water mirrors.
 - **Light from lava.** With the code half, lava lights the walls, floor, ceiling and figures round it pixel
   by pixel, in its own orange, pulsing with its seams. The game gives lava no light of its own, so a room
   beside it was only as bright as its lamps. The nearest patches of lava take the places among the moving
@@ -169,15 +178,16 @@ Every strength is a named number at the top of its file:
 | `shaders/post_filter_hd.frag` | `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_shadows`, `c_shadowReach`, `c_haze`, `c_shafts` |
 | `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_upLight`, `c_minFacing`. Keep the two files the same. |
 | `shaders/sprite-fullbrite.frag` | `c_flames` |
+| `shaders/water-edges.frag` | `c_shore` (needs the code half) |
 | `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_spriteSmooth`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
-| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_lava`, `c_lavaScale`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_mirror`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
+| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_lava`, `c_lavaScale`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
 
 After a change, run `tools\check-shaders.ps1` from the repo: a shader with a mistake in it makes the game draw
 plain magenta, and the check finds the mistake first.
 
 ## Working with other mods
 
-It replaces `main.vert`, `main-dynamic.vert`, `main.frag`, `main-transparent.frag`, `sprite.vert`, `sprite.frag`, `sprite-fullbrite.vert`, `sprite-fullbrite.frag` and `water.frag`. A mod that
+It replaces `main.vert`, `main-dynamic.vert`, `main.frag`, `main-transparent.frag`, `sprite.vert`, `sprite.frag`, `sprite-fullbrite.vert`, `sprite-fullbrite.frag`, `water.frag`, `water-edges.vert` and `water-edges.frag`. A mod that
 replaces the same files conflicts with it, and a mod that pairs `main.frag` with a vertex shader of its own
 needs the three extra outputs described in `shaders/hd-lighting.glsl.txt`. Texture mods, including the converted
 Minecraft packs, work alongside it.

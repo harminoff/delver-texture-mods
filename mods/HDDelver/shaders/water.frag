@@ -42,6 +42,7 @@ const float c_waves = 0.010;   // how much ripples disturb reflections
 const float c_bed = 0.4;       // how far down, in tiles, the imagined bed lies
 const float c_bedLight = 0.55; // how bright the rippling light on the bed is; 0 switches it off
 const float c_bedDark = 0.35;  // how much darker the water is where you look straight down into it
+const float c_torchGlint = 1.0; // how brightly a carried torch and other moving lights glint on water; 0 switches it off
 
 uniform sampler2D u_scene;
 uniform sampler2D u_sceneDepth;
@@ -53,6 +54,16 @@ uniform mat3 u_toView;         // turns a direction in the level into across, up
 // w is 1 for water, 2 for lava). Without the code half the count stays 0.
 uniform vec4 u_FallAt[8];
 uniform float u_FallCount;
+// And the face each pours down: its middle across and along, 1 if it looks along x (0 along z), and the
+// height of its top. With where the eye is, they let falls be seen in the water below them, which is
+// drawn before them and so can't find them in its copy of the room.
+uniform vec4 u_FallFace[8];
+uniform vec3 u_eyeAt;
+// Also from the code half: the lights that move (a carried torch, a fireball), where they are in the level
+// and how far each reaches, and their colours.
+uniform vec4 u_GlintAt[8];
+uniform vec3 u_GlintColour[8];
+uniform float u_GlintCount;
 // Also from the code half: the newest ripples, where something went into or moved through the water
 // (across, up, along, and in w when it started), how big each is, and the time now on the same clock.
 uniform vec4 u_RippleAt[16];
@@ -123,9 +134,13 @@ float height(vec2 place, float flow) {
        + snoise(place * 1.7 - vec2(u_time * 0.0026, u_time * 0.0015)) * 0.35;
 }
 
+// How far the last ray mirrored() followed went before it met something; very far when it met nothing.
+float mirrorReach = 1000.0;
+
 // What is mirrored in the water at a point: a ray is sent off the surface and followed across the
 // copy of the room until it passes behind something. rgb is the colour, a how far to trust it.
 vec4 mirrored(vec3 from, vec3 along) {
+  mirrorReach = 1000.0;
   vec3 at = from;
   vec2 on = vec2(0.0);
   float stride = 0.12;
@@ -154,6 +169,7 @@ vec4 mirrored(vec3 from, vec3 along) {
           at -= along * back * sign(at.z - aheadOf(texture2D(u_sceneDepth, spot).r));
         }
         on = at.xy / (at.z * u_lens.zw) * 0.5 + 0.5;
+        mirrorReach = length(at - from);
       }
       break;
     }
@@ -161,6 +177,53 @@ vec4 mirrored(vec3 from, vec3 along) {
   if (!found && !sky) return vec4(0.0);
   vec2 edge = smoothstep(vec2(0.0), vec2(0.08), on) * (1.0 - smoothstep(vec2(0.92), vec2(1.0), on));
   return vec4(texture2D(u_scene, on).rgb, edge.x * edge.y);
+}
+
+// Falling water: a sheet of streaks rushing down, mostly white with the air in it, thinner and darker
+// between the streaks, with glints running down it. White water scatters what light there is, so it
+// shows pale even where the place is dim, and takes less of the light's colour than a wall would.
+// foot is 1 where it strikes the pool, which is whitest.
+vec3 whiteWater(vec2 place, vec3 light, float foot) {
+  float drop = u_time * 0.02 * 2.4;
+  float sheet = snoise(vec2(place.x * 14.0, place.y * 0.6 - drop));
+  float fine = snoise(vec2(place.x * 32.0 + 3.1, place.y * 1.2 - drop * 1.35));
+  float streaks = sheet * 0.6 + fine * 0.4;
+  float foam = clamp(smoothstep(-0.3, 0.5, streaks) + foot * 0.6, 0.0, 1.0);
+  float thin = (1.0 - smoothstep(-0.7, -0.4, streaks)) * (1.0 - foot);
+  float amount = dot(light, vec3(0.3333));
+  vec3 lit = mix(vec3(max(amount * 1.6, 0.18)), light * 1.6, 0.35);
+  vec3 rushing = mix(vec3(0.22, 0.3, 0.36), vec3(0.85, 0.9, 0.95), foam * 0.85) * lit * (1.0 - 0.5 * thin);
+  return rushing + lit * pow(max(fine, 0.0), 5.0) * 0.8;
+}
+
+// A fall of water seen along a mirrored ray (both as seen from the eye), if it meets one before it
+// reaches what mirrored() found: rgb its colour, a 1 where it does. Each fall is the upright face
+// one tile wide between its foot and its top.
+vec4 fallMirrored(vec3 from, vec3 along, float reach, vec3 light) {
+  vec3 start = u_eyeAt + from * u_toView;   // the same place and direction, in the level
+  vec3 way = along * u_toView;
+  float nearest = reach;
+  vec3 seen = vec3(0.0);
+  float found = 0.0;
+  for (int i = 0; i < 8; i++) {
+    if (float(i) < u_FallCount && u_FallAt[i].w < 1.5) {
+      vec4 face = u_FallFace[i];
+      bool alongX = face.z > 0.5;
+      float toward = alongX ? way.x : way.z;
+      if (abs(toward) > 0.0001) {
+        float t = ((alongX ? face.x : face.y) - (alongX ? start.x : start.z)) / toward;
+        vec3 hit = start + way * t;
+        float aside = alongX ? abs(hit.z - face.y) : abs(hit.x - face.x);
+        if (t > 0.0 && t < nearest && aside < 0.5 && hit.y > u_FallAt[i].y && hit.y < face.w) {
+          nearest = t;
+          float foot = exp(-(hit.y - u_FallAt[i].y) * 5.0);
+          seen = whiteWater(vec2(hit.x + hit.z, -hit.y), light, foot);
+          found = 1.0 - smoothstep(0.42, 0.5, aside);
+        }
+      }
+    }
+  }
+  return vec4(seen, found);
 }
 
 // Lava's crust: a scatter of points, one to a square, that wander slowly. Gives the distance to the
@@ -295,10 +358,6 @@ void main() {
   // Falling water: a sheet of streaks rushing down, mostly white with the air in it, thinner and
   // darker between the streaks, with glints running down it. Lava falls are drawn as lava, below.
   if (falling && c_falls > 0.0 && isLava < 0.5) {
-    float drop = u_time * 0.02 * 2.4;
-    float sheet = snoise(vec2(place.x * 14.0, place.y * 0.6 - drop));
-    float fine = snoise(vec2(place.x * 32.0 + 3.1, place.y * 1.2 - drop * 1.35));
-    float streaks = sheet * 0.6 + fine * 0.4;
     // Whitest at its foot, where it strikes the pool: the code half says where the falls land.
     float foot = 0.0;
     for (int i = 0; i < 8; i++) {
@@ -307,15 +366,7 @@ void main() {
         foot = max(foot, exp(-max(off.y, 0.0) * 5.0) * (1.0 - smoothstep(0.6, 0.9, length(off.xz))));
       }
     }
-    float foam = clamp(smoothstep(-0.3, 0.5, streaks) + foot * 0.6, 0.0, 1.0);
-    float thin = (1.0 - smoothstep(-0.7, -0.4, streaks)) * (1.0 - foot);
-    // White water scatters what light there is, so it shows pale even where the place is dim, and
-    // takes less of the light's colour than a wall would.
-    float amount = dot(v_color.rgb, vec3(0.3333));
-    vec3 lit = mix(vec3(max(amount * 1.6, 0.18)), v_color.rgb * 1.6, 0.35);
-    vec3 rushing = mix(vec3(0.22, 0.3, 0.36), vec3(0.85, 0.9, 0.95), foam * 0.85) * lit * (1.0 - 0.5 * thin);
-    rushing += lit * pow(max(fine, 0.0), 5.0) * 0.8;
-    colour = mix(colour, rushing, c_falls);
+    colour = mix(colour, whiteWater(place, v_color.rgb, foot), c_falls);
   }
 
   // Foam where a fall churns the pool, broken up and drifting.
@@ -419,9 +470,33 @@ void main() {
     float square = 1.0 - max(dot(-look, facing), 0.0);
     float glance = 0.15 + 0.85 * square * square;
     vec4 mirror = c_mirror > 0.0 ? mirrored(here + level * 0.02, reflect(look, facing)) : vec4(0.0);
+    // Falls are drawn after the water, so they aren't in its copy of the room: each is looked for here.
+    if (c_mirror > 0.0 && c_falls > 0.0 && u_FallCount > 0.0) {
+      vec4 fall = fallMirrored(here + level * 0.02, reflect(look, facing), mirror.a > 0.0 ? mirrorReach : 1000.0, max(v_color.rgb, vec3(0.12)));
+      mirror = vec4(mix(mirror.rgb, fall.rgb, fall.a), max(mirror.a, fall.a));
+    }
     float mirroring = glance * mirror.a * c_mirror * (1.0 - solid);
 
     colour = mix(under, mirror.rgb, mirroring) + shine * (1.0 - mirroring);
+
+    // Moving lights glint on the surface, as a torch does on dark water: a bright spot broken up by the
+    // ripples, with a soft sheen round it. The level's own lamps are already in the room it mirrors.
+    if (c_torchGlint > 0.0 && u_GlintCount > 0.0) {
+      vec2 fine = vec2(snoise(place * 6.0 + vec2(u_time * 0.004, 0.0)), snoise(place * 6.0 + vec2(5.2, -u_time * 0.0035)));
+      vec3 surface = normalize(vec3(-tiltX * 0.12 - fine.x * 0.06 - ringSlope.x * 0.3, 1.0, -tiltZ * 0.12 - fine.y * 0.06 - ringSlope.y * 0.3));
+      vec3 toEye = normalize(u_eyeAt - v_position.xyz);
+      vec3 glints = vec3(0.0);
+      for (int i = 0; i < 8; i++) {
+        if (float(i) < u_GlintCount) {
+          vec3 toLight = u_GlintAt[i].xyz - v_position.xyz;
+          float reach = length(toLight) / max(u_GlintAt[i].w, 0.01);
+          float halfway = max(dot(surface, normalize(normalize(toLight) + toEye)), 0.0);
+          float spot = pow(halfway, 400.0) * 3.0 + pow(halfway, 60.0) * 0.25;
+          glints += u_GlintColour[i] * spot / (1.0 + reach * reach * 0.5);
+        }
+      }
+      colour += glints * c_torchGlint * (1.0 - solid);
+    }
 
     if (u_sceneOn > 1.5) {   // the code half's way of showing one part alone, for checking
       colour = u_sceneOn < 2.5 ? mirror.rgb * mirror.a : vec3(ripples);

@@ -1,6 +1,7 @@
 package hddelver;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.PerspectiveCamera;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.PixmapIO;
@@ -105,6 +106,7 @@ public final class Main implements Runnable {
         try {
             giveFilterDepth();
             watchWater();
+            watchEdges();
             watchWorld();
             shareFixedLights();
             shareFalls();
@@ -693,6 +695,12 @@ public final class Main implements Runnable {
     private final com.badlogic.gdx.utils.FloatArray falls = new com.badlogic.gdx.utils.FloatArray();
     private static final int FALLS = 8;
     private final float[] fallAt = new float[FALLS * 4];
+    /**
+     * For each fall in the level, the face it pours down: the middle of the face across and along, 1 if
+     * the face looks along x and 0 if along z, and the height of its top (its foot is in falls).
+     */
+    private final com.badlogic.gdx.utils.FloatArray fallFaces = new com.badlogic.gdx.utils.FloatArray();
+    private final float[] fallFace = new float[FALLS * 4];
     private final float[] spraySeen = new float[FALLS * 4];
     private int fallCount, fallsAge;
     private Level fallsLevel;
@@ -727,6 +735,7 @@ public final class Main implements Runnable {
             }
             if (best < 0) break;
             for (int c = 0; c < 4; c++) fallAt[fallCount * 4 + c] = falls.get(best + c);
+            for (int c = 0; c < 4; c++) fallFace[fallCount * 4 + c] = fallFaces.get(best + c);
             fallCount++;
         }
         if (fallCount > 0 && !fallsAnnounced) {
@@ -975,6 +984,7 @@ public final class Main implements Runnable {
         fallsLevel = level;
         fallsAge = 0;
         falls.clear();
+        fallFaces.clear();
         if (level == null) return;
         for (int y = 0; y < level.height; y++) {
             for (int x = 0; x < level.width; x++) {
@@ -991,6 +1001,10 @@ public final class Main implements Runnable {
                     falls.add(below.floorHeight);
                     falls.add(y + 0.5f + dy * 0.65f);
                     falls.add(lava ? 2f : 1f);
+                    fallFaces.add(x + 0.5f + dx * 0.5f);
+                    fallFaces.add(y + 0.5f + dy * 0.5f);
+                    fallFaces.add(dx != 0 ? 1f : 0f);
+                    fallFaces.add(tile.floorHeight);
                 }
             }
         }
@@ -1392,6 +1406,53 @@ public final class Main implements Runnable {
         old.dispose();
     }
 
+    // ---- The edges of water --------------------------------------------------------------------------
+
+    private int edgeFailures;
+    private boolean blendWas, edgesAnnounced;
+
+    /** Makes sure the game's water-edge shader is one that calls edgesStart; only when it is HD Delver's. */
+    private void watchEdges() {
+        ShaderInfo info = GlRenderer.waterEdgeShaderInfo;
+        if (edgeFailures >= 3 || info == null || info.shader == null || info.shader instanceof EdgeProgram) return;
+        ShaderProgram old = info.shader;
+        if (!old.isCompiled() || !old.hasUniform("u_sheetSize")) return;   // the game's own, or another mod's
+        EdgeProgram ours = new EdgeProgram(old.getVertexShaderSource(), old.getFragmentShaderSource(), this);
+        if (!ours.isCompiled()) {
+            ours.dispose();
+            edgeFailures = 3;
+            return;
+        }
+        info.shader = ours;
+        info.init();
+        old.dispose();
+    }
+
+    /**
+     * Called as the game starts drawing the edges of water: says which sheet they come from, so the
+     * shader can find its place in the edge's texture, and lets the foam it draws fade softly.
+     */
+    void edgesStart(ShaderProgram shader) {
+        try {
+            shareSheet(shader);
+            blendWas = Gdx.gl.glIsEnabled(GL20.GL_BLEND);
+            Gdx.gl.glEnable(GL20.GL_BLEND);
+            Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+            if (shader.hasUniform("u_edgesOn")) shader.setUniformf("u_edgesOn", 1f);
+            if (!edgesAnnounced) {
+                edgesAnnounced = true;
+                System.out.println("[HD Delver] water edges are soft");
+            }
+        } catch (Throwable problem) {
+            edgeFailures++;
+            System.out.println("[HD Delver] water edges: " + problem);
+        }
+    }
+
+    void edgesEnd() {
+        if (!blendWas) Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
     /** Called as the game starts drawing water: copy the scene once a frame and tell the shader about it. */
     void waterStarts(ShaderProgram shader) {
         if (shader.hasUniform("u_RippleCount")) {
@@ -1405,7 +1466,9 @@ public final class Main implements Runnable {
         if (shader.hasUniform("u_FallCount")) {
             shader.setUniformf("u_FallCount", (float) fallCount);
             if (fallCount > 0) shader.setUniform4fv("u_FallAt", fallAt, 0, FALLS * 4);
+            if (fallCount > 0 && shader.hasUniform("u_FallFace[0]")) shader.setUniform4fv("u_FallFace", fallFace, 0, FALLS * 4);
         }
+        shareGlints(shader);
         boolean on = false;
         if (waterFailures < 3) {
             try {
@@ -1418,6 +1481,63 @@ public final class Main implements Runnable {
             }
         }
         if (!on) shader.setUniformf("u_sceneOn", 0f);
+    }
+
+    private static final int GLINTS = 8;
+    private final float[] glintAt = new float[GLINTS * 4];
+    private final float[] glintColour = new float[GLINTS * 3];
+    private boolean glintsFailed;
+
+    /**
+     * The lights that move (a carried torch, a fireball), where they are in the level, for the water to
+     * show a glint of each on its surface. The game hands them to shaders only in a form bent by the
+     * view, which tells how far a light is but not which way.
+     */
+    private void shareGlints(ShaderProgram shader) {
+        if (glintsFailed || !shader.hasUniform("u_GlintCount")) return;
+        try {
+            if (gameLightsField == null) {
+                gameLightsField = GlRenderer.class.getDeclaredField("usedLightPool");
+                gameLightsField.setAccessible(true);
+            }
+            com.badlogic.gdx.utils.Array<?> lights = (com.badlogic.gdx.utils.Array<?>) gameLightsField.get(null);
+            int count = 0;
+            for (int i = 0; i < lights.size && count < GLINTS; i++) {
+                Object each = lights.get(i);
+                if (!(each instanceof com.interrupt.dungeoneer.gfx.DynamicLight)) continue;
+                com.interrupt.dungeoneer.gfx.DynamicLight light = (com.interrupt.dungeoneer.gfx.DynamicLight) each;
+                if (light.range <= 0f) continue;
+                Vector3 at = light.getRenderPosition();   // across, up, along
+                glintAt[count * 4] = at.x;
+                glintAt[count * 4 + 1] = at.y;
+                glintAt[count * 4 + 2] = at.z;
+                glintAt[count * 4 + 3] = light.range;
+                glintColour[count * 3] = light.color.x;
+                glintColour[count * 3 + 1] = light.color.y;
+                glintColour[count * 3 + 2] = light.color.z;
+                count++;
+            }
+            // In the test room, HDDELVER_TORCH holds a torch beside the eye, as if carried.
+            if (testRoom != null && "1".equals(System.getenv("HDDELVER_TORCH")) && count < GLINTS) {
+                Vector3 eye = GameManager.renderer.camera.position;
+                glintAt[count * 4] = eye.x + 0.3f;
+                glintAt[count * 4 + 1] = eye.y - 0.1f;
+                glintAt[count * 4 + 2] = eye.z;
+                glintAt[count * 4 + 3] = 3f;
+                glintColour[count * 3] = 1f;
+                glintColour[count * 3 + 1] = 0.8f;
+                glintColour[count * 3 + 2] = 0.5f;
+                count++;
+            }
+            shader.setUniformf("u_GlintCount", (float) count);
+            if (count > 0) {
+                shader.setUniform4fv("u_GlintAt", glintAt, 0, GLINTS * 4);
+                shader.setUniform3fv("u_GlintColour", glintColour, 0, GLINTS * 3);
+            }
+        } catch (Throwable problem) {
+            glintsFailed = true;
+            System.out.println("[HD Delver] no glints of moving lights on water: " + problem);
+        }
     }
 
     /** Makes sure this frame's copy of the room has been taken and is bound; false if it can't be. */
@@ -1507,6 +1627,7 @@ public final class Main implements Runnable {
         shader.setUniformf("u_canvas", (float) scene.width, (float) scene.height);
         shader.setUniformf("u_lens", camera.near, camera.far, tanX, tanY);
         shader.setUniformMatrix("u_toView", toView);
+        if (shader.hasUniform("u_eyeAt")) shader.setUniformf("u_eyeAt", camera.position);
         if (!waterAnnounced) {
             waterAnnounced = true;
             System.out.println("[HD Delver] water can see the scene");
