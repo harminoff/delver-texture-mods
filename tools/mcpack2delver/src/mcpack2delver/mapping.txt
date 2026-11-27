@@ -1,14 +1,15 @@
 # Which Minecraft texture goes in which cell of Delver's sheets: walls and floors first, then the things
 # that stand in the world, then items.
 #
-#   sheet <path in delver.jar> [columns=N] [sprites]
+#   sheet <path in delver.jar> [columns=N] [sprites] [fit]
 #                                                starts a sheet (4 columns unless said; cells numbered row by
-#                                                row from 0; "sprites" is explained further down)
+#                                                row from 0; "sprites" is explained further down; "fit"
+#                                                marks every layer on the sheet :fit)
 #   <cell> <layer> [+ <layer> ...]               the cell's picture: the first layer, then the others drawn over it
 #   alias <name> <old name>                      a block's file name in packs made before Minecraft 1.13
 #   tint <name> <rrggbb>                         a colour for layers marked @name
 #
-# A layer is  <block>[|<block>...][@tint][:mode][:flip]
+# A layer is  <block>[|<block>...][@tint][:mode][:flip][:fit|:fitframes]
 #   block   a file in assets/minecraft/textures/block, without ".png"; the first one the pack has is used.
 #           "#rrggbb" is a plain colour.
 #   @tint   Minecraft stores grass, leaves, vines and water in grey and colours them in game. A grey texture is
@@ -17,6 +18,11 @@
 #           copy in the middle), post (a vertical strip down the middle), top (the top three eighths),
 #           cap (the top quarter), left, right (a half).
 #   :flip   mirrors the picture left to right.
+#   :fit    on a sprites sheet: shrinks the picture, if need be, to fit the space Delver's own took in the cell.
+#           Used for plants, which Minecraft draws most of a block tall, ladders and items. On a sheet of items
+#           the picture, if shrunk, is centred where Delver's was.
+#   :fitframes  as :fit, with one size for every cell of the sheet with the same picture, taken from the cell
+#           with most room: the frames of an animation, such as a torch's, then don't change size.
 #
 # A cell that isn't listed, or whose first layer the pack lacks, keeps Delver's own picture.
 
@@ -220,96 +226,96 @@ sheet textures/Temple/textures.png
 23 gold_block + vine@foliage
 
 # ================= Things that stand in the world =================
-# On a "sprites" sheet a picture keeps Minecraft's own size and is moved to where Delver's was in the cell:
-# on the floor, or against the ceiling for things that hang. "item/<name>" is an item's picture.
+# On a "sprites" sheet a picture keeps Minecraft's own size (those marked :fit are shrunk to Delver's) and is
+# moved to where Delver's was in the cell: on the floor, or against the ceiling for things that hang. "item/<name>" is an item's picture.
 # Magic effects, the gargoyle, braziers and icicles have no match and keep Delver's picture. So do the
 # crystals, which are two cells tall, and the pumpkin, which Minecraft only has as a block.
 
 sheet sprites.png sprites
-1  short_grass|grass@grass
-2  hanging_roots|vine@foliage
-4  torch
-5  torch
-7  ladder
-12 red_mushroom
-13 brown_mushroom
-21 hanging_roots|vine@foliage
-22 hanging_roots|vine@foliage
-23 cobweb
-29 sweet_berry_bush_stage1|oak_leaves@foliage
-32 torch
-33 torch
-34 torch
-35 torch
-36 torch
-37 torch
-38 torch
-39 torch
+1  short_grass|grass@grass:fit
+2  hanging_roots|vine@foliage:fit
+4  torch:fitframes
+5  torch:fitframes
+7  ladder:fit
+12 red_mushroom:fit
+13 brown_mushroom:fit
+21 hanging_roots|vine@foliage:fit
+22 hanging_roots|vine@foliage:fit
+23 cobweb:fit
+29 sweet_berry_bush_stage1|oak_leaves@foliage:fit
+32 torch:fitframes
+33 torch:fitframes
+34 torch:fitframes
+35 torch:fitframes
+36 torch:fitframes
+37 torch:fitframes
+38 torch:fitframes
+39 torch:fitframes
 
 sheet textures/Dungeon/sprites.png sprites
-1  short_grass|grass@grass
-2  hanging_roots|vine@foliage
-3  dead_bush
+1  short_grass|grass@grass:fit
+2  hanging_roots|vine@foliage:fit
+3  dead_bush:fit
 4  item/flower_pot
 5  item/flower_pot
 6  item/flower_pot
-7  ladder
-16 sugar_cane
-21 hanging_roots|vine@foliage
-22 hanging_roots|vine@foliage
-23 cobweb
-32 torch
-33 torch
-34 torch
-35 torch
-36 torch
-37 torch
-38 torch
-39 torch
+7  ladder:fit
+16 sugar_cane:fit
+21 hanging_roots|vine@foliage:fit
+22 hanging_roots|vine@foliage:fit
+23 cobweb:fit
+32 torch:fitframes
+33 torch:fitframes
+34 torch:fitframes
+35 torch:fitframes
+36 torch:fitframes
+37 torch:fitframes
+38 torch:fitframes
+39 torch:fitframes
 
 sheet textures/Cave/sprites.png sprites
-1  short_grass|grass@grass
-2  hanging_roots|vine@foliage
-3  dead_bush
-12 red_mushroom
-13 brown_mushroom
-17 cobweb
-21 hanging_roots|vine@foliage
-22 hanging_roots|vine@foliage
-23 cobweb
-32 torch
-33 torch
-34 torch
-35 torch
-36 torch
-37 torch
-38 torch
-39 torch
+1  short_grass|grass@grass:fit
+2  hanging_roots|vine@foliage:fit
+3  dead_bush:fit
+12 red_mushroom:fit
+13 brown_mushroom:fit
+17 cobweb:fit
+21 hanging_roots|vine@foliage:fit
+22 hanging_roots|vine@foliage:fit
+23 cobweb:fit
+32 torch:fitframes
+33 torch:fitframes
+34 torch:fitframes
+35 torch:fitframes
+36 torch:fitframes
+37 torch:fitframes
+38 torch:fitframes
+39 torch:fitframes
 
 sheet textures/Cold/sprites.png sprites
-1  short_grass|grass@grass
-4  soul_torch|torch
-5  soul_torch|torch
-7  ladder
-12 red_mushroom
-13 brown_mushroom
-21 hanging_roots|vine@foliage
-22 hanging_roots|vine@foliage
-23 cobweb
+1  short_grass|grass@grass:fit
+4  soul_torch|torch:fitframes
+5  soul_torch|torch:fitframes
+7  ladder:fit
+12 red_mushroom:fit
+13 brown_mushroom:fit
+21 hanging_roots|vine@foliage:fit
+22 hanging_roots|vine@foliage:fit
+23 cobweb:fit
 
 sheet textures/Sewer/sprites.png sprites
-5  fern@foliage
-6  cobweb
-8  item/lantern
-9  item/lantern
+5  fern@foliage:fit
+6  cobweb:fit
+8  item/lantern:fitframes
+9  item/lantern:fitframes
 
 sheet textures/Temple/sprites.png sprites
-12 red_mushroom
-13 brown_mushroom
-19 fern@foliage
-21 hanging_roots|vine@foliage
-22 hanging_roots|vine@foliage
-23 cobweb
+12 red_mushroom:fit
+13 brown_mushroom:fit
+19 fern@foliage:fit
+21 hanging_roots|vine@foliage:fit
+22 hanging_roots|vine@foliage:fit
+23 cobweb:fit
 
 # ================= Items =================
 # An item's picture is also how it looks in the hand. Delver's weapons point up and to the left and
@@ -344,7 +350,7 @@ alias item/written_book   book_written
 alias item/map            map_empty
 alias item/bow            bow_standby
 
-sheet items.png columns=8
+sheet items.png columns=8 fit
 0  item/trial_key
 1  item/potion + item/potion_overlay@orange
 2  item/potion + item/potion_overlay@red
@@ -433,7 +439,7 @@ sheet items.png columns=8
 155 item/bow_pulling_2
 156 item/bow_pulling_2
 
-sheet melee.png columns=8
+sheet melee.png columns=8 fit
 0  item/wooden_sword:flip
 1  item/wooden_sword:flip
 2  item/golden_sword:flip
@@ -459,7 +465,7 @@ sheet melee.png columns=8
 28 item/diamond_axe:flip
 29 item/golden_axe:flip
 
-sheet armor.png columns=8
+sheet armor.png columns=8 fit
 0  item/leather_helmet@leather + item/leather_helmet_overlay
 1  item/chainmail_helmet
 2  item/iron_helmet
@@ -485,7 +491,7 @@ sheet armor.png columns=8
 22 item/golden_leggings
 23 item/leather_boots@leather + item/leather_boots_overlay
 
-sheet unique.png columns=8
+sheet unique.png columns=8 fit
 4 item/bow
 5 item/bow
 6 item/bow

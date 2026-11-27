@@ -21,6 +21,10 @@ final class Mapping {
         String tint;
         Mode mode = Mode.OVER;
         boolean flip;
+        /** On a sprites sheet: shrunk, if need be, to fit the space Delver's own picture took in the cell. */
+        boolean fit;
+        /** As fit, with one size for every cell of the sheet with this picture: the frames of an animation. */
+        boolean fitFrames;
     }
 
     /** A sheet of Delver's, by its path in delver.jar, and the cells of it that get a new picture. */
@@ -30,6 +34,8 @@ final class Mapping {
         int columns = 4;
         /** True for a sheet of things that stand in the world: a picture goes where Delver's was in the cell. */
         boolean sprites;
+        /** True when every picture on the sheet is shrunk, if need be, to fit the space Delver's took. */
+        boolean fit;
         final Map<Integer, List<Layer>> cells = new LinkedHashMap<Integer, List<Layer>>();
 
         Sheet(String path) {
@@ -59,6 +65,8 @@ final class Mapping {
                 for (int i = 2; i < words.length; i++) {
                     if (words[i].equals("sprites")) {
                         sheet.sprites = true;
+                    } else if (words[i].equals("fit")) {
+                        sheet.fit = true;
                     } else if (words[i].matches("columns=[1-9]\\d?")) {
                         sheet.columns = Integer.parseInt(words[i].substring(8));
                     } else {
@@ -76,7 +84,9 @@ final class Mapping {
                 }
                 List<Layer> layers = new ArrayList<Layer>();
                 for (String part : line.substring(words[0].length()).split("\\+")) {
-                    layers.add(parseLayer(part.trim(), where));
+                    Layer layer = parseLayer(part.trim(), where);
+                    layer.fit |= sheet.fit;
+                    layers.add(layer);
                 }
                 if (sheet.cells.put(Integer.valueOf(words[0]), layers) != null) {
                     throw new IOException(where + "cell " + words[0] + " is listed twice");
@@ -105,6 +115,11 @@ final class Mapping {
             String option = options[i].trim();
             if (option.equals("flip")) {
                 layer.flip = true;
+                continue;
+            }
+            if (option.equals("fit") || option.equals("fitframes")) {
+                layer.fit = true;
+                layer.fitFrames |= option.equals("fitframes");
                 continue;
             }
             try {

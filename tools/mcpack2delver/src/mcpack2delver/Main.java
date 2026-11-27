@@ -203,6 +203,31 @@ public final class Main {
                 }
             }
             int sheetMapped = 0;
+            // The frames of an animation (a torch's flame) share one size, from the frame with most room:
+            // Delver's frames differ by a pixel or two, and fitting each alone would make the picture pulse.
+            // Frames are cells in a row with the same picture; the same picture elsewhere is another thing.
+            Map<Integer, String> run = new HashMap<Integer, String>();
+            Map<String, Double> frameFit = new HashMap<String, Double>();
+            String runKey = null, runName = null;
+            int last = -2;
+            for (Map.Entry<Integer, List<Mapping.Layer>> e : sheet.cells.entrySet()) {
+                Mapping.Layer layer = e.getValue().get(0);
+                int index = e.getKey();
+                Found found = layer.fitFrames && index < columns * rows ? find(layer, mapping, packs) : null;
+                if (found == null) {
+                    last = -2;
+                    continue;
+                }
+                if (index != last + 1 || !found.name.equals(runName)) {
+                    runKey = found.name + "@" + index;
+                    runName = found.name;
+                }
+                last = index;
+                run.put(index, runKey);
+                double f = fitting(base, index % columns * DELVER_CELL, index / columns * DELVER_CELL, prepare(found, layer, mapping, cell), cell, !sheet.sprites);
+                Double before = frameFit.get(runKey);
+                frameFit.put(runKey, before == null ? f : Math.max(before, f));
+            }
             report.add("");
             report.add(sheet.path);
             for (Map.Entry<Integer, List<Mapping.Layer>> e : sheet.cells.entrySet()) {
@@ -212,6 +237,8 @@ public final class Main {
                 }
                 int cx = index % columns, cy = index / columns;
                 int[] shift = null;
+                double fit = 1;
+                boolean first = true;
                 StringBuilder line = new StringBuilder(String.format("  %2d  ", index));
                 int[] pixels = null;
                 int[][] cellMaps = null;
@@ -227,15 +254,31 @@ public final class Main {
                         continue;
                     }
                     int[] picture = prepare(found, layer, mapping, cell);
+                    if (first && layer.fit) {
+                        fit = layer.fitFrames && run.containsKey(index) ? frameFit.get(run.get(index))
+                                : fitting(base, cx * DELVER_CELL, cy * DELVER_CELL, picture, cell, !sheet.sprites);
+                    }
+                    first = false;
                     if (sheet.sprites) {
+                        picture = shrunk(picture, fit, cell);
                         if (shift == null) {
                             shift = placement(base, cx * DELVER_CELL, cy * DELVER_CELL, picture, cell);
+                        }
+                        picture = moved(picture, shift[0], shift[1], cell);
+                    } else if (fit < 1 && layer.mode == Mapping.Mode.OVER) {
+                        // An item too big for the space Delver's took is made smaller and centred where Delver's was.
+                        picture = shrunk(picture, fit, cell);
+                        if (shift == null) {
+                            shift = centring(base, cx * DELVER_CELL, cy * DELVER_CELL, picture, cell);
                         }
                         picture = moved(picture, shift[0], shift[1], cell);
                     }
                     if (pixels == null) {
                         pixels = picture;
                         line.append(found.name);
+                        if (fit < 1) {
+                            line.append(String.format(" (shrunk to %d%%, to fit Delver's)", Math.round(fit * 100)));
+                        }
                         if (!sheet.sprites) {
                             cellMaps = maps(found, layer, cell);
                         }
@@ -476,6 +519,59 @@ public final class Main {
         return new int[] { dx, dy };
     }
 
+    /**
+     * How much a picture must shrink to fit the space Delver's own picture took in its cell: a tuft of
+     * Minecraft grass is most of a block tall, where Delver's is a small clump that levels are laid out
+     * for (and some draw larger). 1 when it already fits; a picture is never made bigger.
+     * An item is measured by its longest side instead, as it may point another way than Delver's does
+     * (Minecraft's arrow lies across the cell from corner to corner, Delver's from side to side).
+     */
+    private static double fitting(BufferedImage sheet, int x, int y, int[] picture, int cell, boolean longest) {
+        int[] old = new int[DELVER_CELL * DELVER_CELL];
+        sheet.getRGB(x, y, DELVER_CELL, DELVER_CELL, old, 0, DELVER_CELL);
+        int[] was = box(old, DELVER_CELL), is = box(picture, cell);
+        if (was == null || is == null) {
+            return 1;
+        }
+        double wide = (was[2] - was[0]) * (double) cell / DELVER_CELL, tall = (was[3] - was[1]) * (double) cell / DELVER_CELL;
+        if (longest) {
+            return Math.min(1, Math.max(wide, tall) / Math.max(is[2] - is[0], is[3] - is[1]));
+        }
+        return Math.min(1, Math.min(wide / (is[2] - is[0]), tall / (is[3] - is[1])));
+    }
+
+    /** How far to move a picture so that its middle is where the middle of Delver's was. */
+    private static int[] centring(BufferedImage sheet, int x, int y, int[] picture, int cell) {
+        int[] old = new int[DELVER_CELL * DELVER_CELL];
+        sheet.getRGB(x, y, DELVER_CELL, DELVER_CELL, old, 0, DELVER_CELL);
+        int[] was = box(old, DELVER_CELL), is = box(picture, cell);
+        if (was == null || is == null) {
+            return new int[] { 0, 0 };
+        }
+        int dx = (was[0] + was[2]) * cell / DELVER_CELL / 2 - (is[0] + is[2]) / 2;
+        int dy = (was[1] + was[3]) * cell / DELVER_CELL / 2 - (is[1] + is[3]) / 2;
+        dx = Math.max(-is[0], Math.min(cell - is[2], dx));
+        dy = Math.max(-is[1], Math.min(cell - is[3], dy));
+        return new int[] { dx, dy };
+    }
+
+    /** A cell's picture made smaller by a factor, in the top left of the cell; placement then moves it. */
+    private static int[] shrunk(int[] pixels, double factor, int cell) {
+        if (factor >= 1) {
+            return pixels;
+        }
+        BufferedImage whole = new BufferedImage(cell, cell, BufferedImage.TYPE_INT_ARGB);
+        whole.setRGB(0, 0, cell, cell, pixels, 0, cell);
+        int size = Math.max(1, (int) Math.round(cell * factor));
+        int[] small = new int[size * size];
+        scale(whole, size, size).getRGB(0, 0, size, size, small, 0, size);
+        int[] result = new int[cell * cell];
+        for (int j = 0; j < size; j++) {
+            System.arraycopy(small, j * size, result, j * cell, size);
+        }
+        return result;
+    }
+
     private static int[] moved(int[] pixels, int dx, int dy, int cell) {
         if (dx == 0 && dy == 0) {
             return pixels;
@@ -492,18 +588,23 @@ public final class Main {
         return result;
     }
 
-    /** True when a picture has next to no colour, as the textures Minecraft tints in game do. */
+    /**
+     * True when a picture has little colour for its brightness, as the textures Minecraft tints in game do.
+     * Some packs give those a faint cast of the colour they will be tinted (a grey-green grass), which
+     * Minecraft tints all the same; a texture a pack has fully coloured itself is well above this.
+     */
     private static boolean grey(int[] pixels) {
-        long spread = 0, count = 0;
+        long spread = 0, bright = 0;
         for (int p : pixels) {
             if ((p >>> 24) < 16) {
                 continue;
             }
             int r = p >> 16 & 255, g = p >> 8 & 255, b = p & 255;
-            spread += Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
-            count++;
+            int most = Math.max(r, Math.max(g, b));
+            spread += most - Math.min(r, Math.min(g, b));
+            bright += most;
         }
-        return count > 0 && spread / count < 12;
+        return bright > 0 && spread < 0.3 * bright;
     }
 
     /** Draws the part of {@code over} that {@code mode} names onto {@code under}. */
