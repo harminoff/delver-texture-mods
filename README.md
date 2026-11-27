@@ -40,8 +40,12 @@ Only keep one converted pack switched on at a time: they all replace the same fi
 - `tools/mcpack2delver/src/mcpack2delver/mapping.txt` says which Minecraft block or item goes in which cell
   (about 370 cells). Its header explains the format. A cell can be one picture, or one with others drawn over
   part of it (bars in a window, a vine, a gold band, a potion's coloured liquid).
-- A sprite keeps Minecraft's own size and is moved to where Delver's stood in its cell: on the floor, or against
-  the ceiling for things that hang.
+- A sprite is moved to where Delver's stood in its cell: on the floor, or against the ceiling for things that
+  hang. Nothing comes out bigger than Delver's own picture: plants, ladders, torches and lanterns are shrunk
+  where need be to fit the space Delver's took (Minecraft draws a tuft of grass most of a block tall, which in
+  Delver's caves hides the way ahead), and the frames of a torch keep one size so it doesn't pulse. Items are
+  shrunk to be no longer than Delver's, whichever way they point, and centred where Delver's was. The report
+  says how far each was shrunk.
 - Weapons are flipped, because Delver's point up and to the left and an item's picture is also how it looks in
   the hand.
 - The tool starts from Delver's own sheets, read from your `delver.jar`, so any cell the table leaves out or the
@@ -56,7 +60,8 @@ Only keep one converted pack switched on at a time: they all replace the same fi
 - **Delver's weapon rows are sizes; here each row is a material** (wood, stone, iron, diamond), and maces
   and hammers share Minecraft's one mace.
 - **Animated textures stand still.** Water, lava and the torch's flame use one frame.
-- **Grass, vines and water are tinted** with Minecraft's plains colours, since packs store them in grey.
+- **Grass, vines and water are tinted** with Minecraft's plains colours, since packs store them in grey (or
+  nearly grey: some give them a faint cast of green, which Minecraft tints all the same).
 - **Some cells stay Delver's on purpose:** the rail track (one picture six cells big), the edges of water and
   lava, buttons and switches, the sky marker.
 - **Packs bigger than 128x are scaled down** to 128. The game lays a sheet out as one row, and a bigger cell makes
@@ -120,8 +125,9 @@ One window that does what the scripts here do, for people who don't have a devel
   says what is and isn't in place, including when a game update has removed the loader.
 - **Minecraft texture packs**: pick a resource pack (and optionally a second one to fill its gaps), and it is
   converted and written into the game's `mods` folder. Converted packs can be switched on and off from a list.
-- **HD settings**: a slider for each of HD Delver's strengths, and six presets (Performance, Balanced, Full,
-  Cinematic, Moody, Subtle). Your own can be saved (as small text files in a "DelverHD presets" folder in your
+- **HD settings**: a slider for each of HD Delver's strengths, and eight presets (Off, Performance, Balanced, Full,
+  Natural, Cinematic, Moody, Subtle). Off switches every effect the sliders reach off, to compare with
+  the game's own look; moving lights are still lit pixel by pixel and water still ripples smoothly. Your own can be saved (as small text files in a "DelverHD presets" folder in your
   user folder), opened from a file, or copied and pasted as one line of text to share. Performance keeps only
   the effects that cost little; Medium drops light passed between surfaces; High is what the mod comes with.
   Settings are written into the installed mod's shader files, so they work with or without the loader. With

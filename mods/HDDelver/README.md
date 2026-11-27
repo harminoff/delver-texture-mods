@@ -18,10 +18,15 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   worked out from the picture. The Minecraft pack converter writes them from packs that follow the LabPBR standard.
 - **Depth in surfaces** (parallax). Where a texture's maps say how deep each texel lies (the shine sheet's
   alpha: 255 at the surface, less further in), it is drawn with that depth: bricks stand proud of their mortar
-  and cobbles bulge, shifting a little as you move. Needs the code half and maps (`c_depthMap`).
+  and cobbles bulge, shifting a little as you move, and torches and moving lights cast short shadows across
+  them, from the bricks onto the mortar. Needs the code half and maps (`c_depthMap`, `c_depthShadow`).
 - **Shine.** A highlight from each moving light that slides across a surface as you walk. Bright surfaces such
   as gold shine most.
 - **Up and down.** Floors are lit a little more than ceilings.
+- **The light's colour and contrast.** The level's own light can be made whiter, from the game's orange
+  torches towards white (`c_lightColour`; moving lights and lava keep their colour on walls and floors), and given more contrast, so dim places grow darker while lit ones stay bright
+  (`c_lightContrast`). Off as the mod comes; the DelverHD app's Natural preset uses both, for a look closer
+  to Minecraft's shader packs with a converted pack. Walls, floors, monsters and items alike; no code needed.
 - **The "HD" filter.** Glow round torches, lava and anything bright; clearer detail; a film-like response to
   light; a little more colour; darker corners. You switch this on yourself (below).
 - **Water and lava.** Smooth ripples in place of blocky ones, a layer drifting underneath for depth, glints,
@@ -51,13 +56,54 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   still pictures (any yellow or orange part of a picture that gives its own light counts as flame; this one
   needs no code). The light round each torch wavers with its flame, each torch in its own time; only the light
   the mod adds wavers, over the level's steady baked light. Sparks rise from flames, fires and lava and fade.
-  Lava lies still and flush with the floor (the game lifts and rolls it like water), with a dark crust that
-  drifts, split by bright cracks that pulse (also without code).
+  Lava lies still and flush with the floor (the game lifts and rolls it like water); see Lava, below.
+- **Lava.** A thick, glowing liquid. How hot each part is swirls and folds as the lava is carried along by a
+  slow current, which turns over a pool and runs down a channel where the game makes lava flow; it is drawn
+  as flowing water is in games, so it never smears however long you watch. The hottest parts glow yellow,
+  cooler ones orange and deep red, and where it has cooled most a dark skin forms, pulled into ropes by the
+  current and lit at its torn edges. Now and then a bubble swells and bursts. It no longer mirrors the room.
+  None of this needs code (`c_lava`, `c_lavaScale`, `c_bubbles`).
+- **Ripples where things move.** With the code half, water answers what moves in it: a ring spreads where
+  you, a monster, an item or something thrown goes in, smaller ones follow as it wades, and a faint one now
+  and then while it stands still. The rings run outward, widen and die away; they bend the water, catch the
+  light on their crests and stir the reflections. The game's own splash is kept. Lava, being thick, takes
+  none (`c_rings`).
+- **Waterfalls and lava falls.** Where a pool stands higher than the floor beside it, the game draws water or
+  lava spilling down the face between. Falling water is now a rushing sheet of fine white streaks, thinner
+  and darker between them, glinting, and whitest at its foot; it shows pale even in a dim place, as white
+  water does (`c_falls`, no code needed). Lava falls are the lava described above, drawn out into long
+  tongues as they fall. With the code half, the pool under a fall foams and heaves (`c_churn`), lava under a
+  lava fall glows hotter, and spray is thrown up with a little mist hanging over the place (`c_spray`, part
+  of the HD filter).
+- **Light from lava.** With the code half, lava lights the walls, floor, ceiling and figures round it pixel
+  by pixel, in its own orange, pulsing with its seams. The game gives lava no light of its own, so a room
+  beside it was only as bright as its lamps. The nearest patches of lava take the places among the moving
+  lights that the game's own (a carried torch, fireballs) leave free (`c_lavaLight`).
 - **Mist on the floor.** A thin mist lies on the lowest floor you could walk to near by, so stairs take you down into it; it is
   thickest low down and in the distance, and takes its
   light from what is round it, so it glows faintly near torches. Part of the HD filter; needs the code half.
 - **Wet-looking floors.** Floors mirror the room a little: pillars, walls, torches, monsters, more strongly at
   a low angle and less in the cracks of a texture than on its faces. Part of the HD filter; needs the code half.
+- **Ice and frost.** In cold places (the Cold area's textures), ice floors mirror the room clearly, most at a
+  low angle and in a cool tint, while snow on them stays matte (`c_ice`); and rime frosts the walls, gathered
+  at their foot and in corners and broken into patches, with specks of crystal that glint as you move
+  (`c_frost`). The game has no ice of its own: it is the ice in the Cold area's textures, so it shows
+  wherever a level uses them. Part of the HD filter; needs the code half, which tells the filter where the
+  ice is.
+- **Slippery ice.** With the code half, that ice is slippery to walk on: you keep sliding when you stop and
+  turn more slowly (`c_slide`, 0 for none). The game already moves the player by each floor's grip but gave
+  its ice full grip; monsters don't feel grip in Delver. Nothing is saved with your game.
+- **Smoother monsters and items.** They are small pixel art drawn large, so their outlines are staircases of
+  big square steps. Each pixel's corners are looked at as the Scale2x method does, and where a diagonal
+  runs through, the corner is cut along it, drawn at the screen's own resolution: stepped outlines become
+  clean slants and round off, while single pixels (an eye, a highlight) are kept, and pixels meet smoothly
+  in straight lines. No code needed (`c_spriteSmooth`; 0 is the game's hard pixels).
+- **Anti-aliasing.** Two parts, both needing the code half. The pixels of textures meet smoothly: each stays
+  crisp inside, and only the line between two is blended over one pixel of the screen, so slanted lines in a
+  texture (mortar, cracks, planks) are clean lines instead of staircases and distant textures don't sparkle
+  (`c_texSmooth`; 0 is the game's hard pixels). And the outlines of things (pillars, ledges, monsters,
+  items) and the creases where walls meet floors are smoothed in the HD filter, found by where the depth of
+  the picture jumps or bends, so the detail inside textures is left as it is (`c_smooth`).
 - **Shadows in torchlight.** Things on screen that stand between a surface and a nearby torch shade it:
   pillars, ledges, props, plants, monsters. Part of the HD filter; needs the code half.
 - **Hazy air round torches.** A soft glow in the air near each torch, cut into shafts by whatever stands in
@@ -95,7 +141,7 @@ within a second. A file that won't build is ignored and the shader stays as it w
 
 For checking effects without playing, the code half can put a purpose-made room behind the menus: pillars, a
 pool, a ledge, a low beam, lava, three torches and a blue lamp. Start the game from its folder with
-`HDDELVER_ROOM=1` set, and `HDDELVER_VIEW` set to `hall`, `torch`, `pool`, `pillar`, `ledge`, `lamp`, `figures`, `backlit`, `lava`, `fire` or `all` (or six
+`HDDELVER_ROOM=1` set, and `HDDELVER_VIEW` set to `hall`, `torch`, `pool`, `pillar`, `ledge`, `lamp`, `figures`, `backlit`, `lava`, `fire`, `waterfall`, `lavafall`, `ice` or `all` (or six
 numbers: the eye's x, y and height, then the same for where it looks). `HDDELVER_SHOT=<folder>` saves five
 pictures there and closes the game; `HDDELVER_DEBUG=ao|shadow|haze|wet|bounce|mist|dust|focus` shows one effect alone. The room is
 described at the top of `src/hddelver/TestRoom.java`. None of this does anything in normal play.
@@ -120,11 +166,11 @@ Every strength is a named number at the top of its file:
 
 | File | Numbers |
 |---|---|
-| `shaders/post_filter_hd.frag` | `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_embers`, `c_flicker`, `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_shadows`, `c_shadowReach`, `c_haze`, `c_shafts` |
-| `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_upLight`, `c_minFacing`. Keep the two files the same. |
+| `shaders/post_filter_hd.frag` | `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_shadows`, `c_shadowReach`, `c_haze`, `c_shafts` |
+| `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_upLight`, `c_minFacing`. Keep the two files the same. |
 | `shaders/sprite-fullbrite.frag` | `c_flames` |
-| `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half) |
-| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_lava`; with the code half `c_mirror`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
+| `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_spriteSmooth`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
+| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_lava`, `c_lavaScale`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_mirror`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
 
 After a change, run `tools\check-shaders.ps1` from the repo: a shader with a mistake in it makes the game draw
 plain magenta, and the check finds the mistake first.
