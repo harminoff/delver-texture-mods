@@ -920,7 +920,7 @@ public final class App {
     /** Closes the running game, asking to end it if it won't close by itself. */
     private void close(Game.Running was) throws Exception {
         game.stop(was, false);
-        if (!waitClosed(15000)) {
+        if (!waitClosed(6000)) {   // Delver often ignores being asked; then it is ended, with leave
             final boolean[] force = new boolean[1];
             SwingUtilities.invokeAndWait(() -> force[0] = JOptionPane.showConfirmDialog(frame,
                     "Delver hasn't closed. End it now? Anything since you last saved is lost.", "DelverHD",
