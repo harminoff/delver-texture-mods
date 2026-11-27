@@ -112,6 +112,7 @@ public final class Main implements Runnable {
             shareFalls();
             trackRipples();
             makeIceSlippery();
+            if (GameManager.renderer != null) torchModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidTorches", 1f) > 0.5f);
             reloadChangedShaders();
             if (testRoom != null) testRoom.everyFrame();
             else if (testLevel != null) lookAtWater();
@@ -1293,6 +1294,7 @@ public final class Main implements Runnable {
     private final float[] figureDistance = new float[FIGURES];
     private final Vector3 figureWork = new Vector3();
     private boolean figuresFailed;
+    private final TorchModels torchModels = new TorchModels();
 
     /**
      * Monsters, plants, items: the game draws each as a flat picture turned to face the eye, so a shadow

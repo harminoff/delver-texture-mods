@@ -94,6 +94,7 @@ const float c_focus = 0.6;        // how much things well beyond what you look a
 const float c_motion = 0.0;       // how much the picture streaks as the view turns (needs the code half); 0 is off
 const float c_smooth = 1.0;       // how much the edges of things are smoothed (needs the code half); 0 leaves them stepped
 const float c_ice = 1.0;          // how clearly ice floors mirror the room (needs the code half); 0 switches it off
+const float c_solidTorches = 1.0; // 1 makes torches solid little models with depth, lit like the walls; 0 leaves them flat pictures; read by the code half
 const float c_slide = 0.8;        // how slippery ice is to walk on, 0 not at all; read by the code half, which sets it
 const float c_frost = 1.0;        // how much frost grows on walls in cold places (needs the code half); 0 switches it off
 const float c_spray = 1.0;        // how much spray and mist rise where waterfalls land (needs the code half); 0 switches them off
