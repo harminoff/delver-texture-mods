@@ -28,8 +28,12 @@ import java.util.Map;
  * as walls are, its top is charred and glowing, and an iron band holds it. A torch by a wall leans out
  * from it with its foot against it. When the HD filter draws a living flame at the tip (TorchFlames in
  * the filter), the picture's few flame pixels are left out of the model; otherwise they are kept and
- * glow. The torch is otherwise the game's: its light, sound, sparks, halo and flicker are kept. Nothing
- * is written to disk or saved with a game.
+ * glow. The torch is otherwise the game's: its light, sound, sparks, halo and flicker are kept.
+ *
+ * Nothing of it is ever saved with a game: the game saves each thing's drawing with it, so the models are
+ * only put in while a frame is being drawn (drawStarts) and the game's own put back before the game next
+ * runs (drawEnds), which is when it saves. Torches saved by an earlier build, which put the model in for
+ * good, are given their own drawing back when found.
  */
 final class TorchModels {
     /** How far a torch by a wall leans out from it, in degrees. */
@@ -52,6 +56,9 @@ final class TorchModels {
     /** Where each torch's model stands and leans, for its flame. */
     private static final class Placed {
         Made model;
+        DrawableMesh mesh;
+        com.interrupt.dungeoneer.gfx.drawables.Drawable drawableWas;
+        boolean fullbriteWas, in;
         float awayX, awayY;
         boolean leaning;
     }
@@ -70,10 +77,6 @@ final class TorchModels {
         if (failed || now == null) return;
         try {
             if (!on || flames != flamesWere) {
-                for (Torch torch : torches.keySet()) {
-                    torch.drawable = null;     // the game makes its picture again
-                    torch.fullbrite = true;
-                }
                 torches.clear();
                 made.clear();
                 flamesWere = flames;
@@ -93,20 +96,41 @@ final class TorchModels {
                 take(now.non_collidable_entities);
                 take(now.static_entities);
             }
-            // Keep each torch on its model, showing the picture the game has it on now.
-            for (Map.Entry<Torch, Placed> each : torches.entrySet()) {
-                Torch torch = each.getKey();
-                Made model = each.getValue().model;
-                if (!(torch.drawable instanceof DrawableMesh)) continue;
-                DrawableMesh mesh = (DrawableMesh) torch.drawable;
-                boolean second = torch.tex == torch.texAnimEnd && model.second != null;
-                mesh.loadedMesh = second ? model.second : model.first;
-                mesh.meshFile = model.meshName(second);
-                torch.fullbrite = false;   // the tip glows by itself; the stick is lit as walls are
-            }
         } catch (Throwable problem) {
             failed = true;
             System.out.println("[HD Delver] torches stay flat: " + problem);
+        }
+    }
+
+    /** Called as a frame starts to be drawn: puts the models in, each showing the picture the game has it on. */
+    void drawStarts() {
+        if (failed) return;
+        for (Map.Entry<Torch, Placed> each : torches.entrySet()) {
+            Torch torch = each.getKey();
+            Placed placed = each.getValue();
+            if (!torch.isActive || placed.in) continue;
+            Made model = placed.model;
+            boolean second = torch.tex == torch.texAnimEnd && model.second != null;
+            placed.mesh.loadedMesh = second ? model.second : model.first;
+            placed.mesh.meshFile = model.meshName(second);
+            placed.drawableWas = torch.drawable;
+            placed.fullbriteWas = torch.fullbrite;
+            torch.drawable = placed.mesh;
+            torch.fullbrite = false;   // the tip glows by itself; the stick is lit as walls are
+            placed.mesh.update(torch);
+            placed.in = true;
+        }
+    }
+
+    /** Called before the game runs again (and so before it can save): puts its own drawings back. */
+    void drawEnds() {
+        for (Map.Entry<Torch, Placed> each : torches.entrySet()) {
+            Torch torch = each.getKey();
+            Placed placed = each.getValue();
+            if (!placed.in) continue;
+            torch.drawable = placed.drawableWas;
+            torch.fullbrite = placed.fullbriteWas;
+            placed.in = false;
         }
     }
 
@@ -120,8 +144,8 @@ final class TorchModels {
         for (Map.Entry<Torch, Placed> each : torches.entrySet()) {
             Torch torch = each.getKey();
             Placed placed = each.getValue();
-            if (!torch.isActive || !(torch.drawable instanceof DrawableMesh)) continue;
-            DrawableMesh mesh = (DrawableMesh) torch.drawable;
+            if (!torch.isActive) continue;
+            DrawableMesh mesh = placed.mesh;
             float lean = placed.leaning ? (float) Math.toRadians(LEAN) : 0f;
             float up = (float) Math.cos(lean) * placed.model.stickTop, out_ = (float) Math.sin(lean) * placed.model.stickTop;
             float x = torch.x + mesh.drawOffset.x + placed.awayX * out_;
@@ -155,6 +179,13 @@ final class TorchModels {
             Entity entity = list.get(i);
             if (!(entity instanceof Torch) || torches.containsKey(entity)) continue;
             Torch torch = (Torch) entity;
+            // Saved by an earlier build with its model in for good: given its own picture back.
+            if (torch.drawable instanceof DrawableMesh && ((DrawableMesh) torch.drawable).meshFile != null
+                    && ((DrawableMesh) torch.drawable).meshFile.startsWith("hd-torch/")) {
+                torch.drawable = null;
+                torch.fullbrite = true;
+                torch.updateDrawable();
+            }
             if (torch.drawable != null && !(torch.drawable instanceof com.interrupt.dungeoneer.gfx.drawables.DrawableSprite)) continue;
             String atlasName = torch.spriteAtlas != null ? torch.spriteAtlas : "sprite";
             Made model = modelFor(atlasName, torch.texAnimStart, torch.texAnimEnd);
@@ -166,10 +197,8 @@ final class TorchModels {
             mesh.drawOffset.z = model.footHeight;
             Placed placed = new Placed();
             placed.model = model;
+            placed.mesh = mesh;
             lean(torch, mesh, placed);
-            torch.drawable = mesh;
-            torch.fullbrite = false;
-            mesh.update(torch);
             torches.put(torch, placed);
             if (!announced) {
                 announced = true;
@@ -397,7 +426,7 @@ final class TorchModels {
         return solid[at] && !(dropFlame && flame[at]);
     }
 
-    private static void box(FloatArray v, ShortArray i, int layer, float a0, float a1, float y0, float y1, float d0, float d1,
+    static void box(FloatArray v, ShortArray i, int layer, float a0, float a1, float y0, float y1, float d0, float d1,
                             float u, float t, boolean left, boolean right, boolean above, boolean below) {
         // Front and back always; sides, top and bottom only where the picture ends.
         quad(v, i, layer, new float[] {a0, y0, d1, a1, y0, d1, a1, y1, d1, a0, y1, d1}, 0, 0, 1, u, t);
@@ -408,7 +437,7 @@ final class TorchModels {
         if (below) quad(v, i, layer, new float[] {a0, y0, d0, a1, y0, d0, a1, y0, d1, a0, y0, d1}, 0, -1, 0, u, t);
     }
 
-    private static void quad(FloatArray v, ShortArray i, int layer, float[] corners, float nx, float ny, float nz, float u, float t) {
+    static void quad(FloatArray v, ShortArray i, int layer, float[] corners, float nx, float ny, float nz, float u, float t) {
         int first = v.size / 8;
         for (int k = 0; k < 4; k++) {
             float a = corners[k * 3], y = corners[k * 3 + 1], d = corners[k * 3 + 2];

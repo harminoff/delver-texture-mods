@@ -112,6 +112,16 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   flame drawn by the HD filter: a tongue of fire that licks and sways more the higher it goes, its height
   flickering, white-hot at its heart and yellow, orange and red towards its tip, with a soft glow round it,
   hidden by whatever stands in front of it (`c_torchFlames`; 0 keeps the picture's few flame pixels).
+- **Solid items.** With the code half, items lying about are small solid models made from their own picture,
+  every solid pixel a little block, lit as the room is, each turning slowly where it lies as dropped things do
+  in Minecraft (`c_solidItems`). What you hold can be one too, posed exactly as the game poses its picture
+  in the hand, swings included (`c_solidHeld`; new, so off to start with). Items the game or another mod
+  already gives a model are left to it.
+
+  None of the solid models is ever saved with a game. The game saves each thing's drawing with it, so the
+  models are only put in while a frame is being drawn and the game's own are put back before the game next
+  runs, which is when it saves; a game saved with the mod off looks as it always did. Torches saved by an
+  earlier build that kept its model in for good are given their own picture back when found.
 - **Smoother monsters and items.** They are small pixel art drawn large, so their outlines are staircases of
   big square steps. Each pixel's corners are looked at as the Scale2x method does, and where a diagonal
   runs through, the corner is cut along it, drawn at the screen's own resolution: stepped outlines become
@@ -197,7 +207,7 @@ Every strength is a named number at the top of its file:
 
 | File | Numbers |
 |---|---|
-| `shaders/post_filter_hd.frag` | `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
+| `shaders/post_filter_hd.frag` | `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
 | `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. |
 | `shaders/sprite-fullbrite.frag` | `c_flames` |
 | `shaders/water-edges.frag` | `c_shore` (needs the code half) |

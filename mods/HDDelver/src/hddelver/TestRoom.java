@@ -56,6 +56,10 @@ final class TestRoom {
     private boolean built;
     /** A figure that wades round the pool, for ripples. */
     private static Sprite wader;
+    private static com.interrupt.dungeoneer.entities.Entity hand;
+    private static String handSheet;
+    private static int handPicture;
+    private HeldMesh handMesh;
     private float turned;
     private float[] view;
     private final boolean cycle;
@@ -127,6 +131,43 @@ final class TestRoom {
         // HDDELVER_SPIN turns the view steadily, for checking effects that depend on it moving.
         if (System.getenv("HDDELVER_SPIN") != null) camera.rotate(com.badlogic.gdx.math.Vector3.Y, (turned += 1.2f));
         camera.update();
+        if (hand != null) holdInHand(camera);
+    }
+
+    /**
+     * Places the stand-in hand's model as the game places a held one: in front of the eye by the player's
+     * hand offset, turned with the eye, with the hand at rest.
+     */
+    private void holdInHand(PerspectiveCamera camera) {
+        if (handMesh == null) {
+            com.interrupt.dungeoneer.gfx.TextureAtlas atlas = com.interrupt.dungeoneer.gfx.TextureAtlas.getCachedRegion(handSheet);
+            if (atlas == null) return;
+            com.badlogic.gdx.graphics.Pixmap sheet = com.interrupt.dungeoneer.Art.loadPixmap(atlas.filename);
+            Voxels.Picture picture = Voxels.read(sheet, atlas.columns, handPicture);
+            sheet.dispose();
+            if (picture == null) return;
+            Voxels.texture(picture, "hd-test-hand");
+            handMesh = new HeldMesh("hd-test-hand", "hd-test-hand");
+            handMesh.loadedMesh = Voxels.mesh(picture, 1f, picture.size * 0.5f, picture.size * 0.5f, 1f);
+            handMesh.bbox = handMesh.loadedMesh.calculateBoundingBox();
+            handMesh.size = 0.5f * atlas.scale * (System.getenv("HDDELVER_HELDSCALE") != null ? Float.parseFloat(System.getenv("HDDELVER_HELDSCALE")) : 1f);
+            hand.drawable = handMesh;
+            System.out.println("[HD Delver] test hand holds " + handSheet + " " + handPicture + " (" + picture.size + " pixels)");
+        }
+        com.badlogic.gdx.math.Vector3 dir = camera.direction, up = camera.up;
+        com.badlogic.gdx.math.Vector3 right = new com.badlogic.gdx.math.Vector3(dir).crs(up).nor();
+        float ox = -0.12f, oy = -0.07f, oz = 0.28f;   // the player's hand offset
+        if (System.getenv("HDDELVER_HELDFAR") != null && !System.getenv("HDDELVER_HELDFAR").isEmpty()) oz = 1.5f;
+        float x = camera.position.x + dir.x * oz + right.x * ox + up.x * oy;
+        float height = camera.position.y + dir.y * oz + right.y * ox + up.y * oy;
+        float along = camera.position.z + dir.z * oz + right.z * ox + up.z * oy;
+        hand.x = x;
+        hand.y = along;
+        hand.z = height + 0.5f;
+        handMesh.dir.set(dir);
+        handMesh.rotX = 0f;
+        handMesh.rotY = 0f;
+        handMesh.rotZ = 0f;
     }
 
     private static Level build() {
@@ -189,6 +230,23 @@ final class TestRoom {
         figure(level, 6.0f, 10.0f, "item", 2);
         figure(level, 10.5f, 10.5f, "entities_cave", 0);
         wader = figure(level, 8.5f, 7.2f, "entities_dungeon", 0);
+        // Items lying about between the west torch and the pool.
+        for (int i = 0; i < 3; i++) {
+            com.interrupt.dungeoneer.entities.Item item = new com.interrupt.dungeoneer.entities.Item(
+                    5.6f + i * 0.55f, 8.4f + (i % 2) * 0.35f, new int[] {0, 9, 18}[i], com.interrupt.dungeoneer.entities.Item.ItemType.junk, "test");
+            item.spriteAtlas = "item";
+            item.z = 0f;
+            level.entities.add(item);
+        }
+        // HDDELVER_HELD=<sheet>:<picture> holds that picture's model where the game holds one in the hand.
+        String heldWanted = System.getenv("HDDELVER_HELD");
+        if (heldWanted != null && heldWanted.contains(":")) {
+            hand = new com.interrupt.dungeoneer.entities.Entity();
+            hand.isActive = true;
+            handSheet = heldWanted.substring(0, heldWanted.indexOf(':'));
+            handPicture = Integer.parseInt(heldWanted.substring(heldWanted.indexOf(':') + 1).trim());
+            level.entities.add(hand);
+        }
 
         level.fogStart = 8f;
         level.fogEnd = 26f;

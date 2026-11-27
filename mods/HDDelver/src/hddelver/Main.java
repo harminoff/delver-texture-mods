@@ -103,6 +103,13 @@ public final class Main implements Runnable {
     }
 
     private void everyFrame() {
+        // Before the game runs this frame, and so before it can save: the game's own drawings go back.
+        try {
+            torchModels.drawEnds();
+            itemModels.drawEnds();
+        } catch (Throwable problem) {
+            System.out.println("[HD Delver] putting drawings back: " + problem);
+        }
         try {
             giveFilterDepth();
             watchWater();
@@ -114,6 +121,7 @@ public final class Main implements Runnable {
             makeIceSlippery();
             if (GameManager.renderer != null) {
                 torchModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidTorches", 1f) > 0.5f, tuned("c_torchFlames", 1f) > 0f);
+                itemModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidItems", 1f) > 0.5f);
             }
             reloadChangedShaders();
             if (testRoom != null) testRoom.everyFrame();
@@ -371,6 +379,13 @@ public final class Main implements Runnable {
 
     /** Called as the game starts drawing walls and floors from a sheet: hands over that sheet's maps. */
     void worldStarts(ShaderProgram shader) {
+        long frame = Gdx.graphics.getFrameId();
+        if (frame != solidFrame) {
+            // The frame is being drawn now: in go the solid models, until the frame is done.
+            solidFrame = frame;
+            torchModels.drawStarts();
+            itemModels.drawStarts(tuned("c_solidItems", 1f) > 0.5f, tuned("c_solidHeld", 1f) > 0.5f, GlRenderer.time);
+        }
         addLavaLights();
         shareSheet(shader);
         boolean on = false;
@@ -1314,6 +1329,8 @@ public final class Main implements Runnable {
         shader.setUniformf("u_FlameCount", (float) count);
     }
     private final TorchModels torchModels = new TorchModels();
+    private final ItemModels itemModels = new ItemModels();
+    private long solidFrame = -1;
 
     /**
      * Monsters, plants, items: the game draws each as a flat picture turned to face the eye, so a shadow
