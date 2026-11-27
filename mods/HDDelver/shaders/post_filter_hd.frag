@@ -39,6 +39,10 @@ uniform float u_TorchCount;
 uniform vec4 u_FigureAt[12];
 uniform vec2 u_FigureTall[12];
 uniform float u_FigureCount;
+// From the code half: the tops of the nearest solid torches' sticks, as the eye sees them, and how big
+// each one's flame is. Without the code half the count stays 0.
+uniform vec4 u_FlameAt[8];
+uniform float u_FlameCount;
 // Which way is up in the level, as the eye sees it; all zero without the code half.
 uniform vec3 u_up;
 // From the code half: how rough the floors are, when a texture mod's maps say (1 for rough stone, which
@@ -94,6 +98,7 @@ const float c_focus = 0.6;        // how much things well beyond what you look a
 const float c_motion = 0.0;       // how much the picture streaks as the view turns (needs the code half); 0 is off
 const float c_smooth = 1.0;       // how much the edges of things are smoothed (needs the code half); 0 leaves them stepped
 const float c_ice = 1.0;          // how clearly ice floors mirror the room (needs the code half); 0 switches it off
+const float c_torchFlames = 1.0;  // living flames on solid torches: licking, flickering, white-hot at the heart; 0 leaves the picture's few flame pixels; read by the code half too
 const float c_solidTorches = 1.0; // 1 makes torches solid little models with depth, lit like the walls; 0 leaves them flat pictures; read by the code half
 const float c_slide = 0.8;        // how slippery ice is to walk on, 0 not at all; read by the code half, which sets it
 const float c_frost = 1.0;        // how much frost grows on walls in cold places (needs the code half); 0 switches it off
@@ -446,6 +451,48 @@ vec3 embers(vec2 at, float reachOfSight) {
     return sum;
 }
 
+// Living flames on the tops of solid torches. Each is a tongue of fire standing on its stick, turned to
+// the eye: widest low down and narrowing to a tip, swaying more the higher it goes, its height
+// flickering, white-hot at its heart and yellow, orange and red towards its edges and tip, with a soft
+// glow round it. What stands in front of it hides it. behind is how far ahead the surface seen there is.
+vec3 torchFlames(vec2 at, float behind) {
+    vec3 ray = normalize(vec3((at * 2.0 - 1.0) * u_lens.zw, 1.0));
+    vec3 up = levelUp();
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+        if (float(i) < u_FlameCount) {
+            vec3 base = u_FlameAt[i].xyz;
+            float size = u_FlameAt[i].w;
+            float t = dot(base + up * size * 0.45, ray);
+            if (t > 0.05) {
+                vec3 off = ray * t - base;
+                vec3 rise = normalize(up - ray * dot(up, ray));
+                vec3 side = normalize(cross(rise, ray));
+                float x = dot(off, side) / size, y = dot(off, rise) / size;
+                if (abs(x) < 1.5 && y > -0.8 && y < 1.8) {
+                    float seen = 1.0 - smoothstep(-0.03, 0.06, t * ray.z - behind);
+                    float clock = u_clock + float(i) * 1.37;
+                    float sway = (sin(y * 6.0 - clock * 7.0) * 0.6 + sin(y * 11.0 - clock * 11.3 + 1.7) * 0.4)
+                               * 0.09 * clamp(y, 0.0, 1.2);
+                    float across = abs(x - sway);
+                    float tall = 1.0 + 0.12 * sin(clock * 9.1) + 0.08 * sin(clock * 15.7 + 2.0);
+                    float h = y / tall;
+                    float width = 0.3 * pow(clamp(1.0 - h, 0.0, 1.0), 0.75) * smoothstep(-0.25, 0.12, h);
+                    float body = (1.0 - smoothstep(width * 0.55, width + 0.02, across)) * smoothstep(-0.25, -0.1, h)
+                               * (1.0 - smoothstep(0.85, 1.0, h));
+                    float heart = (1.0 - smoothstep(0.0, width * 0.6 + 0.001, across)) * (1.0 - smoothstep(0.1, 0.6, h))
+                                * smoothstep(-0.2, 0.05, h);
+                    vec3 fire = mix(vec3(1.0, 0.62, 0.16), vec3(0.9, 0.22, 0.03), smoothstep(0.2, 0.75, h));
+                    fire = mix(fire, vec3(1.0, 0.93, 0.72), heart);
+                    float halo = exp(-(x * x * 3.0 + (y - 0.35) * (y - 0.35) * 2.0)) * 0.22;
+                    sum += (fire * body * 1.3 + vec3(1.0, 0.45, 0.12) * halo) * seen;
+                }
+            }
+        }
+    }
+    return sum * c_torchFlames;
+}
+
 // How much the figures block the line from a surface towards a torch: each is an upright post as wide
 // and tall as it is. As with everything, the shadow softens the further it falls from what casts it.
 float figureShade(vec3 from, vec3 direction, float span, vec3 up) {
@@ -671,6 +718,7 @@ void main() {
     vec3 colour = smoothedAt(seenAt);
     vec3 air = vec3(0.0);
     vec3 motes = vec3(0.0);
+    vec3 flames = vec3(0.0);
     float veil = 0.0;
     if (u_depthOn > 0.5) {
         bool sky = texture2D(u_depth, v_texCoords).r > 0.99999;
@@ -785,6 +833,9 @@ void main() {
         if (u_HeatCount > 0.5 && c_embers > 0.0 && u_clock > 0.0) {
             motes += embers(v_texCoords, sky ? u_fogReach : min(length(here), u_fogReach)) * c_embers;
         }
+        if (u_FlameCount > 0.5 && c_torchFlames > 0.0) {
+            flames = torchFlames(v_texCoords, sky ? 1000.0 : here.z);
+        }
         if (c_mist > 0.0 && u_eyeHeight > 0.0) {
             veil = veiled(here, sky ? u_fogReach : min(length(here), u_fogReach));
         }
@@ -825,7 +876,7 @@ void main() {
         vec3 mistLight = mix(colour, vec3(brightness), 0.45) * 1.2 + 0.03 + u_fogTone * 0.1 + air * 2.0;
         colour = mix(colour, mistLight, veil);
     }
-    colour += air + motes;
+    colour += air + motes + flames;
 
     // The film curve works on light itself, not on the screen's values.
     vec3 light = pow(colour, vec3(2.2)) * c_exposure;

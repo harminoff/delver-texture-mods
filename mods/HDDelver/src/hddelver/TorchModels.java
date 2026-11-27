@@ -1,6 +1,5 @@
 package hddelver;
 
-import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.Mesh;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
@@ -25,44 +24,61 @@ import java.util.Map;
  * Torches as small solid things instead of flat pictures. The game draws a torch as its picture turned to
  * face the eye, lit by nothing, so beside lit stone it looks like paper. Here each torch is given a model
  * built from that same picture (the pack's, or Delver's own): every solid pixel becomes a little block,
- * one layer deep, and two such layers cross at the stick, as a Minecraft torch's stick is a square post.
- * So it has sides and depth, its stick is lit as walls are, and its flame glows. A torch by a wall leans
- * out from it with its foot against it. The torch is otherwise the game's: its light, sound, sparks,
- * halo and flicker between its two pictures are kept. Nothing is written to disk or saved with a game.
+ * and two such layers cross at the stick, as a Minecraft torch's stick is a square post. Its stick is lit
+ * as walls are, its top is charred and glowing, and an iron band holds it. A torch by a wall leans out
+ * from it with its foot against it. When the HD filter draws a living flame at the tip (TorchFlames in
+ * the filter), the picture's few flame pixels are left out of the model; otherwise they are kept and
+ * glow. The torch is otherwise the game's: its light, sound, sparks, halo and flicker are kept. Nothing
+ * is written to disk or saved with a game.
  */
 final class TorchModels {
     /** How far a torch by a wall leans out from it, in degrees. */
     private static final float LEAN = 22f;
+    private static final float IRON_R = 0.24f, IRON_G = 0.23f, IRON_B = 0.24f;
 
     /** A torch's two pictures made solid: the model for each, and the texture both use. */
     private static final class Made {
         Mesh first, second;
         String textureName;
+        float footHeight;   // how high the stick's foot is above the bottom of the picture, in tiles
+        float stickTop;     // how high the top of the stick (under the flame) is above its foot, in tiles
+        float flameSize;    // how big the picture's flame is, in tiles
 
         String meshName(boolean second_) {
             return textureName + (second_ && second != null ? "-second" : "-first");
         }
-        float footHeight;   // how high the stick's foot is above the bottom of the picture, in tiles
-        float top;          // how high its top is above its foot, in tiles
+    }
+
+    /** Where each torch's model stands and leans, for its flame. */
+    private static final class Placed {
+        Made model;
+        float awayX, awayY;
+        boolean leaning;
     }
 
     private final Map<String, Made> made = new HashMap<String, Made>();
-    private final Map<Torch, Made> torches = new IdentityHashMap<Torch, Made>();
+    private final Map<Torch, Placed> torches = new IdentityHashMap<Torch, Placed>();
     private Level level;
     private int age;
-    private boolean failed, announced;
+    private boolean failed, announced, flamesWere = true;
 
-    /** Called once a frame; with on false, torches go back to the game's pictures. */
-    void tick(Level now, boolean on) {
+    /**
+     * Called once a frame; with on false, torches go back to the game's pictures. flames says whether the
+     * filter draws living flames, so the models leave theirs out.
+     */
+    void tick(Level now, boolean on, boolean flames) {
         if (failed || now == null) return;
         try {
-            if (!on) {
+            if (!on || flames != flamesWere) {
                 for (Torch torch : torches.keySet()) {
                     torch.drawable = null;     // the game makes its picture again
                     torch.fullbrite = true;
                 }
                 torches.clear();
-                return;
+                made.clear();
+                flamesWere = flames;
+                age = 0;
+                if (!on) return;
             }
             if (now != level) {
                 // A new level: the game clears its cached textures between levels, so begin again.
@@ -78,20 +94,59 @@ final class TorchModels {
                 take(now.static_entities);
             }
             // Keep each torch on its model, showing the picture the game has it on now.
-            for (Map.Entry<Torch, Made> each : torches.entrySet()) {
+            for (Map.Entry<Torch, Placed> each : torches.entrySet()) {
                 Torch torch = each.getKey();
-                Made model = each.getValue();
+                Made model = each.getValue().model;
                 if (!(torch.drawable instanceof DrawableMesh)) continue;
                 DrawableMesh mesh = (DrawableMesh) torch.drawable;
                 boolean second = torch.tex == torch.texAnimEnd && model.second != null;
                 mesh.loadedMesh = second ? model.second : model.first;
                 mesh.meshFile = model.meshName(second);
-                torch.fullbrite = false;   // the flame glows by itself; the stick is lit as walls are
+                torch.fullbrite = false;   // the tip glows by itself; the stick is lit as walls are
             }
         } catch (Throwable problem) {
             failed = true;
             System.out.println("[HD Delver] torches stay flat: " + problem);
         }
+    }
+
+    /**
+     * The nearest torches' flames, for the filter: where the top of each stick is (across, up, along in
+     * the level) and how big its flame is, into out four to a torch. Returns how many.
+     */
+    int flames(float[] out, Vector3 eye, float reach) {
+        int count = 0, most = out.length / 4;
+        float[] distances = new float[most];
+        for (Map.Entry<Torch, Placed> each : torches.entrySet()) {
+            Torch torch = each.getKey();
+            Placed placed = each.getValue();
+            if (!torch.isActive || !(torch.drawable instanceof DrawableMesh)) continue;
+            DrawableMesh mesh = (DrawableMesh) torch.drawable;
+            float lean = placed.leaning ? (float) Math.toRadians(LEAN) : 0f;
+            float up = (float) Math.cos(lean) * placed.model.stickTop, out_ = (float) Math.sin(lean) * placed.model.stickTop;
+            float x = torch.x + mesh.drawOffset.x + placed.awayX * out_;
+            float y = torch.y + mesh.drawOffset.y + placed.awayY * out_;
+            float height = torch.z + torch.yOffset - 0.5f + mesh.drawOffset.z + up;
+            float distance = eye.dst(x, height, y);
+            if (distance > reach) continue;
+            int slot = count < most ? count++ : -1;
+            if (slot < 0) {
+                float furthest = distance;
+                for (int k = 0; k < most; k++) {
+                    if (distances[k] > furthest) {
+                        furthest = distances[k];
+                        slot = k;
+                    }
+                }
+                if (slot < 0) continue;
+            }
+            distances[slot] = distance;
+            out[slot * 4] = x;
+            out[slot * 4 + 1] = height;
+            out[slot * 4 + 2] = y;
+            out[slot * 4 + 3] = placed.model.flameSize;
+        }
+        return count;
     }
 
     private void take(Array<Entity> list) {
@@ -109,11 +164,13 @@ final class TorchModels {
             mesh.loadedMesh = model.first;
             mesh.bbox = model.first.calculateBoundingBox();
             mesh.drawOffset.z = model.footHeight;
-            lean(torch, mesh, model);
+            Placed placed = new Placed();
+            placed.model = model;
+            lean(torch, mesh, placed);
             torch.drawable = mesh;
             torch.fullbrite = false;
             mesh.update(torch);
-            torches.put(torch, model);
+            torches.put(torch, placed);
             if (!announced) {
                 announced = true;
                 System.out.println("[HD Delver] torches are solid");
@@ -125,7 +182,7 @@ final class TorchModels {
      * A torch within reach of a wall leans out from it, with its foot moved in against it, as a torch in
      * a bracket does. One in the open stands upright.
      */
-    private void lean(Torch torch, DrawableMesh mesh, Made model) {
+    private void lean(Torch torch, DrawableMesh mesh, Placed placed) {
         float awayX = 0f, awayY = 0f, gap = 1f;
         for (int way = 0; way < 4; way++) {
             int dx = way == 0 ? 1 : way == 1 ? -1 : 0, dy = way == 2 ? 1 : way == 3 ? -1 : 0;
@@ -148,10 +205,13 @@ final class TorchModels {
         float inward = Math.max(gap - 0.04f, 0f);
         mesh.drawOffset.x = -awayX * inward;
         mesh.drawOffset.y = -awayY * inward;
+        placed.awayX = awayX;
+        placed.awayY = awayY;
+        placed.leaning = true;
     }
 
     private Made modelFor(String atlasName, int start, int end) {
-        String key = atlasName + "/" + start + "/" + end;
+        String key = atlasName + "/" + start + "/" + end + (flamesWere ? "/lit" : "");
         if (made.containsKey(key)) return made.get(key);
         Made model = null;
         TextureAtlas atlas = TextureAtlas.getCachedRegion(atlasName);
@@ -167,14 +227,23 @@ final class TorchModels {
         return model;
     }
 
-    /** Both pictures side by side in a texture of their own, and a model of each. */
+    /** Flame: bright and warm. */
+    private static boolean isFlame(float r, float g, float b) {
+        float bright = Math.max(r, Math.max(g, b));
+        return bright > 0.72f && r >= b && (r + g) * 0.5f > 0.5f;
+    }
+
+    /** Both pictures side by side in a texture of their own, with one pixel of iron, and a model of each. */
     private Made build(Pixmap sheet, TextureAtlas atlas, int start, int end, String key) {
         int size = sheet.getWidth() / atlas.columns;
         if (size <= 0) return null;
         int[] cells = start == end ? new int[] {start} : new int[] {start, end};
-        Pixmap own = new Pixmap(size * cells.length, size, Pixmap.Format.RGBA8888);
+        int width = size * cells.length + 1;   // the last column is the iron band's colour
+        Pixmap own = new Pixmap(width, size, Pixmap.Format.RGBA8888);
         own.setBlending(Pixmap.Blending.None);
         boolean[][] solid = new boolean[cells.length][size * size];
+        boolean[][] flame = new boolean[cells.length][size * size];
+        float[][] colours = new float[cells.length][size * size * 3];
         for (int c = 0; c < cells.length; c++) {
             int cx = (cells[c] % atlas.columns) * size, cy = (cells[c] / atlas.columns) * size;
             if (cy + size > sheet.getHeight()) return null;
@@ -182,35 +251,73 @@ final class TorchModels {
                 for (int x = 0; x < size; x++) {
                     int rgba = sheet.getPixel(cx + x, cy + y);
                     float r = ((rgba >>> 24) & 255) / 255f, g = ((rgba >>> 16) & 255) / 255f, b = ((rgba >>> 8) & 255) / 255f;
-                    boolean there = (rgba & 255) > 127;
-                    solid[c][y * size + x] = there;
-                    // Flame: bright and warm. It glows by itself, which the world's shader is told by a
-                    // texture's see-through part, with the colour taken as already multiplied by it.
-                    float bright = Math.max(r, Math.max(g, b));
-                    boolean flame = there && bright > 0.72f && r >= b && (r + g) * 0.5f > 0.5f;
-                    float alpha = !there ? 0f : flame ? 0.3f : 1f;
-                    float keep = flame ? alpha : 1f;
-                    own.drawPixel(c * size + x, y, ((int) (r * keep * 255) << 24) | ((int) (g * keep * 255) << 16)
-                            | ((int) (b * keep * 255) << 8) | (int) (alpha * 255));
+                    int at = y * size + x;
+                    solid[c][at] = (rgba & 255) > 127;
+                    flame[c][at] = solid[c][at] && isFlame(r, g, b);
+                    colours[c][at * 3] = r;
+                    colours[c][at * 3 + 1] = g;
+                    colours[c][at * 3 + 2] = b;
                 }
             }
         }
 
-        // Where the stick is: the middle of the solid pixels of the lower half, and its foot.
-        int columnSum = 0, columnCount = 0, foot = -1, topRow = size;
+        // Where the stick is (the middle of the solid, not flame, pixels of the lower half), its foot, and
+        // its top: the highest of its pixels that isn't flame.
+        int columnSum = 0, columnCount = 0, foot = -1, stickTop = size, flameTop = size;
         for (int y = 0; y < size; y++) {
             for (int x = 0; x < size; x++) {
-                if (!solid[0][y * size + x]) continue;
+                int at = y * size + x;
+                if (!solid[0][at]) continue;
+                if (flame[0][at]) {
+                    flameTop = Math.min(flameTop, y);
+                    continue;
+                }
                 if (y >= size / 2) {
                     columnSum += x;
                     columnCount++;
                 }
                 foot = Math.max(foot, y);
-                topRow = Math.min(topRow, y);
+                stickTop = Math.min(stickTop, y);
             }
         }
         if (foot < 0 || columnCount == 0) return null;
         float middle = (float) columnSum / columnCount + 0.5f;
+
+        for (int c = 0; c < cells.length; c++) {
+            for (int y = 0; y < size; y++) {
+                for (int x = 0; x < size; x++) {
+                    int at = y * size + x;
+                    if (!solid[c][at]) {
+                        own.drawPixel(c * size + x, y, 0);
+                        continue;
+                    }
+                    float r = colours[c][at * 3], g = colours[c][at * 3 + 1], b = colours[c][at * 3 + 2];
+                    float alpha = 1f;
+                    if (flame[c][at]) {
+                        // It glows by itself: the world's shader is told by the see-through part of a
+                        // texture, with the colour taken as already multiplied by it.
+                        alpha = 0.3f;
+                    } else if (y <= stickTop + Math.max(1, size / 16)) {
+                        // The burning top of the stick: charred, with embers glowing in it.
+                        float ember = ((x * 7 + y * 13) % 3 == 0) ? 1f : 0.55f;
+                        r = 0.95f * ember;
+                        g = 0.38f * ember;
+                        b = 0.08f * ember;
+                        alpha = 0.45f;
+                    } else if (y <= stickTop + Math.max(2, size / 8)) {
+                        r *= 0.45f;   // scorched just under it
+                        g *= 0.4f;
+                        b *= 0.38f;
+                    }
+                    float keep = alpha < 1f ? alpha : 1f;
+                    own.drawPixel(c * size + x, y, ((int) (r * keep * 255) << 24) | ((int) (g * keep * 255) << 16)
+                            | ((int) (b * keep * 255) << 8) | (int) (alpha * 255));
+                }
+            }
+        }
+        for (int y = 0; y < size; y++) {
+            own.drawPixel(width - 1, y, ((int) (IRON_R * 255) << 24) | ((int) (IRON_G * 255) << 16) | ((int) (IRON_B * 255) << 8) | 255);
+        }
 
         Texture texture = new Texture(own);
         texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
@@ -221,9 +328,13 @@ final class TorchModels {
         Made model = new Made();
         model.textureName = textureName;
         model.footHeight = (size - 1 - foot) / (float) size * atlas.scale;
-        model.top = (foot - topRow + 1) / (float) size * atlas.scale;
-        model.first = mesh(solid[0], size, 0, cells.length, middle, foot, atlas.scale);
-        model.second = cells.length > 1 ? mesh(solid[1], size, 1, cells.length, middle, foot, atlas.scale) : null;
+        model.stickTop = (foot - stickTop + 1) / (float) size * atlas.scale;
+        // The flame drawn by the filter: a little bigger than the picture's, which is a few pixels.
+        float pictureFlame = flameTop < stickTop ? (stickTop - flameTop) / (float) size * atlas.scale : 0.12f;
+        model.flameSize = Math.max(0.2f, pictureFlame * 2.0f);
+        boolean dropFlame = flamesWere;
+        model.first = mesh(solid[0], flame[0], dropFlame, size, 0, width, middle, foot, stickTop, atlas.scale);
+        model.second = cells.length > 1 ? mesh(solid[1], flame[1], dropFlame, size, 1, width, middle, foot, stickTop, atlas.scale) : null;
         // Into the game's own store of models, under the names the torches ask for, so it finds them.
         remember(model.meshName(false), model.first);
         if (model.second != null) remember(model.meshName(true), model.second);
@@ -245,33 +356,45 @@ final class TorchModels {
     }
 
     /**
-     * One picture made solid, as two crossed layers each two pixels deep: one across, one along. Its
-     * foot is at the origin, up is up, and a pixel is one part in the picture's size of a tile.
+     * One picture made solid, as two crossed layers each two pixels deep: one across, one along, with an
+     * iron band round the stick a third of the way up. Its foot is at the origin, up is up, and a pixel is
+     * one part in the picture's size of a tile.
      */
-    private static Mesh mesh(boolean[] solid, int size, int frame, int frames, float middle, int foot, float scale) {
+    private static Mesh mesh(boolean[] solid, boolean[] flame, boolean dropFlame, int size, int frame, int width,
+                             float middle, int foot, int stickTop, float scale) {
         FloatArray vertices = new FloatArray();
         ShortArray indices = new ShortArray();
         float pixel = scale / size, half = pixel;   // each layer is two pixels deep
         for (int layer = 0; layer < 2; layer++) {
             for (int y = 0; y < size; y++) {
                 for (int x = 0; x < size; x++) {
-                    if (!solid[y * size + x]) continue;
+                    if (!kept(solid, flame, dropFlame, size, x, y)) continue;
                     float a0 = (x - middle) * pixel, a1 = a0 + pixel;
                     float y0 = (foot - y) * pixel, y1 = y0 + pixel;
                     // Where in the texture this pixel's colour is: its middle, so nothing bleeds.
-                    float u = (frame * size + x + 0.5f) / (size * frames), v = (y + 0.5f) / size;
-                    boolean left = x == 0 || !solid[y * size + x - 1], right = x == size - 1 || !solid[y * size + x + 1];
-                    boolean above = y == 0 || !solid[(y - 1) * size + x], below = y == size - 1 || !solid[(y + 1) * size + x];
+                    float u = (frame * size + x + 0.5f) / width, v = (y + 0.5f) / size;
+                    boolean left = !kept(solid, flame, dropFlame, size, x - 1, y), right = !kept(solid, flame, dropFlame, size, x + 1, y);
+                    boolean above = !kept(solid, flame, dropFlame, size, x, y - 1), below = !kept(solid, flame, dropFlame, size, x, y + 1);
                     // Faces as (across, up, depth) boxes; the second layer swaps across and depth.
                     box(vertices, indices, layer, a0, a1, y0, y1, -half, half, u, v, left, right, above, below);
                 }
             }
         }
+        // The iron band: a pixel proud of the stick all round, a pixel and a half tall.
+        float bandAt = (foot - stickTop + 1) * pixel * 0.42f, band = pixel * 2f, round = pixel * 2.5f;
+        float iron = (width - 0.5f) / width;
+        box(vertices, indices, 0, -round, round, bandAt, bandAt + band, -round, round, iron, 0.5f, true, true, true, true);
         Mesh mesh = new Mesh(true, vertices.size / 8, indices.size,
                 VertexAttribute.Position(), VertexAttribute.Normal(), VertexAttribute.TexCoords(0));
         mesh.setVertices(vertices.toArray());
         mesh.setIndices(indices.toArray());
         return mesh;
+    }
+
+    private static boolean kept(boolean[] solid, boolean[] flame, boolean dropFlame, int size, int x, int y) {
+        if (x < 0 || y < 0 || x >= size || y >= size) return false;
+        int at = y * size + x;
+        return solid[at] && !(dropFlame && flame[at]);
     }
 
     private static void box(FloatArray v, ShortArray i, int layer, float a0, float a1, float y0, float y1, float d0, float d1,

@@ -112,7 +112,9 @@ public final class Main implements Runnable {
             shareFalls();
             trackRipples();
             makeIceSlippery();
-            if (GameManager.renderer != null) torchModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidTorches", 1f) > 0.5f);
+            if (GameManager.renderer != null) {
+                torchModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidTorches", 1f) > 0.5f, tuned("c_torchFlames", 1f) > 0f);
+            }
             reloadChangedShaders();
             if (testRoom != null) testRoom.everyFrame();
             else if (testLevel != null) lookAtWater();
@@ -1294,6 +1296,23 @@ public final class Main implements Runnable {
     private final float[] figureDistance = new float[FIGURES];
     private final Vector3 figureWork = new Vector3();
     private boolean figuresFailed;
+    private final float[] flameWorld = new float[8 * 4];
+    private final float[] flameSeen = new float[8 * 4];
+
+    /** The tops of the nearest solid torches' sticks, as the eye sees them, for the filter's living flames. */
+    private void shareFlames(ShaderProgram shader, PerspectiveCamera camera) {
+        if (!shader.hasUniform("u_FlameCount")) return;
+        int count = torchModels.flames(flameWorld, camera.position, 14f);
+        for (int i = 0; i < count; i++) {
+            figureWork.set(flameWorld[i * 4], flameWorld[i * 4 + 1], flameWorld[i * 4 + 2]).sub(camera.position);
+            flameSeen[i * 4] = figureWork.dot(across);
+            flameSeen[i * 4 + 1] = figureWork.dot(camera.up);
+            flameSeen[i * 4 + 2] = figureWork.dot(camera.direction);
+            flameSeen[i * 4 + 3] = flameWorld[i * 4 + 3];
+        }
+        if (count > 0) shader.setUniform4fv("u_FlameAt", flameSeen, 0, 8 * 4);
+        shader.setUniformf("u_FlameCount", (float) count);
+    }
     private final TorchModels torchModels = new TorchModels();
 
     /**
@@ -1403,6 +1422,7 @@ public final class Main implements Runnable {
                     shader.setUniform4fv("u_TorchColour", fixedColour, 0, FIXED * 4);
                 }
                 shareFigures(shader, camera, renderer.loadedLevel);
+                shareFlames(shader, camera);
                 filterFailures = 0;
             } catch (Throwable problem) {
                 count = 0;
