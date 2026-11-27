@@ -58,7 +58,8 @@ import javax.swing.plaf.basic.BasicSliderUI;
  *
  * It runs on the Java that comes with Delver. Every job is also a command, for scripts and for testing:
  *
- *   DelverHD [--game <folder>] status
+ *   DelverHD [--game <folder>] status   (and what Play would put right)
+ *   DelverHD play                    (puts right what it can, then starts the game)
  *   DelverHD install | install-loader | remove-loader | install-mod | remove-mod
  *   DelverHD preset Off|Performance|Balanced|Full|Natural|Cinematic|Moody|Subtle|<file>
  *   DelverHD save-preset <name>      (what is set now, into the user's "DelverHD presets" folder)
@@ -104,13 +105,19 @@ public final class App {
                 return 2;
             }
             // Only jobs that replace files the game holds open need it closed.
-            boolean replaces = what.startsWith("install") || what.startsWith("remove") || what.equals("makemaps");
-            if (replaces && Game.running()) {
+            boolean replaces = what.startsWith("install") || what.startsWith("remove") || what.equals("makemaps") || what.equals("play");
+            if (replaces && game.running() != null) {
                 System.err.println("Delver is running; close it first.");
                 return 2;
             }
             if (what.equals("status")) {
                 System.out.println(status(game));
+                List<Mods.Mod> mods = Mods.all(game, new LinkedHashMap<String, Boolean>());
+                for (Mods.Note note : Mods.check(game, mods)) System.out.println("- " + note.text);
+            } else if (what.equals("play")) {
+                prepare(game, new LinkedHashMap<String, Boolean>());
+                game.launch();
+                System.out.println("Starting Delver through " + game.launchedBy() + ".");
             } else if (what.equals("install")) {
                 installEverything(game);
                 System.out.println(status(game));
@@ -151,7 +158,7 @@ public final class App {
                 arguments.add(new File(game.folder, "mods").getPath());
                 return mcpack2delver.Main.run(arguments.toArray(new String[0]));
             } else {
-                System.err.println("Commands: status, install, install-loader, remove-loader, install-mod, remove-mod,");
+                System.err.println("Commands: status, play, install, install-loader, remove-loader, install-mod, remove-mod,");
                 System.err.println("          preset low|medium|high, set name=value ..., convert <pack> [<fallback>] [--name N] [--size N],");
                 System.err.println("          makemaps [<mod folder>]");
                 return 2;
@@ -199,7 +206,7 @@ public final class App {
         boolean on = version != null && game.modEnabled(Game.HD_MOD);
         facts.add(new Fact("Switched on in the game's Mods list", on ? "yes" : "no", on));
         facts.add(new Fact("Post processing on with the HD filter", game.filterChosen() ? "yes" : "no", game.filterChosen()));
-        boolean running = Game.running();
+        boolean running = game.running() != null;
         facts.add(new Fact("Delver running", running ? "yes" : "no", true));
         return facts;
     }
@@ -441,7 +448,7 @@ public final class App {
     // ---- The window -------------------------------------------------------------------------------
 
     private static final int STEPS = 200;
-    private static final String[] PAGES = {"Setup", "Minecraft texture packs", "HD settings"};
+    private static final String[] PAGES = {"Play", "Setup", "Minecraft texture packs", "HD settings"};
 
     private Game game;
     private JFrame frame;
@@ -508,9 +515,10 @@ public final class App {
         top.add(barRow, BorderLayout.SOUTH);
 
         pages = clear(new CardLayout());
-        pages.add(setupPage(), "0");
-        pages.add(packPage(), "1");
-        pages.add(settingsPage(), "2");
+        pages.add(playPage(), "0");
+        pages.add(setupPage(), "1");
+        pages.add(packPage(), "2");
+        pages.add(settingsPage(), "3");
 
         root.add(top, BorderLayout.NORTH);
         root.add(pages, BorderLayout.CENTER);
@@ -521,9 +529,14 @@ public final class App {
         select(0);
         refresh();
         frame.setVisible(true);
+        // The Play page follows the game: whether it runs, and what it needs.
+        new javax.swing.Timer(4000, e -> {
+            if (page == 0 && !busy && frame.isShowing()) refreshPlay();
+        }).start();
     }
 
     private void select(int page) {
+        this.page = page;
         ((CardLayout) pages.getLayout()).show(pages, String.valueOf(page));
         for (int i = 0; i < pageButtons.size(); i++) pageButtons.get(i).setChosen(i == page);
     }
@@ -560,10 +573,11 @@ public final class App {
             say("Choose the folder that holds delver.jar first.", JOptionPane.WARNING_MESSAGE);
             return;
         }
-        if (needsGameClosed && Game.running()) {
-            say("Delver is running. Close it first, then try again.", JOptionPane.WARNING_MESSAGE);
+        if (needsGameClosed && game.running() != null) {
+            say("Delver is running. Close it first, then try again, or use Restart Delver on the Play page.", JOptionPane.WARNING_MESSAGE);
             return;
         }
+        busy = true;
         for (JButton each : buttons) each.setEnabled(false);
         working.setText(doing + "...");
         new SwingWorker<Void, Void>() {
@@ -581,6 +595,7 @@ public final class App {
 
             @Override
             protected void done() {
+                busy = false;
                 for (JButton each : buttons) each.setEnabled(true);
                 working.setText(problem == null ? doing + ": done" : " ");
                 refresh();
@@ -590,9 +605,368 @@ public final class App {
     }
 
     private void refresh() {
+        refreshPlay();
         refreshFacts();
         refreshPacks();
         refreshSettings();
+    }
+
+    // ---- Play -----------------------------------------------------------------------------------------
+
+    private int page;
+    private volatile boolean busy;
+    /**
+     * Mods switched on or off here while the game runs. The game writes its own list back as it plays,
+     * so they wait here, and are written once it is closed (Restart Delver does that).
+     */
+    private final Map<String, Boolean> waiting = java.util.Collections.synchronizedMap(new LinkedHashMap<String, Boolean>());
+    private JLabel headline, running;
+    private JPanel noteList, lookList, modList;
+    private Flat playButton;
+    private JLabel playSays;
+    private String shownMods = "";
+    private boolean playRefreshing;
+
+    /** Everything the Play page shows, worked out away from the window's thread. */
+    private static final class PlayState {
+        List<Mods.Mod> mods;
+        List<Mods.Note> notes;
+        Game.Running game;
+        List<String> reasons;
+        String by;
+    }
+
+    private Component playPage() {
+        headline = label(" ", TEXT, Font.BOLD, 17f);
+        running = label(" ", DIM, Font.PLAIN, 12.5f);
+        noteList = clear(null);
+        noteList.setLayout(new BoxLayout(noteList, BoxLayout.Y_AXIS));
+        JPanel status = clear(new BorderLayout(0, 6));
+        JPanel heads = clear(new BorderLayout(0, 2));
+        heads.add(headline, BorderLayout.NORTH);
+        heads.add(running, BorderLayout.SOUTH);
+        status.add(heads, BorderLayout.NORTH);
+        status.add(noteList, BorderLayout.CENTER);
+
+        lookList = clear(null);
+        lookList.setLayout(new BoxLayout(lookList, BoxLayout.Y_AXIS));
+        modList = clear(null);
+        modList.setLayout(new BoxLayout(modList, BoxLayout.Y_AXIS));
+        JScrollPane looks = scroll(lookList, CARD);
+        JScrollPane others = scroll(modList, CARD);
+        JPanel choices = clear(new java.awt.GridLayout(1, 2, 12, 0));
+        choices.add(titled("Look", looks));
+        choices.add(titled("Other mods", others));
+
+        playButton = new Flat("Play", true);
+        playButton.setFont(font(Font.BOLD, 15f));
+        playButton.addActionListener(e -> play());
+        buttons.add(playButton);
+        JPanel holder = clear(new BorderLayout());
+        holder.setPreferredSize(new Dimension(220, 44));
+        holder.add(playButton, BorderLayout.CENTER);
+        playSays = label(" ", DIM, Font.PLAIN, 12.5f);
+        JPanel foot = clear(new BorderLayout(14, 0));
+        foot.add(holder, BorderLayout.WEST);
+        foot.add(playSays, BorderLayout.CENTER);
+
+        JPanel page = clear(new BorderLayout(0, 12));
+        page.add(titled("Status", status), BorderLayout.NORTH);
+        page.add(choices, BorderLayout.CENTER);
+        page.add(foot, BorderLayout.SOUTH);
+        return page;
+    }
+
+    /** Whether a mod is on: as waiting here, else as the game's list has it; null when it isn't in the list. */
+    private Boolean isOn(String key) {
+        Boolean wanted = waiting.get(key);
+        return wanted != null ? wanted : game.modSwitches().containsKey(key) ? game.modSwitches().get(key) : Boolean.TRUE;
+    }
+
+    /** Switches a mod on or off: at once when the game is closed, otherwise once it is restarted. */
+    private void switchMod(String key, boolean on) {
+        try {
+            if (game.running() != null) waiting.put(key, on);
+            else {
+                waiting.remove(key);
+                game.setModEnabled(key, on);
+            }
+        } catch (IOException problem) {
+            say(problem.getMessage(), JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    /** Makes a converted pack the look, or Delver's own textures for null. */
+    private void chooseLook(String packKey) {
+        List<Mods.Mod> mods = Mods.all(game, waiting);
+        Mods.Mod pack = packKey == null ? null : Mods.find(mods, packKey);
+        for (Map.Entry<String, Boolean> each : Mods.switchesFor(mods, pack).entrySet()) switchMod(each.getKey(), each.getValue());
+        refresh();
+    }
+
+    private void refreshPlay() {
+        if (headline == null || playRefreshing) return;
+        playRefreshing = true;
+        final Game asked = game;
+        new SwingWorker<PlayState, Void>() {
+            @Override
+            protected PlayState doInBackground() {
+                PlayState state = new PlayState();
+                if (!asked.found()) return state;
+                state.mods = Mods.all(asked, new LinkedHashMap<String, Boolean>(waiting));
+                state.notes = Mods.check(asked, state.mods);
+                state.game = asked.running();
+                state.reasons = state.game == null ? new ArrayList<String>()
+                        : Mods.restartReasons(asked, state.mods, state.game.started, !waiting.isEmpty());
+                state.by = asked.launchedBy();
+                return state;
+            }
+
+            @Override
+            protected void done() {
+                playRefreshing = false;
+                try {
+                    if (asked == game) showPlay(get());
+                } catch (Exception problem) {
+                    headline.setText("Couldn't look at the game: " + problem.getMessage());
+                }
+            }
+        }.execute();
+    }
+
+    private void showPlay(PlayState state) {
+        if (state.mods == null) {
+            headline.setForeground(WANTING);
+            headline.setText("Delver isn't in this folder");
+            running.setText("Choose the folder that holds delver.jar, at the top.");
+            noteList.removeAll();
+            lookList.removeAll();
+            modList.removeAll();
+            shownMods = "";
+            playButton.setText("Play");
+            playSays.setText(" ");
+            return;
+        }
+        int problems = 0, fixes = 0;
+        for (Mods.Note note : state.notes) {
+            if (note.kind == Mods.Kind.PROBLEM) problems++;
+            else if (note.kind == Mods.Kind.FIX) fixes++;
+        }
+        headline.setForeground(problems > 0 ? WANTING : GOOD);
+        String things = fixes == 1 ? "one thing" : fixes + " things";
+        headline.setText(problems > 0 ? problems + (problems == 1 ? " thing" : " things") + " for you to look at"
+                : fixes == 0 ? (state.game == null ? "Ready to play" : "All set")
+                : state.game == null || !state.reasons.isEmpty() ? "Ready. Play puts " + things + " right first:"
+                : "All set. Next time it starts, Play puts " + things + " right first:");
+        if (state.game == null) running.setText("Delver isn't running.");
+        else {
+            String since = new java.text.SimpleDateFormat("h:mm a").format(new java.util.Date(state.game.started));
+            running.setText("Delver is running (since " + since + ")" + (state.reasons.isEmpty()
+                    ? ", showing everything chosen here." : ". It needs a restart to show this: " + String.join("; ", state.reasons) + "."));
+        }
+        running.setForeground(state.game != null && !state.reasons.isEmpty() ? WANTING : DIM);
+
+        noteList.removeAll();
+        for (Mods.Note note : state.notes) {
+            Color colour = note.kind == Mods.Kind.PROBLEM ? WANTING : note.kind == Mods.Kind.FIX ? ACCENT_HOT : DIM;
+            noteList.add(noteRow(note.text, colour));
+        }
+        noteList.revalidate();
+        noteList.repaint();
+
+        // The choices are only made again when the mods themselves change, not under the pointer.
+        StringBuilder sign = new StringBuilder();
+        for (Mods.Mod mod : state.mods) sign.append(mod.key).append(mod.on).append(mod.missing()).append('|');
+        if (!sign.toString().equals(shownMods)) {
+            shownMods = sign.toString();
+            showChoices(state.mods);
+        }
+
+        if (state.game == null) {
+            playButton.setText("Play");
+            playSays.setText("Starts Delver through " + state.by + (fixes > 0 ? ", after putting the things above right." : "."));
+        } else if (!state.reasons.isEmpty()) {
+            playButton.setText("Restart Delver");
+            playSays.setText("Closes Delver, puts in what it needs, and starts it again.");
+        } else {
+            playButton.setText("Delver is running");
+            playSays.setText("HD settings change as it runs. Mods chosen here wait until it restarts.");
+        }
+    }
+
+    private JPanel noteRow(String text, final Color colour) {
+        JPanel row = clear(new BorderLayout(10, 0));
+        JComponent dot = new JComponent() {
+            @Override
+            protected void paintComponent(Graphics g0) {
+                Graphics2D g = smooth(g0);
+                g.setColor(colour);
+                g.fillOval(0, 5, 8, 8);
+                g.dispose();
+            }
+        };
+        dot.setPreferredSize(new Dimension(8, 14));
+        JPanel dotHolder = clear(new BorderLayout());
+        dotHolder.add(dot, BorderLayout.NORTH);
+        row.add(dotHolder, BorderLayout.WEST);
+        row.add(words(text, colour == DIM ? DIM : TEXT), BorderLayout.CENTER);
+        row.setBorder(BorderFactory.createEmptyBorder(3, 0, 3, 0));
+        row.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return row;
+    }
+
+    private void showChoices(List<Mods.Mod> mods) {
+        lookList.removeAll();
+        modList.removeAll();
+        Mods.Mod look = Mods.look(mods);
+        Mods.Mod maps = Mods.find(mods, Mods.MAPS);
+        Mods.Mod hd = Mods.find(mods, Game.HD_MOD);
+        final JCheckBox effects = tick("HD Delver effects", hd == null || hd.on);
+        effects.setFont(font(Font.BOLD, 13f));
+        effects.addActionListener(e -> {
+            switchMod(Game.HD_MOD, effects.isSelected());
+            refresh();
+        });
+        lookList.add(left(effects));
+        lookList.add(left(hint("Lighting, water, lava, ice and the rest. Tune them on the HD settings page.")));
+        JLabel textures = label("TEXTURES (ONE AT A TIME)", DIM, Font.BOLD, 11f);
+        textures.setBorder(BorderFactory.createEmptyBorder(10, 0, 4, 0));
+        lookList.add(left(textures));
+
+        javax.swing.ButtonGroup group = new javax.swing.ButtonGroup();
+        lookList.add(choice(group, "Delver's own textures", look == null, maps != null
+                ? "With relief and shine from HD-Maps." : "Make maps for them on the texture packs page for relief and shine.", null));
+        java.text.SimpleDateFormat day = new java.text.SimpleDateFormat("d MMM yyyy");
+        for (Mods.Mod mod : Mods.sorted(mods)) {
+            if (!mod.pack || mod.missing()) continue;
+            String when = day.format(new java.util.Date(new File(mod.folder, "mcpack2delver-report.txt").lastModified()));
+            lookList.add(choice(group, mod.name, mod == look, "Minecraft pack, converted " + when + ".", mod.key));
+        }
+
+        int shown = 0;
+        for (final Mods.Mod mod : Mods.sorted(mods)) {
+            if (mod.isLook() || mod.isHd()) continue;
+            String tags = (mod.workshop ? "Workshop" : "mods\\" + mod.folder.getName()) + (mod.code ? ", runs code" : "")
+                    + (mod.missing() ? ", folder gone" : "");
+            final JCheckBox box = tick(mod.name, mod.on);
+            box.setToolTipText(mod.folder.getPath());
+            box.addActionListener(e -> {
+                switchMod(mod.key, box.isSelected());
+                refresh();
+            });
+            modList.add(left(box));
+            modList.add(left(hint(tags)));
+            shown++;
+        }
+        if (shown == 0) modList.add(left(hint("No other mods. Mods from the Steam Workshop show here once you subscribe.")));
+        lookList.revalidate();
+        lookList.repaint();
+        modList.revalidate();
+        modList.repaint();
+    }
+
+    private Component choice(javax.swing.ButtonGroup group, String name, boolean chosen, String says, final String key) {
+        javax.swing.JRadioButton made = new javax.swing.JRadioButton(name, chosen);
+        made.setOpaque(false);
+        made.setForeground(TEXT);
+        made.setFont(font(Font.PLAIN, 13f));
+        made.setFocusPainted(false);
+        made.addActionListener(e -> chooseLook(key));
+        group.add(made);
+        JPanel both = clear(new BorderLayout());
+        both.add(made, BorderLayout.NORTH);
+        both.add(hint(says), BorderLayout.CENTER);
+        return left(both);
+    }
+
+    private static JLabel hint(String text) {
+        JLabel made = label(text, DIM, Font.PLAIN, 11.5f);
+        made.setBorder(BorderFactory.createEmptyBorder(0, 24, 4, 0));
+        return made;
+    }
+
+    private static JComponent left(JComponent c) {
+        c.setAlignmentX(Component.LEFT_ALIGNMENT);
+        c.setMaximumSize(new Dimension(Integer.MAX_VALUE, c.getPreferredSize().height));
+        return c;
+    }
+
+    /** Play, or restart the game so it shows what is chosen here. */
+    private void play() {
+        if (!game.found()) {
+            say("Choose the folder that holds delver.jar first.", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        game.lookAgain();
+        final Game.Running was = game.running();
+        if (was != null) {
+            List<String> reasons = Mods.restartReasons(game, Mods.all(game, waiting), was.started, !waiting.isEmpty());
+            if (reasons.isEmpty()) {
+                say("Delver is running and shows everything chosen here.", JOptionPane.INFORMATION_MESSAGE);
+                return;
+            }
+            int answer = JOptionPane.showConfirmDialog(frame, "Delver needs a restart to show this:\n  " + String.join("\n  ", reasons)
+                    + "\n\nRestart it now? It is asked to close as its own close button would, so anything since\n"
+                    + "you last saved (by taking the stairs) may be lost.", "DelverHD", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+            if (answer != JOptionPane.OK_OPTION) return;
+        }
+        work(was != null ? "Restarting Delver" : "Starting Delver", false, () -> {
+            if (was != null) close(was);
+            prepare(game, waiting);
+            game.launch();
+        });
+    }
+
+    /** Closes the running game, asking to end it if it won't close by itself. */
+    private void close(Game.Running was) throws Exception {
+        game.stop(was, false);
+        if (!waitClosed(15000)) {
+            final boolean[] force = new boolean[1];
+            SwingUtilities.invokeAndWait(() -> force[0] = JOptionPane.showConfirmDialog(frame,
+                    "Delver hasn't closed. End it now? Anything since you last saved is lost.", "DelverHD",
+                    JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION);
+            if (!force[0]) throw new IOException("Delver is still running, so nothing was changed.");
+            Game.Running still = game.running();
+            if (still != null) game.stop(still, true);
+            if (!waitClosed(8000)) throw new IOException("Delver could not be closed. Close it yourself, then press Play.");
+        }
+        Thread.sleep(1000);   // for the files it held to be let go
+    }
+
+    private boolean waitClosed(long within) throws InterruptedException {
+        long until = System.currentTimeMillis() + within;
+        while (System.currentTimeMillis() < until) {
+            Thread.sleep(500);
+            game.lookAgain();
+            if (game.running() == null) return true;
+        }
+        return false;
+    }
+
+    /**
+     * With the game closed: writes the mods chosen, puts right what Play said it would (one texture
+     * pack, HD-Maps only with Delver's own textures, gone mods switched off), and, with HD Delver on,
+     * installs or updates the loader and the mod and chooses the HD filter.
+     */
+    static void prepare(Game game, Map<String, Boolean> waiting) throws IOException {
+        Map<String, Boolean> chosen;
+        synchronized (waiting) {
+            chosen = new LinkedHashMap<String, Boolean>(waiting);
+            waiting.clear();
+        }
+        for (Map.Entry<String, Boolean> each : chosen.entrySet()) game.setModEnabled(each.getKey(), each.getValue());
+        List<Mods.Mod> mods = Mods.all(game, new LinkedHashMap<String, Boolean>());
+        for (Map.Entry<String, Boolean> each : Mods.switchesFor(mods, Mods.look(mods)).entrySet()) {
+            game.setModEnabled(each.getKey(), each.getValue());
+        }
+        for (Mods.Mod mod : mods) if (mod.on && mod.missing()) game.setModEnabled(mod.key, false);
+        Mods.Mod hd = Mods.find(mods, Game.HD_MOD);
+        if (hd == null || hd.on) {
+            if (!game.loaderCurrent()) game.installLoader();
+            if (!Game.payloadVersion().equals(game.hdVersion())) game.installHd();
+            game.setModEnabled(Game.HD_MOD, true);
+            if (!game.filterChosen()) game.chooseFilter();
+        }
     }
 
     // ---- Setup --------------------------------------------------------------------------------------
@@ -826,14 +1200,9 @@ public final class App {
                 // The converter leaves a report in each mod it writes.
                 if (!mod.isDirectory() || !new File(mod, "mcpack2delver-report.txt").isFile()) continue;
                 final String key = "mods/" + mod.getName();
-                final JCheckBox box = tick(mod.getName(), game.modEnabled(key));
-                box.addActionListener(e -> {
-                    try {
-                        game.setModEnabled(key, box.isSelected());
-                    } catch (IOException problem) {
-                        say(problem.getMessage(), JOptionPane.ERROR_MESSAGE);
-                    }
-                });
+                final JCheckBox box = tick(mod.getName(), Boolean.TRUE.equals(isOn(key)));
+                // One pack at a time, as on the Play page: ticking one puts the others away.
+                box.addActionListener(e -> chooseLook(box.isSelected() ? key : null));
                 packList.add(box);
                 shown++;
             }

@@ -120,6 +120,16 @@ were made from. Maps made from the game's art stay on your PC; they are not part
 
 One window that does what the scripts here do, for people who don't have a developer kit installed.
 
+- **Play**: the page it opens on. Choose the look (HD Delver's effects on or off, and Delver's own textures or
+  one converted pack; only one pack can show, so choosing one puts the others away, and HD-Maps goes on only
+  with Delver's own textures, which its maps are made for) and tick the other mods, the Workshop's included.
+  It checks the set: two mods that replace the same pictures, a mod in the game's list whose folder is gone,
+  mods that run their own code, an HD Delver or loader older than the app's, the HD filter not chosen. What it
+  can put right, Play puts right before starting the game (through Steam when the game came from Steam).
+  It follows the game as it runs: it knows when Delver isn't showing what is chosen (new code, a pack converted
+  again, mods switched while it ran) and offers Restart Delver, which closes the game as its own close button
+  would, puts the changes in and starts it again. Mods switched while the game runs wait until then, because
+  the game writes its own list back as it plays.
 - **Setup**: installs the code mod loader into Delver (keeping the untouched jar as `delver.jar.original`), installs
   the HD Delver mod, switches it on in the game's Mods list, and chooses the HD filter with post processing on. It
   says what is and isn't in place, including when a game update has removed the loader.
@@ -144,7 +154,8 @@ Close Delver, and anything else that has `delver.jar` open, before installing or
 
 Every job is also a command, which is how the app is tested:
 
-    java -jar DelverHD.jar [--game <folder>] status
+    java -jar DelverHD.jar [--game <folder>] status        (and what Play would put right)
+    java -jar DelverHD.jar play                            (puts right what it can, then starts the game)
     java -jar DelverHD.jar install | install-loader | remove-loader | install-mod | remove-mod
     java -jar DelverHD.jar preset low|medium|high
     java -jar DelverHD.jar set c_mist=0.2 c_wet=0

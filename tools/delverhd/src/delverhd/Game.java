@@ -10,6 +10,12 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.jar.Attributes;
 import java.util.jar.JarFile;
 import java.util.jar.Manifest;
@@ -48,20 +54,128 @@ final class Game {
         return new File(folder, "mods/HDDelver");
     }
 
-    /** Whether Delver itself seems to be running. Only known on Windows; elsewhere the answer is no. */
-    static boolean running() {
+    // ---- The game as it runs -------------------------------------------------------------------------
+
+    /** Delver running from this folder: its processes, and when the first of them started. */
+    static final class Running {
+        final List<Long> processes;
+        final long started;
+
+        Running(List<Long> processes, long started) {
+            this.processes = processes;
+            this.started = started;
+        }
+    }
+
+    private Running seen;
+    private long seenAt;
+
+    /**
+     * Delver running from this folder, or null. The game runs as Java ("javaw -jar delver.jar"), started
+     * by delver.exe or Steam, so it is found by its command line. Windows is asked again after a few
+     * seconds, or at once after lookAgain(); elsewhere the game is never found.
+     */
+    synchronized Running running() {
+        if (System.currentTimeMillis() - seenAt < 4500) return seen;
+        seen = findRunning();
+        seenAt = System.currentTimeMillis();
+        return seen;
+    }
+
+    /** Ask Windows again next time, rather than going by what was seen a moment ago. */
+    synchronized void lookAgain() {
+        seenAt = 0;
+    }
+
+    private Running findRunning() {
+        if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")) return null;
         try {
-            Process list = new ProcessBuilder("tasklist", "/FI", "IMAGENAME eq delver.exe", "/NH").redirectErrorStream(true).start();
-            BufferedReader reader = new BufferedReader(new InputStreamReader(list.getInputStream()));
-            boolean seen = false;
+            String script = "Get-CimInstance Win32_Process -Filter \"Name='javaw.exe' OR Name='java.exe' OR Name='delver.exe'\" | "
+                    + "ForEach-Object { '' + $_.ProcessId + '|' + ([DateTimeOffset]$_.CreationDate).ToUnixTimeMilliseconds() + '|' "
+                    + "+ $_.ExecutablePath + '|' + $_.CommandLine }";
+            String encoded = java.util.Base64.getEncoder().encodeToString(script.getBytes("UTF-16LE"));
+            Process list = new ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded)
+                    .redirectErrorStream(true).start();
+            list.getOutputStream().close();
+            BufferedReader reader = new BufferedReader(new InputStreamReader(list.getInputStream(), "UTF-8"));
+            String here = plain(folder.getAbsolutePath());
+            Pattern game = Pattern.compile("-jar\\s+\"?" + Pattern.quote(here + "/delver.jar") + "\"?(\\s.*)?$");
+            List<Long> processes = new ArrayList<Long>();
+            long started = Long.MAX_VALUE;
             for (String line = reader.readLine(); line != null; line = reader.readLine()) {
-                if (line.toLowerCase().contains("delver.exe")) seen = true;
+                String[] parts = line.split("\\|", 4);
+                if (parts.length < 4) continue;
+                String exe = plain(parts[2]), command = plain(parts[3]);
+                if (!exe.equals(here + "/delver.exe") && !game.matcher(command).find()) continue;
+                try {
+                    processes.add(Long.valueOf(parts[0].trim()));
+                    started = Math.min(started, Long.parseLong(parts[1].trim()));
+                } catch (NumberFormatException odd) {
+                    // Not a line about a process.
+                }
             }
             list.waitFor();
-            return seen;
+            return processes.isEmpty() ? null : new Running(processes, started);
         } catch (Exception unknown) {
-            return false;
+            return null;
         }
+    }
+
+    private static String plain(String path) {
+        return path == null ? "" : path.replace('\\', '/').toLowerCase(Locale.ROOT).trim();
+    }
+
+    /** Asks the game to close, as its window's close button does; forced, it is ended at once. */
+    void stop(Running game, boolean forced) throws IOException {
+        for (Long process : game.processes) {
+            List<String> command = new ArrayList<String>(Arrays.asList("taskkill", "/T", "/PID", String.valueOf(process)));
+            if (forced) command.add(1, "/F");
+            try {
+                new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(new File("NUL"))).start().waitFor();
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        lookAgain();
+    }
+
+    /** How the game is started: through Steam when it came from Steam, so the Workshop and overlay work. */
+    String launchedBy() {
+        return steamId() != null ? "Steam" : new File(folder, "delver.exe").isFile() ? "delver.exe" : "Java";
+    }
+
+    void launch() throws IOException {
+        String id = steamId();
+        ProcessBuilder start;
+        if (id != null) start = new ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", "steam://rungameid/" + id);
+        else if (new File(folder, "delver.exe").isFile()) start = new ProcessBuilder(new File(folder, "delver.exe").getPath());
+        else {
+            File java = new File(folder, "jre-x64-windows/bin/javaw.exe");
+            start = new ProcessBuilder(java.isFile() ? java.getPath() : "javaw", "-jar", "delver.jar");
+        }
+        start.directory(folder).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.to(new File("NUL"))).start();
+        lookAgain();
+    }
+
+    /** The game's Steam number, when this copy is Steam's. */
+    private String steamId() {
+        File id = new File(folder, "steam_appid.txt");
+        if (!id.isFile() || !plain(folder.getAbsolutePath()).contains("/steamapps/")) return null;
+        try {
+            String number = read(id).trim();
+            return number.matches("\\d+") ? number : null;
+        } catch (IOException unreadable) {
+            return null;
+        }
+    }
+
+    /** Where Steam keeps the Workshop mods for this copy, or null. */
+    File workshopFolder() {
+        String id = steamId();
+        File common = folder.getAbsoluteFile().getParentFile();
+        if (id == null || common == null || common.getParentFile() == null) return null;
+        File shared = new File(common.getParentFile(), "workshop" + File.separator + "content" + File.separator + id);
+        return shared.isDirectory() ? shared : null;
     }
 
     // ---- The code mod loader ----------------------------------------------------------------------
@@ -236,24 +350,35 @@ final class Game {
 
     /** The game treats a mod it has no line for as switched on. */
     boolean modEnabled(String mod) {
+        Boolean on = modSwitches().get(mod);
+        return on == null || on;
+    }
+
+    /** Every line of the game's list of mods: the mod as the list names it, and whether it is on. */
+    Map<String, Boolean> modSwitches() {
+        Map<String, Boolean> switches = new LinkedHashMap<String, Boolean>();
         try {
-            if (!modList().isFile()) return true;
-            Matcher line = Pattern.compile(Pattern.quote("\"" + mod + "\"") + "\\s*:\\s*(true|false)").matcher(read(modList()));
-            return !line.find() || line.group(1).equals("true");
+            if (!modList().isFile()) return switches;
+            Matcher line = Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"\\s*:\\s*(true|false)").matcher(read(modList()));
+            while (line.find()) switches.put(line.group(1).replace("\\\\", "\\"), line.group(2).equals("true"));
         } catch (IOException unreadable) {
-            return true;
+            // As if there were no list: everything on.
         }
+        return switches;
     }
 
     void setModEnabled(String mod, boolean enabled) throws IOException {
         File list = modList();
+        String quoted = "\"" + mod.replace("\\", "\\\\") + "\"";
         if (!list.isFile()) {
             if (enabled) return;
             list.getParentFile().mkdirs();
-            write(list, "{\n\"modsEnabled\": {\n    \"" + mod + "\": false\n}\n}");
+            write(list, "{\n\"modsEnabled\": {\n    " + quoted + ": false\n}\n}");
             return;
         }
-        write(list, withValue(read(list), "\"modsEnabled\"\\s*:\\s*\\{", "\"" + mod + "\"", String.valueOf(enabled), "    "));
+        String before = read(list);
+        String after = withValue(before, "\"modsEnabled\"\\s*:\\s*\\{", quoted, String.valueOf(enabled), "    ");
+        if (!after.equals(before)) write(list, after);
     }
 
     /** Whether post processing is on with the HD filter chosen, which the filter's effects need. */
