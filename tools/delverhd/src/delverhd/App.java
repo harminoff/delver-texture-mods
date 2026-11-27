@@ -906,7 +906,8 @@ public final class App {
                 return;
             }
             int answer = JOptionPane.showConfirmDialog(frame, "Delver needs a restart to show this:\n  " + String.join("\n  ", reasons)
-                    + "\n\nRestart it now? It is asked to close as its own close button would, so anything since\n"
+                    + "\n\nRestart it now? Delver is asked to close (and you're asked before it is ended if it\n"
+                    + "won't), so anything since "
                     + "you last saved (by taking the stairs) may be lost.", "DelverHD", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
             if (answer != JOptionPane.OK_OPTION) return;
         }
