@@ -18,7 +18,7 @@ import java.lang.reflect.Field;
  *
  *   HDDELVER_ROOM=1                 make the room
  *   HDDELVER_VIEW=name              where to look from: hall (default), torch, pool, pillar, ledge, lamp,
- *                                   figures, backlit, lava, fire
+ *                                   figures, backlit, lava, fire, waterfall, lavafall, ice
  *   HDDELVER_VIEW=all               each view in turn, one to a picture (with HDDELVER_SHOT)
  *   HDDELVER_VIEW=x,y,h,x,y,h       or the eye's place and the place it looks at, in tiles (h is height)
  *
@@ -27,7 +27,9 @@ import java.lang.reflect.Field;
  *   side, a low beam in the north-west corner, a pool of lava in the south-west corner, a fire burning
  *   on the floor to the north-east, torches on
  *   the west and north walls and a white one on the south, a blue lamp over the ledge, and a few
- *   monsters and items standing about as pictures (they do nothing).
+ *   monsters and items standing about as pictures (they do nothing). North of the pool a raised pool
+ *   spills into it, and north of the lava raised lava spills into that: a waterfall and a lava fall. A
+ *   slime wades round the pool, leaving ripples. The ledge is ice from the Cold area, with its walls.
  */
 final class TestRoom {
     static final int WIDTH = 18;
@@ -45,10 +47,15 @@ final class TestRoom {
         {8.5f, 5.6f, 0.0f, 8.5f, 2.2f, 0.0f},        // backlit: a monster with the north torch behind it
         {5.2f, 9.0f, 0.5f, 2.0f, 12.0f, -0.6f},      // lava: the lava pool in its corner
         {12.5f, 6.2f, 0.0f, 12.5f, 3.5f, -0.1f},     // fire: the fire burning on the floor
+        {8.5f, 10.4f, 0.3f, 8.5f, 5.6f, 0.0f},       // waterfall: the fall into the pool
+        {4.6f, 12.3f, 0.4f, 1.5f, 10.4f, -0.1f},     // lavafall: the fall into the lava
+        {15.2f, 2.6f, 0.45f, 15.5f, 10.0f, 0.2f},    // ice: along the icy ledge towards the lamp
     };
-    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire"};
+    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice"};
 
     private boolean built;
+    /** A figure that wades round the pool, for ripples. */
+    private static Sprite wader;
     private float turned;
     private float[] view;
     private final boolean cycle;
@@ -107,6 +114,11 @@ final class TestRoom {
             com.interrupt.dungeoneer.GameApplication.SetScreen(new BaseScreen());
             System.out.println("[HD Delver] the test room is up");
         }
+        if (wader != null) {
+            double t = System.nanoTime() / 1e9;
+            wader.x = 8.5f + 0.75f * (float) Math.sin(t * 0.7);
+            wader.y = 7.2f + 0.5f * (float) Math.sin(t * 1.1);
+        }
         PerspectiveCamera camera = GameManager.renderer.camera;
         // The game's axes are across, along, height; the camera's are across, height, along.
         camera.position.set(view[0], view[2], view[1]);
@@ -130,9 +142,23 @@ final class TestRoom {
                     tile.floorTex = 3;
                     tile.floorHeight = -0.62f;
                 }
-                if (x >= 14) tile.floorHeight = 0.0f;         // the ledge
+                if (x >= 14) {                                // the ledge, in the Cold area's ice
+                    tile.floorHeight = 0.0f;
+                    tile.floorTexAtlas = "cold";
+                    tile.floorTex = 12;
+                    tile.wallTexAtlas = "cold";
+                    tile.wallTex = 2;
+                }
                 if (x <= 3 && y <= 3) tile.ceilHeight = 0.6f; // the low beam
                 if (x <= 2 && y >= 11) tile.floorTex = 24;    // a pool of lava
+                if (x == 8 && y == 5) {                       // a raised pool spilling into the pool: a waterfall
+                    tile.floorTex = 3;
+                    tile.floorHeight = 0.55f;
+                }
+                if (x <= 2 && y == 10) {                      // and lava spilling into the lava
+                    tile.floorTex = 24;
+                    tile.floorHeight = 0.25f;
+                }
                 level.setTile(x, y, tile);
             }
         }
@@ -155,6 +181,7 @@ final class TestRoom {
         figure(level, 12.5f, 6.5f, "entities_undead", 0);
         figure(level, 6.0f, 10.0f, "item", 2);
         figure(level, 10.5f, 10.5f, "entities_cave", 0);
+        wader = figure(level, 8.5f, 7.2f, "entities_dungeon", 0);
 
         level.fogStart = 8f;
         level.fogEnd = 26f;
@@ -174,11 +201,12 @@ final class TestRoom {
     }
 
     /** A picture from one of the game's sheets, standing on the floor. */
-    private static void figure(Level level, float x, float y, String sheet, int picture) {
+    private static Sprite figure(Level level, float x, float y, String sheet, int picture) {
         Sprite sprite = new Sprite(x, y, 0.0f, picture);   // a figure stands with its middle half a tile above the floor
         sprite.spriteAtlas = sheet;
         sprite.updateDrawable();
         level.entities.add(sprite);
+        return sprite;
     }
 
     private static Torch torch(float x, float y, float height, Color colour) {

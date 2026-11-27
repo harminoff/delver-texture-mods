@@ -26,6 +26,12 @@ uniform vec2 u_canvas;
 uniform vec4 u_lens;
 uniform float u_softOn;
 
+// From the game, for each sheet it draws from: one over the sheet's width and height in pixels, and
+// how many pictures it has across.
+uniform float u_tex_width;
+uniform float u_tex_height;
+uniform int u_sprite_columns;
+
 varying vec4 v_color;
 varying vec2 v_texCoords;
 varying float v_fogFactor;
@@ -36,11 +42,69 @@ const float c_side = 0.9;      // how much brighter the side towards a torch is,
 const float c_rim = 0.7;       // how bright the rim is that a torch behind a figure gives it
 const float c_soft = 0.15;     // how far from a wall or floor, in tiles, see-through pictures (smoke, dust) start to fade; 0 is off
 const float c_round = 1.6;     // how rounded a picture is taken to be
+const float c_spriteSmooth = 1.0;  // how smooth monsters and items are: stepped diagonals rounded, pixels meeting smoothly; 0 is the game's hard pixels
+// The level's own light (its lamps and torches, baked in). How much of its colour it keeps: 1 is the
+// game's (orange torches, blue lamps), 0 makes it white. And its contrast: above 1, dim places grow
+// darker while well-lit ones stay as bright, so light falls off faster and shade is deeper, as in
+// daylight. The game hands a monster or item all its light as one colour, so here moving lights are
+// graded with the rest (on walls and floors they keep their own colour).
+const float c_lightColour = 1.0;
+const float c_lightContrast = 1.0;
+
+// The light, with the colour and contrast chosen above.
+vec3 graded(vec3 light) {
+    float amount = dot(light, vec3(0.299, 0.587, 0.114));
+    return mix(vec3(amount), light, c_lightColour) * pow(max(amount, 0.0001), c_lightContrast - 1.0);
+}
 
 // How far from the eye, straight ahead, a depth value is.
 float aheadOf(float depth) {
     float d = depth * 2.0 - 1.0;
     return 2.0 * u_lens.x * u_lens.y / (u_lens.y + u_lens.x - d * (u_lens.y - u_lens.x));
+}
+
+// Smoother pictures. Monsters and items are small pixel art drawn large, so a diagonal outline is a
+// staircase of big square steps. Each pixel's corner is looked at as Scale2x does: where the two pixels
+// beside that corner match each other and not this one (and the line doesn't stop there), the corner
+// is cut along the diagonal and takes their colour. Drawn at the screen's own resolution, staircases
+// become clean slants and outlines round off, while single pixels (an eye, a highlight) are kept.
+// Where two pixels meet in a straight line they are blended over one pixel of the screen. Colours are
+// blended weighted by how solid they are, so an outline against nothing doesn't darken.
+vec4 solidOf(vec4 c) { return vec4(c.rgb * c.a, c.a); }
+
+bool alike(vec4 a, vec4 b) {
+    vec4 d = abs(solidOf(a) - solidOf(b));
+    return d.r + d.g + d.b + d.a * 1.5 < 0.2;
+}
+
+vec4 spriteAt(vec2 at) {
+    vec4 plain = texture2D(u_texture, at);
+    if (c_spriteSmooth <= 0.0 || u_tex_width <= 0.0 || u_tex_height <= 0.0) return plain;
+    vec2 sheet = vec2(1.0 / u_tex_width, 1.0 / u_tex_height);
+    vec2 texel = at * sheet;
+    vec2 middle = floor(texel) + 0.5;
+    vec2 off = texel - middle;   // -0.5 to 0.5 across this pixel
+    // Only this picture's own pixels count: one beside it across the edge of its cell is another picture.
+    float wide = u_sprite_columns > 0 ? sheet.x / float(u_sprite_columns) : sheet.x;
+    float first = floor(texel.x / wide) * wide + 0.5, last = first + wide - 1.0;
+    vec2 toward = vec2(off.x >= 0.0 ? 1.0 : -1.0, off.y >= 0.0 ? 1.0 : -1.0);
+    vec2 sideAt = middle + vec2(toward.x, 0.0), backAt = middle - vec2(toward.x, 0.0);
+    vec4 e = plain;
+    vec4 a = (sideAt.x < first || sideAt.x > last) ? vec4(0.0) : texture2D(u_texture, sideAt / sheet);
+    vec4 aBack = (backAt.x < first || backAt.x > last) ? vec4(0.0) : texture2D(u_texture, backAt / sheet);
+    vec4 b = texture2D(u_texture, (middle + vec2(0.0, toward.y)) / sheet);
+    vec4 bBack = texture2D(u_texture, (middle - vec2(0.0, toward.y)) / sheet);
+
+    vec2 pixel = max(fwidth(texel), vec2(0.0001)) * 0.5 * c_spriteSmooth;   // half a screen pixel, in picture pixels
+    vec4 colour = solidOf(e);
+    colour = mix(colour, solidOf(a), smoothstep(0.5 - pixel.x, 0.5 + pixel.x, abs(off.x)));
+    colour = mix(colour, solidOf(b), smoothstep(0.5 - pixel.y, 0.5 + pixel.y, abs(off.y)));
+    if (alike(a, b) && !alike(a, e) && !alike(b, aBack) && !alike(a, bBack)) {
+        float pastDiagonal = abs(off.x) + abs(off.y) - 0.5;
+        float soft = (pixel.x + pixel.y) * 0.5;
+        colour = mix(colour, solidOf(mix(a, b, 0.5)), smoothstep(-soft, soft, pastDiagonal));
+    }
+    return vec4(colour.rgb / max(colour.a, 0.0001), colour.a);
 }
 
 float height(vec2 at) {
@@ -49,8 +113,8 @@ float height(vec2 at) {
 }
 
 void main() {
-    vec4 texel = texture2D(u_texture, v_texCoords);
-    vec4 color = v_color * texel;
+    vec4 texel = spriteAt(v_texCoords);
+    vec4 color = vec4(graded(v_color.rgb), v_color.a) * texel;
     if (color.a < 0.01) discard;
 
     if (u_FixedCount > 0.5) {

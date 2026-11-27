@@ -107,6 +107,9 @@ public final class Main implements Runnable {
             watchWater();
             watchWorld();
             shareFixedLights();
+            shareFalls();
+            trackRipples();
+            makeIceSlippery();
             reloadChangedShaders();
             if (testRoom != null) testRoom.everyFrame();
             else if (testLevel != null) lookAtWater();
@@ -329,13 +332,19 @@ public final class Main implements Runnable {
 
     // ---- Normal and shine maps from texture mods ------------------------------------------------------
 
-    private static final int NORMAL_UNIT = 7, SHINE_UNIT = 8;
+    private static final int NORMAL_UNIT = 7, SHINE_UNIT = 8, ICE_UNIT = 9;
     /** For each sheet of wall textures the game has loaded: its two maps, or an empty pair if it has none. */
     private final java.util.Map<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture[]> sheetMaps =
             new java.util.IdentityHashMap<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture[]>();
     private static final com.badlogic.gdx.graphics.Texture[] NO_MAPS = new com.badlogic.gdx.graphics.Texture[0];
     private final boolean mapsOff = "0".equals(System.getenv("HDDELVER_PBR"));
     private boolean worldHookFailed, mapsAnnounced;
+    /** For each sheet with maps: how rough its textures are, from 0 (polished) to 1 (rough stone). */
+    private final java.util.Map<com.badlogic.gdx.graphics.Texture, Float> sheetRough =
+            new java.util.IdentityHashMap<com.badlogic.gdx.graphics.Texture, Float>();
+    /** How rough the sheets drawn this frame are, for the filter's floor reflections; and which frame. */
+    private float roughThisFrame;
+    private long roughFrame = -1;
 
     /** Makes sure the game's shader for walls and floors is one that calls worldStarts. */
     private void watchWorld() {
@@ -357,11 +366,15 @@ public final class Main implements Runnable {
 
     /** Called as the game starts drawing walls and floors from a sheet: hands over that sheet's maps. */
     void worldStarts(ShaderProgram shader) {
+        addLavaLights();
+        shareSheet(shader);
         boolean on = false;
         if (!mapsOff && !worldHookFailed) {
             try {
                 com.badlogic.gdx.graphics.Texture[] maps = mapsOfBoundSheet();
                 if (maps.length == 2) {
+                    Float rough = sheetRough.get(boundSheet);
+                    noteRough(rough == null ? 0f : rough);
                     maps[0].bind(NORMAL_UNIT);
                     maps[1].bind(SHINE_UNIT);
                     Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0);
@@ -381,6 +394,7 @@ public final class Main implements Runnable {
         int bound = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_TEXTURE_BINDING_2D);
         for (com.interrupt.dungeoneer.gfx.TextureAtlas atlas : com.interrupt.dungeoneer.gfx.TextureAtlas.cachedRepeatingAtlases.values()) {
             if (atlas == null || atlas.texture == null || atlas.texture.getTextureObjectHandle() != bound) continue;
+            boundSheet = atlas.texture;
             com.badlogic.gdx.graphics.Texture[] maps = sheetMaps.get(atlas.texture);
             if (maps == null) {
                 // Making a texture binds it; that is done on a unit of our own so the game's sheet stays bound.
@@ -391,6 +405,7 @@ public final class Main implements Runnable {
                     Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0);
                 }
                 sheetMaps.put(atlas.texture, maps);
+                if (maps.length == 2) sheetRough.put(atlas.texture, roughness(atlas));
                 if (maps.length == 2 && !mapsAnnounced) {
                     mapsAnnounced = true;
                     System.out.println("[HD Delver] using normal and shine maps that came with a texture mod (" + atlas.filename + ")");
@@ -399,6 +414,85 @@ public final class Main implements Runnable {
             return maps;
         }
         return NO_MAPS;
+    }
+
+    private com.badlogic.gdx.graphics.Texture boundSheet;
+
+    /** The sheets already set to be read smoothly. */
+    private final java.util.Set<com.badlogic.gdx.graphics.Texture> smoothSheets = java.util.Collections.newSetFromMap(
+            new java.util.IdentityHashMap<com.badlogic.gdx.graphics.Texture, Boolean>());
+    private boolean sheetFailed;
+
+    /**
+     * For smoothing the pixels of textures (main.frag's c_texSmooth): tells the shader how big the sheet
+     * being drawn from is and how wide one texture of it is, and lets the sheet be read smoothly. The
+     * shader keeps each texture pixel crisp itself; read smoothly is only what lets it blend the line
+     * between two. Sheets of 3D models and the like aren't the game's sheets of walls and are left be.
+     */
+    private void shareSheet(ShaderProgram shader) {
+        if (sheetFailed || !shader.hasUniform("u_sheetSize")) return;
+        try {
+            int bound = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_TEXTURE_BINDING_2D);
+            for (com.interrupt.dungeoneer.gfx.TextureAtlas atlas : com.interrupt.dungeoneer.gfx.TextureAtlas.cachedRepeatingAtlases.values()) {
+                if (atlas == null || atlas.texture == null || atlas.texture.getTextureObjectHandle() != bound) continue;
+                if (smoothSheets.add(atlas.texture)) {
+                    atlas.texture.setFilter(com.badlogic.gdx.graphics.Texture.TextureFilter.Linear, com.badlogic.gdx.graphics.Texture.TextureFilter.Linear);
+                }
+                shader.setUniformf("u_sheetSize", atlas.texture.getWidth(), atlas.texture.getHeight(), atlas.spriteSize);
+                return;
+            }
+            shader.setUniformf("u_sheetSize", 0f, 0f, 0f);
+        } catch (Throwable problem) {
+            sheetFailed = true;
+            System.out.println("[HD Delver] texture pixels stay hard: " + problem);
+        }
+    }
+
+    private void noteRough(float rough) {
+        long frame = Gdx.graphics.getFrameId();
+        if (frame != roughFrame) {
+            roughFrame = frame;
+            roughThisFrame = 0f;
+        }
+        roughThisFrame = Math.max(roughThisFrame, rough);
+    }
+
+    /** How rough the floors drawn this frame are: 0 when none has maps that say. */
+    float floorRoughness() {
+        return roughFrame == Gdx.graphics.getFrameId() ? roughThisFrame : 0f;
+    }
+
+    /**
+     * How rough a sheet's textures are, from their shine map's smoothness (red) wherever the normal map
+     * says a texture has maps: 1 for the rough stone of most packs, 0 for polished ones.
+     */
+    private static float roughness(com.interrupt.dungeoneer.gfx.TextureAtlas atlas) {
+        String stem = atlas.filename.substring(0, atlas.filename.length() - 4);
+        FileHandle normalFile = com.interrupt.dungeoneer.game.Game.modManager.findFile(stem + "_n.png");
+        FileHandle shineFile = com.interrupt.dungeoneer.game.Game.modManager.findFile(stem + "_s.png");
+        if (normalFile == null || shineFile == null) return 0f;
+        Pixmap normal = new Pixmap(normalFile);
+        Pixmap shine = new Pixmap(shineFile);
+        try {
+            if (normal.getWidth() != shine.getWidth() || normal.getHeight() != shine.getHeight()) return 0f;
+            double smooth = 0;
+            long counted = 0;
+            for (int y = 0; y < normal.getHeight(); y += 2) {
+                for (int x = 0; x < normal.getWidth(); x += 2) {
+                    if ((normal.getPixel(x, y) & 0xff) < 128) continue;   // RGBA8888: alpha is the low byte
+                    smooth += ((shine.getPixel(x, y) >>> 24) & 0xff) / 255.0;
+                    counted++;
+                }
+            }
+            if (counted == 0) return 0f;
+            float mean = (float) (smooth / counted);
+            // Smoothness below about a third is rough stone, dirt, wood; above three quarters, polished.
+            float t = Math.min(Math.max((mean - 0.35f) / 0.4f, 0f), 1f);
+            return 1f - t * t * (3f - 2f * t);
+        } finally {
+            normal.dispose();
+            shine.dispose();
+        }
     }
 
     /** A sheet's maps are beside it in a mod: textures.png has textures_n.png and textures_s.png. */
@@ -464,6 +558,448 @@ public final class Main implements Runnable {
         } finally {
             map.dispose();
         }
+    }
+
+    // ---- Light from lava -----------------------------------------------------------------------------
+
+    /** Lava gathered into patches of up to three tiles by three: across, up, along, and how many tiles. */
+    private final com.badlogic.gdx.utils.FloatArray lavaPatches = new com.badlogic.gdx.utils.FloatArray();
+    private Level lavaLevel;
+    private int lavaAge;
+    private long lavaFrame = -1;
+    private boolean lavaFailed, lavaAnnounced;
+    private java.lang.reflect.Field gameLightsField;
+    private final Vector3 lavaWork = new Vector3();
+    private final int[] lavaPicked = new int[16];
+    /** Beyond this many tiles from the eye lava gives no light here. */
+    private static final float LAVA_REACH = 12f;
+
+    /**
+     * Lava glows, but the game gives it no light of its own: a room beside it is only as bright as the
+     * level's lamps make it. This hands the nearest patches of lava to the shaders as moving lights, in
+     * the places the game's own moving lights (a carried torch, fireballs) leave free, so walls, floors,
+     * monsters and items beside lava are lit by it pixel by pixel, and the light pulses with its cracks.
+     * Nothing is added to the level: the lights are written into the game's list of lights at the moment
+     * it hands that list to the shaders, once a frame, as walls start to be drawn.
+     */
+    private void addLavaLights() {
+        long frame = Gdx.graphics.getFrameId();
+        if (lavaFailed || frame == lavaFrame) return;
+        lavaFrame = frame;
+        try {
+            GlRenderer renderer = GameManager.renderer;
+            if (renderer == null || renderer.camera == null) return;
+            Level level = renderer.loadedLevel;
+            if (level != lavaLevel || ++lavaAge > 600) findLava(level);
+            float[] colours = GlRenderer.lightColors, places = GlRenderer.lightPositions;
+            int slots = Math.min(colours.length / 4, places.length / 3);
+            if (gameLightsField == null) {
+                gameLightsField = GlRenderer.class.getDeclaredField("usedLightPool");
+                gameLightsField.setAccessible(true);
+            }
+            int game = Math.min(((com.badlogic.gdx.utils.Array<?>) gameLightsField.get(null)).size, slots);
+            // What was written here last frame, past the game's own lights, goes.
+            for (int i = game * 4; i < slots * 4; i++) colours[i] = 0f;
+            float strength = tuned("c_lavaLight", 1f);
+            int room = Math.min(slots - game, lavaPicked.length);
+            if (strength <= 0f || room <= 0 || lavaPatches.size == 0) return;
+
+            // The nearest patches, and how far off the first one left out is, so that those near the end
+            // of the list fade as they go instead of going out at a stroke.
+            Vector3 eye = renderer.camera.position;
+            int picked = 0;
+            float cutoff = LAVA_REACH;
+            for (int pick = 0; pick <= room; pick++) {
+                int best = -1;
+                float bestDistance = LAVA_REACH;
+                for (int p = 0; p < lavaPatches.size; p += 4) {
+                    boolean taken = false;
+                    for (int k = 0; k < picked; k++) taken |= lavaPicked[k] == p;
+                    if (taken) continue;
+                    float d = eye.dst(lavaPatches.get(p), lavaPatches.get(p + 1), lavaPatches.get(p + 2));
+                    if (d < bestDistance) {
+                        bestDistance = d;
+                        best = p;
+                    }
+                }
+                if (best < 0) break;
+                if (pick == room) cutoff = bestDistance;
+                else lavaPicked[picked++] = best;
+            }
+            float t = GlRenderer.time;
+            for (int k = 0; k < picked; k++) {
+                int p = lavaPicked[k], slot = game + k;
+                float x = lavaPatches.get(p), up = lavaPatches.get(p + 1), y = lavaPatches.get(p + 2), tiles = lavaPatches.get(p + 3);
+                float fade = Math.max(0f, Math.min((cutoff - eye.dst(x, up, y)) / 3f, 1f));
+                // Pulses slowly as the cracks in the lava do (water.frag), each patch in its own time.
+                float seed = x * 3.7f + y * 5.3f;
+                float pulse = 1f + 0.12f * (float) Math.sin(t * 1.24f + seed) + 0.06f * (float) Math.sin(t * 2.71f + seed * 1.7f);
+                float bright = strength * Math.min(1.2f, 0.55f + 0.08f * tiles) * pulse * fade;
+                lavaWork.set(x, up, y).mul(renderer.camera.combined);
+                places[slot * 3] = lavaWork.x;
+                places[slot * 3 + 1] = lavaWork.y;
+                places[slot * 3 + 2] = lavaWork.z;
+                colours[slot * 4] = 1.0f * bright;
+                colours[slot * 4 + 1] = 0.42f * bright;
+                colours[slot * 4 + 2] = 0.12f * bright;
+                colours[slot * 4 + 3] = (2.4f + 0.3f * tiles) * 0.3333f;   // as the game gives a light's range
+            }
+            if (picked > 0) {
+                GlRenderer.usedLights = Math.max(GlRenderer.usedLights, game + picked);
+                if (!lavaAnnounced) {
+                    lavaAnnounced = true;
+                    System.out.println("[HD Delver] lava gives light (" + lavaPatches.size / 4 + " patches in this level)");
+                }
+            }
+        } catch (Throwable problem) {
+            lavaFailed = true;
+            System.out.println("[HD Delver] lava gives no light of its own: " + problem);
+        }
+    }
+
+    /** Finds a level's lava and gathers it into patches of up to three tiles by three. */
+    private void findLava(Level level) {
+        lavaLevel = level;
+        lavaAge = 0;
+        lavaPatches.clear();
+        if (level == null) return;
+        for (int by = 0; by < level.height; by += 3) {
+            for (int bx = 0; bx < level.width; bx += 3) {
+                float sumX = 0f, sumY = 0f, sumUp = 0f;
+                int count = 0;
+                for (int y = by; y < Math.min(by + 3, level.height); y++) {
+                    for (int x = bx; x < Math.min(bx + 3, level.width); x++) {
+                        Tile tile = level.getTileOrNull(x, y);
+                        if (!isLava(tile)) continue;
+                        sumX += x + 0.5f;
+                        sumY += y + 0.5f;
+                        sumUp += tile.floorHeight;
+                        count++;
+                    }
+                }
+                if (count == 0) continue;
+                // A little above the surface, so the floor round it is lit as well as the walls.
+                lavaPatches.add(sumX / count);
+                lavaPatches.add(sumUp / count + 0.35f);
+                lavaPatches.add(sumY / count);
+                lavaPatches.add(count);
+            }
+        }
+    }
+
+    // ---- Falls -------------------------------------------------------------------------------------
+
+    /** Every fall in the level, where it lands: across, up, along, and 1 for water or 2 for lava. */
+    private final com.badlogic.gdx.utils.FloatArray falls = new com.badlogic.gdx.utils.FloatArray();
+    private static final int FALLS = 8;
+    private final float[] fallAt = new float[FALLS * 4];
+    private final float[] spraySeen = new float[FALLS * 4];
+    private int fallCount, fallsAge;
+    private Level fallsLevel;
+    private boolean fallsAnnounced;
+
+    /**
+     * Where the nearest falls land, for the water shader (the pool under a fall churns) and the HD
+     * filter (spray). A fall is where a pool of water or lava stands higher than a tile beside it, and
+     * the game draws it spilling down the face between them.
+     */
+    private void shareFalls() {
+        GlRenderer renderer = GameManager.renderer;
+        if (renderer == null || renderer.camera == null) return;
+        Level level = renderer.loadedLevel;
+        if (level != fallsLevel || ++fallsAge > 600) findFalls(level);
+        Vector3 eye = renderer.camera.position;
+        fallCount = 0;
+        for (int pick = 0; pick < FALLS; pick++) {
+            int best = -1;
+            float bestDistance = 14f;
+            for (int p = 0; p < falls.size; p += 4) {
+                boolean taken = false;
+                for (int k = 0; k < fallCount; k++) {
+                    taken |= fallAt[k * 4] == falls.get(p) && fallAt[k * 4 + 1] == falls.get(p + 1) && fallAt[k * 4 + 2] == falls.get(p + 2);
+                }
+                if (taken) continue;
+                float d = eye.dst(falls.get(p), falls.get(p + 1), falls.get(p + 2));
+                if (d < bestDistance) {
+                    bestDistance = d;
+                    best = p;
+                }
+            }
+            if (best < 0) break;
+            for (int c = 0; c < 4; c++) fallAt[fallCount * 4 + c] = falls.get(best + c);
+            fallCount++;
+        }
+        if (fallCount > 0 && !fallsAnnounced) {
+            fallsAnnounced = true;
+            System.out.println("[HD Delver] falls churn the water below them (" + falls.size / 4 + " in this level)");
+        }
+    }
+
+    // ---- Ripples where things move in water -------------------------------------------------------
+
+    private static final int RIPPLES = 16;
+    /** The newest ripples: across, up, along, and when each started (on rippleClock). */
+    private final float[] rippleAt = new float[RIPPLES * 4];
+    private final float[] rippleSize = new float[RIPPLES];
+    private int rippleNext, rippleCount;
+    private final long rippleStart = System.nanoTime();
+    /** For each thing in water: where it last made a ripple, when, and whether it was in water. */
+    private final java.util.Map<com.interrupt.dungeoneer.entities.Entity, float[]> wading =
+            new java.util.IdentityHashMap<com.interrupt.dungeoneer.entities.Entity, float[]>();
+    private Level ripplesLevel;
+    private boolean ripplesAnnounced;
+
+    private float rippleClock() {
+        return ((System.nanoTime() - rippleStart) / 1e9f) % 1000f;
+    }
+
+    /**
+     * Watches everything that can be in water (you, monsters, items, things thrown) and makes a ripple
+     * where something goes in, a smaller one each time it moves a little way through the water, and a
+     * faint one now and then while it stands in it. The water shader spreads each into rings.
+     */
+    private void trackRipples() {
+        GlRenderer renderer = GameManager.renderer;
+        if (renderer == null || renderer.camera == null) return;
+        Level level = renderer.loadedLevel;
+        if (level != ripplesLevel) {
+            ripplesLevel = level;
+            wading.clear();
+            rippleCount = 0;
+        }
+        if (level == null) return;
+        float now = rippleClock();
+        Vector3 eye = renderer.camera.position;
+        com.interrupt.dungeoneer.game.Game game = GameManager.getGame();
+        if (game != null && game.player != null) watchWading(level, game.player, now, eye);
+        if (level.entities != null) {
+            for (int i = 0; i < level.entities.size; i++) watchWading(level, level.entities.get(i), now, eye);
+        }
+        // Forget what has gone, now and then.
+        if (wading.size() > 256) wading.clear();
+    }
+
+    private void watchWading(Level level, com.interrupt.dungeoneer.entities.Entity thing, float now, Vector3 eye) {
+        if (thing == null || !thing.isActive) return;
+        if (thing instanceof com.interrupt.dungeoneer.entities.Particle) return;
+        Tile tile = level.getTileOrNull((int) Math.floor(thing.x), (int) Math.floor(thing.y));
+        boolean in = tile != null && tile.data != null && tile.data.isWater && !isLava(tile)
+                && (thing.inwater || thing.z < tile.floorHeight + 0.65f);
+        float[] last = wading.get(thing);
+        if (!in) {
+            if (last != null) last[3] = 0f;
+            return;
+        }
+        if (eye.dst(thing.x, tile.floorHeight, thing.y) > 14f) return;
+        float surface = tile.floorHeight + 0.05f;
+        if (last == null) {
+            last = new float[] {thing.x, thing.y, now, 0f};
+            wading.put(thing, last);
+        }
+        float moved = (float) Math.hypot(thing.x - last[0], thing.y - last[1]);
+        float size;
+        if (last[3] == 0f) size = 1f;                     // just gone in
+        else if (moved > 0.22f) size = 0.55f;             // wading
+        else if (now - last[2] > 1.6f || now < last[2]) size = 0.2f;   // standing in it
+        else return;
+        last[0] = thing.x;
+        last[1] = thing.y;
+        last[2] = now;
+        last[3] = 1f;
+        addRipple(thing.x, surface, thing.y, now, size);
+    }
+
+    private void addRipple(float x, float up, float y, float now, float size) {
+        int slot = rippleNext;
+        rippleNext = (rippleNext + 1) % RIPPLES;
+        rippleCount = Math.min(rippleCount + 1, RIPPLES);
+        rippleAt[slot * 4] = x;
+        rippleAt[slot * 4 + 1] = up;
+        rippleAt[slot * 4 + 2] = y;
+        rippleAt[slot * 4 + 3] = now;
+        rippleSize[slot] = size;
+        if (!ripplesAnnounced) {
+            ripplesAnnounced = true;
+            System.out.println("[HD Delver] things moving in water make ripples");
+        }
+    }
+
+    // ---- Ice and frost --------------------------------------------------------------------------------
+
+    /** The Cold area's sheet of textures, and its cells that are ice. */
+    private static final String COLD_SHEET = "cold";
+    private static final int[] ICE_CELLS = {12, 14, 15};
+    private static final int ICE_SIZE = 64;
+    private com.badlogic.gdx.graphics.Texture iceMap;
+    private Pixmap icePixels;
+    private int iceX = Integer.MIN_VALUE, iceY, iceAge;
+    private Level iceLevel;
+    private boolean iceAny, iceFailed, iceAnnounced;
+
+    /**
+     * A map of the tiles round the eye for the HD filter, one texel a tile: red where the floor is ice,
+     * green in cold places (where frost grows on the walls). The game has no ice of its own; it is the
+     * ice in the Cold area's textures. Made again as the eye moves on, and now and then.
+     */
+    private void shareIce(ShaderProgram shader, Vector3 eye) {
+        if (iceFailed || !shader.hasUniform("u_iceOrigin")) return;
+        try {
+            Level level = GameManager.renderer.loadedLevel;
+            int x = (int) Math.floor(eye.x) - ICE_SIZE / 2, y = (int) Math.floor(eye.z) - ICE_SIZE / 2;
+            if (level != iceLevel || ++iceAge > 120 || Math.abs(x - iceX) > 12 || Math.abs(y - iceY) > 12) {
+                iceLevel = level;
+                iceAge = 0;
+                iceX = x;
+                iceY = y;
+                makeIceMap(level);
+            }
+            if (!iceAny || iceMap == null) {
+                shader.setUniformf("u_iceOrigin", 0f, 0f, 0f);
+                return;
+            }
+            iceMap.bind(ICE_UNIT);
+            Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0);
+            shader.setUniformi("u_iceMap", ICE_UNIT);
+            shader.setUniformf("u_iceOrigin", (float) iceX, (float) iceY, 1f);
+        } catch (Throwable problem) {
+            iceFailed = true;
+            System.out.println("[HD Delver] no ice or frost: " + problem);
+        }
+    }
+
+    /** For each tile data that ice had, its slippery copy. */
+    private final java.util.Map<com.interrupt.dungeoneer.tiles.TileData, com.interrupt.dungeoneer.tiles.TileData> slippery =
+            new java.util.IdentityHashMap<com.interrupt.dungeoneer.tiles.TileData, com.interrupt.dungeoneer.tiles.TileData>();
+    private Level slipLevel;
+    private int slipAge;
+    private float slipWas = -1f;
+    private boolean slipFailed, slipAnnounced;
+
+    /**
+     * Ice to slide on. The game moves the player by the friction of the floor's tile data (less grip
+     * keeps you sliding and turns you more slowly), but none of its tiles is given less than full grip,
+     * ice included. Each ice tile of the level (as the ice map finds them) is given its own copy of its
+     * tile data, with less friction; other tiles that shared that data keep it. Only the player feels
+     * friction in Delver. Tile data isn't saved with a game, so saves are untouched.
+     */
+    private void makeIceSlippery() {
+        if (slipFailed) return;
+        try {
+            GlRenderer renderer = GameManager.renderer;
+            Level level = renderer == null ? null : renderer.loadedLevel;
+            float slide = Math.max(0f, Math.min(1f, tuned("c_slide", 0.8f)));
+            float grip = 1f - 0.88f * slide;
+            if (slide != slipWas) {
+                slipWas = slide;
+                for (com.interrupt.dungeoneer.tiles.TileData copy : slippery.values()) copy.friction = grip;
+            }
+            if (level == null || (level == slipLevel && ++slipAge < 120)) return;
+            slipLevel = level;
+            slipAge = 0;
+            String usual = level.genTheme != null && level.genTheme.defaultTextureAtlas != null
+                    ? level.genTheme.defaultTextureAtlas : com.interrupt.dungeoneer.gfx.TextureAtlas.cachedRepeatingAtlases.firstKey();
+            int count = 0;
+            for (int y = 0; y < level.height; y++) {
+                for (int x = 0; x < level.width; x++) {
+                    Tile tile = level.getTileOrNull(x, y);
+                    if (tile == null || tile.blockMotion || tile.data == null) continue;
+                    String floor = tile.floorTexAtlas != null ? tile.floorTexAtlas : usual;
+                    boolean isIce = false;
+                    if (COLD_SHEET.equals(floor)) for (int cell : ICE_CELLS) isIce |= tile.floorTex == cell;
+                    if (!isIce || tile.data.isWater) continue;
+                    if (!slippery.containsValue(tile.data)) {
+                        com.interrupt.dungeoneer.tiles.TileData copy = slippery.get(tile.data);
+                        if (copy == null) {
+                            copy = (com.interrupt.dungeoneer.tiles.TileData) com.interrupt.dungeoneer.serializers.KryoSerializer.copyObject(tile.data);
+                            copy.friction = grip;
+                            slippery.put(tile.data, copy);
+                        }
+                        tile.data = copy;
+                    }
+                    count++;
+                }
+            }
+            if (count > 0 && !slipAnnounced) {
+                slipAnnounced = true;
+                System.out.println("[HD Delver] ice is slippery (" + count + " tiles of it in this level, grip " + grip + ")");
+            }
+        } catch (Throwable problem) {
+            slipFailed = true;
+            System.out.println("[HD Delver] ice keeps its grip: " + problem);
+        }
+    }
+
+    private void makeIceMap(Level level) {
+        if (icePixels == null) {
+            icePixels = new Pixmap(ICE_SIZE, ICE_SIZE, Pixmap.Format.RGBA8888);
+            icePixels.setBlending(Pixmap.Blending.None);
+        }
+        icePixels.setColor(0f, 0f, 0f, 1f);
+        icePixels.fill();
+        iceAny = false;
+        if (level == null) return;
+        String usual = level.genTheme != null && level.genTheme.defaultTextureAtlas != null
+                ? level.genTheme.defaultTextureAtlas : com.interrupt.dungeoneer.gfx.TextureAtlas.cachedRepeatingAtlases.firstKey();
+        int ice = 0;
+        for (int j = 0; j < ICE_SIZE; j++) {
+            for (int i = 0; i < ICE_SIZE; i++) {
+                Tile tile = level.getTileOrNull(iceX + i, iceY + j);
+                if (tile == null || tile.blockMotion) continue;
+                String floor = tile.floorTexAtlas != null ? tile.floorTexAtlas : usual;
+                String walls = tile.wallTexAtlas != null ? tile.wallTexAtlas : usual;
+                boolean cold = COLD_SHEET.equals(floor) || COLD_SHEET.equals(walls);
+                boolean isIce = false;
+                if (COLD_SHEET.equals(floor)) for (int cell : ICE_CELLS) isIce |= tile.floorTex == cell;
+                if (!cold && !isIce) continue;
+                // Blue: the floor's height, from 2 tiles down to 4 up, for frost gathering at the foot of walls.
+                int floorHeight = Math.max(0, Math.min(255, Math.round((tile.floorHeight + 2f) / 6f * 255f)));
+                icePixels.drawPixel(i, j, (isIce ? 0xFF000000 : 0) | (cold ? 0x00FF0000 : 0) | floorHeight << 8 | 0xFF);
+                iceAny = true;
+                if (isIce) ice++;
+            }
+        }
+        if (!iceAny) return;
+        if (iceMap == null) {
+            iceMap = new com.badlogic.gdx.graphics.Texture(icePixels);
+            iceMap.setFilter(com.badlogic.gdx.graphics.Texture.TextureFilter.Nearest, com.badlogic.gdx.graphics.Texture.TextureFilter.Nearest);
+        } else {
+            iceMap.draw(icePixels, 0, 0);
+        }
+        if (!iceAnnounced) {
+            iceAnnounced = true;
+            System.out.println("[HD Delver] ice and frost in this place (" + ice + " tiles of ice near by)");
+        }
+    }
+
+    private void findFalls(Level level) {
+        fallsLevel = level;
+        fallsAge = 0;
+        falls.clear();
+        if (level == null) return;
+        for (int y = 0; y < level.height; y++) {
+            for (int x = 0; x < level.width; x++) {
+                Tile tile = level.getTileOrNull(x, y);
+                if (tile == null || tile.blockMotion || tile.data == null) continue;
+                boolean lava = isLava(tile);
+                if (!lava && !tile.data.isWater) continue;
+                for (int way = 0; way < 4; way++) {
+                    int dx = way == 0 ? 1 : way == 1 ? -1 : 0, dy = way == 2 ? 1 : way == 3 ? -1 : 0;
+                    Tile below = level.getTileOrNull(x + dx, y + dy);
+                    if (below == null || below.blockMotion || below.floorHeight > tile.floorHeight - 0.15f) continue;
+                    // At the foot of the face, a little out from it.
+                    falls.add(x + 0.5f + dx * 0.65f);
+                    falls.add(below.floorHeight);
+                    falls.add(y + 0.5f + dy * 0.65f);
+                    falls.add(lava ? 2f : 1f);
+                }
+            }
+        }
+    }
+
+    private static boolean isLava(Tile tile) {
+        if (tile == null || tile.blockMotion || tile.data == null) return false;
+        return tile.data.isLava || (tile.data.isWater && tile.data.hurts > 0
+                && tile.data.damageType == com.interrupt.dungeoneer.entities.items.Weapon.DamageType.FIRE);
     }
 
     // ---- The level's fixed lights ------------------------------------------------------------------
@@ -649,10 +1185,7 @@ public final class Main implements Runnable {
         for (int dy = -7; dy <= 7; dy++) {
             for (int dx = -7; dx <= 7; dx++) {
                 Tile tile = level.getTileOrNull(centreX + dx, centreY + dy);
-                if (tile == null || tile.blockMotion || tile.data == null) continue;
-                boolean lava = tile.data.isLava || (tile.data.isWater && tile.data.hurts > 0
-                        && tile.data.damageType == com.interrupt.dungeoneer.entities.items.Weapon.DamageType.FIRE);
-                if (lava) heat(eye, centreX + dx + 0.5f, tile.floorHeight, centreY + dy + 0.5f, 0.55f);
+                if (isLava(tile)) heat(eye, centreX + dx + 0.5f, tile.floorHeight, centreY + dy + 0.5f, 0.55f);
             }
         }
     }
@@ -750,6 +1283,7 @@ public final class Main implements Runnable {
                 PerspectiveCamera camera = renderer.camera;
                 Vector3 up = camera.up, away = camera.direction;
                 across.set(away).crs(up).nor();
+                shareIce(shader, camera.position);
                 count = chosen.size;
                 for (int i = 0; i < count; i++) {
                     seen.set(fixedAt[i * 3], fixedAt[i * 3 + 1], fixedAt[i * 3 + 2]).sub(camera.position);
@@ -807,10 +1341,25 @@ public final class Main implements Runnable {
             }
             if (heatCount > 0) shader.setUniform4fv("u_HeatAt", heatSeen, 0, HEAT * 4);
             shader.setUniformf("u_HeatCount", (float) heatCount);
+            int sprays = 0;
+            for (int i = 0; i < fallCount; i++) {
+                if (fallAt[i * 4 + 3] != 1f) continue;   // lava sends up sparks, which are the heat's
+                seen.set(fallAt[i * 4], fallAt[i * 4 + 1] + 0.05f, fallAt[i * 4 + 2]).sub(camera.position);
+                spraySeen[sprays * 4] = seen.dot(across);
+                spraySeen[sprays * 4 + 1] = seen.dot(camera.up);
+                spraySeen[sprays * 4 + 2] = seen.dot(camera.direction);
+                spraySeen[sprays * 4 + 3] = 0.4f;
+                sprays++;
+            }
+            if (shader.hasUniform("u_SprayCount")) {
+                if (sprays > 0) shader.setUniform4fv("u_SprayAt", spraySeen, 0, FALLS * 4);
+                shader.setUniformf("u_SprayCount", (float) sprays);
+            }
             shader.setUniformf("u_eyeAt", camera.position.x, camera.position.y, camera.position.z);
             shader.setUniformf("u_clock", "0".equals(System.getenv("HDDELVER_DUST")) ? 0f : GlRenderer.time % 3600f + 1f);
             if ("0".equals(System.getenv("HDDELVER_WET"))) shader.setUniformf("u_up", 0f, 0f, 0f);
             else shader.setUniformf("u_up", across.y, camera.up.y, camera.direction.y);
+            if (shader.hasUniform("u_roughFloors")) shader.setUniformf("u_roughFloors", floorRoughness());
         } catch (Throwable problem) {
             shader.setUniformf("u_up", 0f, 0f, 0f);
         }
@@ -845,6 +1394,18 @@ public final class Main implements Runnable {
 
     /** Called as the game starts drawing water: copy the scene once a frame and tell the shader about it. */
     void waterStarts(ShaderProgram shader) {
+        if (shader.hasUniform("u_RippleCount")) {
+            shader.setUniformf("u_RippleCount", (float) rippleCount);
+            shader.setUniformf("u_rippleClock", rippleClock());
+            if (rippleCount > 0) {
+                shader.setUniform4fv("u_RippleAt", rippleAt, 0, RIPPLES * 4);
+                shader.setUniform1fv("u_RippleSize", rippleSize, 0, RIPPLES);
+            }
+        }
+        if (shader.hasUniform("u_FallCount")) {
+            shader.setUniformf("u_FallCount", (float) fallCount);
+            if (fallCount > 0) shader.setUniform4fv("u_FallAt", fallAt, 0, FALLS * 4);
+        }
         boolean on = false;
         if (waterFailures < 3) {
             try {

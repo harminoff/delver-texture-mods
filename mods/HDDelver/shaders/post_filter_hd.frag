@@ -35,6 +35,9 @@ uniform vec4 u_TorchColour[8];
 uniform float u_TorchCount;
 // Which way is up in the level, as the eye sees it; all zero without the code half.
 uniform vec3 u_up;
+// From the code half: how rough the floors are, when a texture mod's maps say (1 for rough stone, which
+// mirrors nothing); 0 when nothing says.
+uniform float u_roughFloors;
 // How high the eye is above where the mist lies (the lowest floor near by), in tiles, and the colour
 // of the level's fog.
 uniform float u_eyeHeight;
@@ -42,6 +45,10 @@ uniform vec3 u_fogTone;
 // Where the eye is in the level, how to turn a direction seen from the eye into one in the level,
 // and the game's clock in seconds: for things that stay put in the level as the eye moves.
 uniform vec3 u_eyeAt;
+// From the code half: a map of the tiles round the eye, one texel a tile: red where a floor is ice,
+// green in cold places, blue the floor's height (2 tiles down to 4 up). u_iceOrigin is the level place of its corner, and 1 when there is one.
+uniform sampler2D u_iceMap;
+uniform vec3 u_iceOrigin;
 uniform mat3 u_toWorld;
 uniform float u_clock;
 // How far away the middle of the view is, eased over time: where the eye is taken to be focused.
@@ -52,6 +59,9 @@ uniform mat3 u_prevToView;
 // The nearest flames and lava as the eye sees them (across, up, away), and in w how wide each is.
 uniform vec4 u_HeatAt[8];
 uniform float u_HeatCount;
+// From the code half: where the nearest waterfalls land, as the eye sees them (across, up, away).
+uniform vec4 u_SprayAt[8];
+uniform float u_SprayCount;
 
 // The strength of each effect. 0 switches one off.
 const float c_clarity = 0.30;     // local contrast: the picture against its narrow blur
@@ -76,7 +86,13 @@ const float c_dust = 1.6;         // how bright the dust drifting in torchlight 
 const float c_shimmer = 1.0;      // how much the air wavers above flames and lava (needs the code half); 0 switches it off
 const float c_focus = 0.6;        // how much things well beyond what you look at go soft (needs the code half); 0 switches it off
 const float c_motion = 0.0;       // how much the picture streaks as the view turns (needs the code half); 0 is off
+const float c_smooth = 1.0;       // how much the edges of things are smoothed (needs the code half); 0 leaves them stepped
+const float c_ice = 1.0;          // how clearly ice floors mirror the room (needs the code half); 0 switches it off
+const float c_slide = 0.8;        // how slippery ice is to walk on, 0 not at all; read by the code half, which sets it
+const float c_frost = 1.0;        // how much frost grows on walls in cold places (needs the code half); 0 switches it off
+const float c_spray = 1.0;        // how much spray and mist rise where waterfalls land (needs the code half); 0 switches them off
 const float c_embers = 1.0;       // how bright the sparks rising from flames and lava are (needs the code half); 0 switches them off
+const float c_lavaLight = 1.0;    // how brightly lava lights what is round it; read by the code half, which gives the light
 const float c_flicker = 0.18;     // how much torchlight wavers; read by the code half, which does the wavering
 const float c_shadowReach = 2.5;
 
@@ -104,6 +120,43 @@ float pattern(vec2 pixel) {
 float distanceAt(vec2 at) {
     float depth = texture2D(u_depth, at).r * 2.0 - 1.0;
     return 2.0 * u_lens.x * u_lens.y / (u_lens.y + u_lens.x - depth * (u_lens.y - u_lens.x));
+}
+
+// Anti-aliasing on the edges of things only. Delver draws every outline (a pillar against the wall
+// behind it, a ledge, a monster) and every crease (where a wall meets the floor) as a hard staircase of
+// pixels. Those are where the depth of the picture jumps or bends; inside a surface it doesn't, so the
+// pixel-sharp detail of the textures is left as it is. Measured in one over the distance, which runs
+// evenly across any flat surface however steeply it is seen. At an edge the picture is blended along
+// the edge's own direction, as the FXAA method does.
+vec3 smoothedAt(vec2 at) {
+    vec3 middle = texture2D(u_texture, at).rgb;
+    if (c_smooth <= 0.0 || u_depthOn < 0.5) return middle;
+    vec2 px = 1.0 / u_resolution;
+    float here = 1.0 / distanceAt(at);
+    float left = 1.0 / distanceAt(at - vec2(px.x, 0.0)), right = 1.0 / distanceAt(at + vec2(px.x, 0.0));
+    float below = 1.0 / distanceAt(at - vec2(0.0, px.y)), above = 1.0 / distanceAt(at + vec2(0.0, px.y));
+    float bend = max(abs(left + right - 2.0 * here), abs(above + below - 2.0 * here)) / here;
+    float edge = min(smoothstep(0.01, 0.05, bend) * c_smooth, 1.0);
+    if (edge <= 0.0) return middle;
+
+    vec3 nw = texture2D(u_texture, at + vec2(-px.x, px.y)).rgb;
+    vec3 ne = texture2D(u_texture, at + vec2(px.x, px.y)).rgb;
+    vec3 sw = texture2D(u_texture, at + vec2(-px.x, -px.y)).rgb;
+    vec3 se = texture2D(u_texture, at + vec2(px.x, -px.y)).rgb;
+    vec3 weigh = vec3(0.299, 0.587, 0.114);
+    float lnw = dot(nw, weigh), lne = dot(ne, weigh), lsw = dot(sw, weigh), lse = dot(se, weigh), lm = dot(middle, weigh);
+    float least = min(lm, min(min(lnw, lne), min(lsw, lse)));
+    float most = max(lm, max(max(lnw, lne), max(lsw, lse)));
+    // Which way the edge runs: across the change in brightness.
+    vec2 along = vec2(-((lnw + lne) - (lsw + lse)), (lnw + lsw) - (lne + lse));
+    float soften = max((lnw + lne + lsw + lse) * 0.25 / 8.0, 1.0 / 128.0);
+    along = clamp(along / (min(abs(along.x), abs(along.y)) + soften), vec2(-8.0), vec2(8.0)) * px;
+    vec3 near = 0.5 * (texture2D(u_texture, at + along * (1.0 / 3.0 - 0.5)).rgb
+                     + texture2D(u_texture, at + along * (2.0 / 3.0 - 0.5)).rgb);
+    vec3 wide = near * 0.5 + 0.25 * (texture2D(u_texture, at - along * 0.5).rgb + texture2D(u_texture, at + along * 0.5).rgb);
+    float lw = dot(wide, weigh);
+    vec3 smoothed = (lw < least || lw > most) ? near : wide;
+    return mix(middle, smoothed, edge);
 }
 
 // Where that surface is, with the eye at the origin looking along z.
@@ -243,6 +296,55 @@ vec3 dust(vec2 at, float reachOfSight) {
             }
         }
         sum += light * speck * (0.6 + 0.4 * sin(u_clock * 1.7 + has * 90.0));
+    }
+    return sum;
+}
+
+// A smooth noise from the same hash: for frost, which needs patches rather than single specks.
+float patchy(vec3 at) {
+    vec3 corner = floor(at);
+    vec3 inside = fract(at);
+    inside = inside * inside * (3.0 - 2.0 * inside);
+    float a = mix(chance(corner), chance(corner + vec3(1.0, 0.0, 0.0)), inside.x);
+    float b = mix(chance(corner + vec3(0.0, 1.0, 0.0)), chance(corner + vec3(1.0, 1.0, 0.0)), inside.x);
+    float c = mix(chance(corner + vec3(0.0, 0.0, 1.0)), chance(corner + vec3(1.0, 0.0, 1.0)), inside.x);
+    float d = mix(chance(corner + vec3(0.0, 1.0, 1.0)), chance(corner + vec3(1.0, 1.0, 1.0)), inside.x);
+    return mix(mix(a, b, inside.y), mix(c, d, inside.y), inside.z);
+}
+
+// Spray where a waterfall lands: drops thrown up and out that fall back, and a little mist hanging
+// over the place. Like sparks, they have their places in the level and stay put as the eye moves.
+vec3 spray(vec2 at, float reachOfSight) {
+    vec3 sight = normalize(vec3((at * 2.0 - 1.0) * u_lens.zw, 1.0));
+    vec3 east = vec3(u_toWorld[0].x, u_toWorld[1].x, u_toWorld[2].x);
+    vec3 south = vec3(u_toWorld[0].z, u_toWorld[1].z, u_toWorld[2].z);
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+        if (float(i) < u_SprayCount) {
+            vec3 source = u_SprayAt[i].xyz;
+            float along = dot(source, sight);
+            if (along < 0.2 || length(source) > reachOfSight + 0.6) continue;
+            vec3 from = sight * along - source;
+            float rise = dot(from, u_up);
+            float aside = length(from - u_up * rise);
+            if (rise < -0.2 || rise > 0.9 || aside > 1.1) continue;
+            // Mist: thickest just over the water, thinning upward and outward.
+            sum += vec3(0.55, 0.6, 0.65) * 0.05 * exp(-aside * aside * 5.0) * exp(-max(rise, 0.0) * 3.0);
+            for (int j = 0; j < 14; j++) {
+                float id = float(i) * 17.0 + float(j);
+                float life = fract(u_clock * (0.9 + 0.5 * chance(vec3(id, 1.0, 2.0))) + chance(vec3(id, 3.0, 4.0)));
+                float turn = id * 2.4;
+                float up = life * (1.1 + 0.6 * chance(vec3(id, 5.0, 6.0))) - life * life * 1.6;
+                vec3 drop = source + u_up * max(up, 0.0) * 0.5
+                          + (east * cos(turn) + south * sin(turn)) * (0.1 + 0.45 * life);
+                float away = length(drop);
+                if (away > reachOfSight + 0.05) continue;
+                float shown = max(0.01, away * u_lens.w / 650.0);
+                float seen = (1.0 - smoothstep(shown * 0.4, shown, length(cross(sight, drop))))
+                           * (1.0 - life) * smoothstep(0.0, 0.05, life);
+                sum += vec3(0.75, 0.82, 0.9) * seen * 0.8;
+            }
+        }
     }
     return sum;
 }
@@ -440,7 +542,7 @@ vec2 shimmer(vec2 at) {
 void main() {
     vec2 seenAt = v_texCoords;
     if (u_depthOn > 0.5 && u_HeatCount > 0.5 && c_shimmer > 0.0) seenAt += shimmer(v_texCoords);
-    vec3 colour = texture2D(u_texture, seenAt).rgb;
+    vec3 colour = smoothedAt(seenAt);
     vec3 air = vec3(0.0);
     vec3 motes = vec3(0.0);
     float veil = 0.0;
@@ -506,7 +608,41 @@ void main() {
                 float own = dot(colour, vec3(0.299, 0.587, 0.114));
                 float round_ = dot(texture2D(u_texture3, v_texCoords).rgb, vec3(0.299, 0.587, 0.114));
                 float smooth_ = clamp(0.65 + (own - round_) * 5.0, 0.2, 1.0);
-                mirror.a *= glance * smooth_ * c_wet * fade;
+                mirror.a *= glance * smooth_ * c_wet * fade * (1.0 - u_roughFloors);
+            }
+            // Ice and frost, where the code half's map of the tiles round the eye says.
+            if (u_iceOrigin.z > 0.5 && (c_ice > 0.0 || c_frost > 0.0)) {
+                vec3 world = u_eyeAt + u_toWorld * here;
+                vec3 worldFacing = u_toWorld * normal;
+                // A little out from the surface, so a wall reads the open tile in front of it.
+                vec2 onMap = (world.xz + worldFacing.xz * 0.08 - u_iceOrigin.xy) / 64.0;
+                vec4 kind = vec4(0.0);
+                if (onMap.x > 0.0 && onMap.y > 0.0 && onMap.x < 1.0 && onMap.y < 1.0) kind = texture2D(u_iceMap, onMap);
+                vec3 look = normalize(here);
+                float own = dot(colour, vec3(0.299, 0.587, 0.114));
+                // Ice floors mirror the room clearly, most at a low angle, in a cool tint; snow on
+                // them (white, and pale) stays matte.
+                if (kind.r > 0.5 && c_ice > 0.0 && dot(u_up, u_up) > 0.5 && dot(normal, u_up) > 0.92) {
+                    vec4 seen = mirroredInFloor(v_texCoords, here, look);
+                    float square = 1.0 - max(dot(-look, u_up), 0.0);
+                    float glance = 0.4 + 0.6 * square * square * square;
+                    float clear = 1.0 - smoothstep(0.5, 0.75, own);
+                    float ice = min(seen.a * glance * clear * c_ice * fade, 0.9);
+                    if (ice > mirror.a) mirror = vec4(seen.rgb * vec3(0.82, 0.92, 1.05), ice);
+                }
+                // Frost on walls in cold places: rime gathered at their foot and in corners, broken
+                // into patches, with specks of crystal that glint as the eye moves.
+                if (kind.g > 0.5 && c_frost > 0.0 && abs(dot(normal, u_up)) < 0.35) {
+                    float patches = patchy(world * 6.0) * 0.65 + patchy(world * 17.0) * 0.35;
+                    float aboveFloor = world.y - (kind.b * 6.0 - 2.0);
+                    float gathered = 0.55 + 0.9 * (1.0 - open) + 0.7 * smoothstep(0.7, 0.0, aboveFloor);
+                    float rime = smoothstep(0.25, 0.55, patches * gathered) * c_frost * fade;
+                    vec3 white = vec3(own * 2.2 + 0.03) * vec3(0.88, 0.95, 1.06);
+                    colour = mix(colour, white, min(rime * 0.75, 0.85));
+                    float speck = chance(floor(world * 48.0));
+                    float glint = step(0.985, fract(speck * 7.0 + dot(look, vec3(3.1, 1.7, 2.3)) * 3.0));
+                    colour += vec3(0.9, 0.95, 1.0) * glint * min(rime, 1.0) * (own * 2.0 + 0.05);
+                }
             }
         }
         if (u_TorchCount > 0.5 && c_haze > 0.0) {
@@ -516,6 +652,9 @@ void main() {
         }
         if (u_TorchCount > 0.5 && c_dust > 0.0 && u_clock > 0.0) {
             motes = dust(v_texCoords, sky ? u_fogReach : min(length(here), u_fogReach)) * c_dust;
+        }
+        if (u_SprayCount > 0.5 && c_spray > 0.0 && u_clock > 0.0) {
+            motes += spray(v_texCoords, sky ? u_fogReach : min(length(here), u_fogReach)) * c_spray;
         }
         if (u_HeatCount > 0.5 && c_embers > 0.0 && u_clock > 0.0) {
             motes += embers(v_texCoords, sky ? u_fogReach : min(length(here), u_fogReach)) * c_embers;

@@ -23,12 +23,18 @@ varying vec2 v_texCoords;
 varying float v_fogFactor;
 varying float v_eyeDistance;
 varying float v_waveFactor;
+varying float v_molten;   // from water.vert: 1 on lava, 0 on water, -1 when it couldn't tell
 
 const float c_ripple = 0.03;   // how far ripples bend the picture
 const float c_depth = 0.35;    // how much of the layer underneath shows
 const float c_glint = 0.5;     // how bright the glints are
 const float c_graze = 0.22;    // how much brighter the surface is far away
-const float c_lava = 1.0;      // how molten lava looks: a dark crust with bright cracks that crawl and pulse; 0 leaves it as it was
+const float c_lava = 1.0;      // how molten lava looks: a flowing, glowing liquid with a dark skin; 0 leaves it as it was
+const float c_lavaScale = 1.0; // how fine its swirls and patches of skin are: more makes them smaller
+const float c_bubbles = 1.0;   // how often bubbles swell and burst in lava; 0 switches them off
+const float c_falls = 1.0;     // how much falling water looks like a rushing, foaming sheet; 0 leaves it as it was
+const float c_rings = 1.0;     // how strong the rings are that spread where things move in water (needs the code half); 0 switches them off
+const float c_churn = 1.0;     // how much the water churns and foams where a fall lands (needs the code half); 0 switches it off
 
 // These need the code half.
 const float c_mirror = 0.9;    // how strong reflections are; 0 switches them off
@@ -43,6 +49,16 @@ uniform float u_sceneOn;       // 0 off, 1 on; 2 and 3 show the reflection and t
 uniform vec2 u_canvas;
 uniform vec4 u_lens;           // near, far, and the tangent of half the view angle across and up
 uniform mat3 u_toView;         // turns a direction in the level into across, up, away from the eye
+// From the code half: where the nearest falls of water and lava land (across, up, along in the level;
+// w is 1 for water, 2 for lava). Without the code half the count stays 0.
+uniform vec4 u_FallAt[8];
+uniform float u_FallCount;
+// Also from the code half: the newest ripples, where something went into or moved through the water
+// (across, up, along, and in w when it started), how big each is, and the time now on the same clock.
+uniform vec4 u_RippleAt[16];
+uniform float u_RippleSize[16];
+uniform float u_RippleCount;
+uniform float u_rippleClock;
 
 //
 // Description : Array and textureless GLSL 2D simplex noise function.
@@ -147,9 +163,105 @@ vec4 mirrored(vec3 from, vec3 along) {
   return vec4(texture2D(u_scene, on).rgb, edge.x * edge.y);
 }
 
+// Lava's crust: a scatter of points, one to a square, that wander slowly. Gives the distance to the
+// nearest and to the second nearest, and a number for the nearest (to vary each plate by); where the two
+// distances are equal is the seam between two plates.
+vec2 scatter(vec2 square) {
+  square = vec2(dot(square, vec2(127.1, 311.7)), dot(square, vec2(269.5, 183.3)));
+  return fract(sin(square) * 43758.5453);
+}
+
+vec3 plates(vec2 at, float wander) {
+  vec2 square = floor(at);
+  vec2 inside = fract(at);
+  float nearest = 8.0, next = 8.0, which = 0.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 offset = vec2(float(i), float(j));
+      vec2 seed = scatter(square + offset);
+      vec2 point = offset + 0.5 + 0.38 * sin(wander + 6.2831 * seed);
+      float d = length(point - inside);
+      if (d < nearest) {
+        next = nearest;
+        nearest = d;
+        which = seed.x;
+      } else if (d < next) {
+        next = d;
+      }
+    }
+  }
+  return vec3(nearest, next, which);
+}
+
+// Lava's liquid. Noise in layers, each finer and fainter, gives the lava's heat from place to place;
+// bent by itself, it swirls and folds as a thick liquid does.
+float layered(vec2 at) {
+  float sum = 0.0, part = 0.55;
+  for (int i = 0; i < 4; i++) {
+    sum += part * snoise(at);
+    at = mat2(1.6, 1.2, -1.2, 1.6) * at;
+    part *= 0.42;   // the fine layers faint: lava is thick, and smooth
+  }
+  return sum;
+}
+
+float heatOf(vec2 at, float slow) {
+  vec2 bent = vec2(layered(at + vec2(0.0, slow * 0.3)), layered(at + vec2(5.2, 1.3) - vec2(slow * 0.25, 0.0)));
+  return layered(at + 1.3 * bent + vec2(slow * 0.1, -slow * 0.07));
+}
+
+// The colour of rock by how hot it is, as iron glows: dark red, orange, yellow, nearly white, and
+// brighter the hotter (the HD filter then makes the hottest glow).
+vec3 glowOf(float hot) {
+  vec3 c = vec3(0.85, 0.12, 0.02) * smoothstep(0.0, 0.4, hot);
+  c = mix(c, vec3(1.0, 0.38, 0.05), smoothstep(0.4, 0.75, hot));
+  c = mix(c, vec3(1.0, 0.75, 0.32), smoothstep(0.78, 1.0, hot));
+  return c * (0.4 + 1.3 * hot * hot);
+}
+
 void main() {
-  vec2 place = v_position.xz;
+  // The game draws falls (the face below a raised pool, where it spills down) in a pass of their own,
+  // flowing. A fall stands upright, so its place is taken across it and down it.
+  bool falling = u_waterSpeed > 0.0;
+  vec2 place = falling ? vec2(v_position.x + v_position.z, -v_position.y) : v_position.xz;
   float flow = u_time * u_waterSpeed;
+
+  // Where a fall lands, the pool under it churns.
+  float churn = 0.0;
+  if (!falling && c_churn > 0.0) {
+    for (int i = 0; i < 8; i++) {
+      if (float(i) < u_FallCount) {
+        vec3 off = v_position.xyz - u_FallAt[i].xyz;
+        churn += exp(-dot(off.xz, off.xz) * 2.2) * (1.0 - smoothstep(0.25, 0.5, abs(off.y)));
+      }
+    }
+    churn = min(churn, 1.0) * c_churn;
+  }
+
+  // Rings spreading from where things went into or moved through the water: a few crests that run
+  // outward, widen and die away. Their height bends the picture and their slope tilts the reflections.
+  float rings = 0.0;
+  vec2 ringSlope = vec2(0.0);
+  if (!falling && c_rings > 0.0) {
+    for (int i = 0; i < 16; i++) {
+      if (float(i) < u_RippleCount) {
+        vec3 off = v_position.xyz - u_RippleAt[i].xyz;
+        float age = u_rippleClock - u_RippleAt[i].w;
+        if (abs(off.y) < 0.3 && age > 0.0 && age < 3.0) {
+          float d = length(off.xz);
+          float front = 0.05 + age * 0.5;           // the leading crest, half a tile a second
+          float behind = front - d;                 // how far inside the leading crest this is
+          float train = smoothstep(-0.04, 0.0, behind) * (1.0 - smoothstep(0.12, 0.3, behind));
+          float strength = u_RippleSize[i] * (1.0 - age / 3.0) * (1.0 - age / 3.0) / (1.0 + d * 1.5);
+          float phase = behind * 40.0;
+          rings += sin(phase) * train * strength;
+          ringSlope += off.xz / max(d, 0.001) * cos(phase) * train * strength;
+        }
+      }
+    }
+    rings *= c_rings * 3.0;
+    ringSlope *= c_rings * 3.0;
+  }
 
   // Two sets of ripples moving across each other, the first carried along by flowing water.
   float slow = snoise(place * 1.8 + vec2(u_time * 0.0015, u_time * 0.003 + flow * 1.2 + v_position.y * 0.6));
@@ -157,7 +269,7 @@ void main() {
 
   // The game puts all its textures side by side in one row, so the picture may only be bent up and
   // down; bending it sideways would read the neighbouring texture.
-  vec2 at = vec2(v_texCoords.x, v_texCoords.y + (slow * 0.7 + fast * 0.3) * c_ripple);
+  vec2 at = vec2(v_texCoords.x, v_texCoords.y + (slow * 0.7 + fast * 0.3) * c_ripple * (1.0 + 2.5 * churn) + rings * 0.05);
   vec4 surface = texture2D(u_texture, at);
   if (surface.a < 0.1) discard;
 
@@ -174,18 +286,98 @@ void main() {
   vec3 shine = (body * 0.6 + 0.4) * glint * c_glint * lit * (0.4 + 0.6 * away);
 
   vec3 colour = v_color.rgb * body * (1.0 + c_graze * away) + shine;
+  // The crests of rings catch the light.
+  colour += (v_color.rgb + 0.06) * (body * 0.5 + 0.5) * max(rings, 0.0) * 0.9;
 
-  // Lava: red well above blue marks it. A dark crust drifts slowly over it, split by bright cracks
-  // that pulse; it gives its own light, so the level's light isn't applied to it.
-  float molten = smoothstep(0.25, 0.55, body.r - body.b) * c_lava;
+  // water.vert says which tiles are lava.
+  float isLava = v_molten >= 0.0 ? v_molten : smoothstep(0.25, 0.55, body.r - body.b);
+
+  // Falling water: a sheet of streaks rushing down, mostly white with the air in it, thinner and
+  // darker between the streaks, with glints running down it. Lava falls are drawn as lava, below.
+  if (falling && c_falls > 0.0 && isLava < 0.5) {
+    float drop = u_time * 0.02 * 2.4;
+    float sheet = snoise(vec2(place.x * 14.0, place.y * 0.6 - drop));
+    float fine = snoise(vec2(place.x * 32.0 + 3.1, place.y * 1.2 - drop * 1.35));
+    float streaks = sheet * 0.6 + fine * 0.4;
+    // Whitest at its foot, where it strikes the pool: the code half says where the falls land.
+    float foot = 0.0;
+    for (int i = 0; i < 8; i++) {
+      if (float(i) < u_FallCount) {
+        vec3 off = v_position.xyz - u_FallAt[i].xyz;
+        foot = max(foot, exp(-max(off.y, 0.0) * 5.0) * (1.0 - smoothstep(0.6, 0.9, length(off.xz))));
+      }
+    }
+    float foam = clamp(smoothstep(-0.3, 0.5, streaks) + foot * 0.6, 0.0, 1.0);
+    float thin = (1.0 - smoothstep(-0.7, -0.4, streaks)) * (1.0 - foot);
+    // White water scatters what light there is, so it shows pale even where the place is dim, and
+    // takes less of the light's colour than a wall would.
+    float amount = dot(v_color.rgb, vec3(0.3333));
+    vec3 lit = mix(vec3(max(amount * 1.6, 0.18)), v_color.rgb * 1.6, 0.35);
+    vec3 rushing = mix(vec3(0.22, 0.3, 0.36), vec3(0.85, 0.9, 0.95), foam * 0.85) * lit * (1.0 - 0.5 * thin);
+    rushing += lit * pow(max(fine, 0.0), 5.0) * 0.8;
+    colour = mix(colour, rushing, c_falls);
+  }
+
+  // Foam where a fall churns the pool, broken up and drifting.
+  if (churn > 0.0 && isLava < 0.5) {
+    float stir = u_time * 0.02;
+    float froth = snoise(place * 5.0 + vec2(stir * 0.4, -stir * 0.3)) * 0.6 + snoise(place * 11.0 - stir * 0.7) * 0.4;
+    float foam = smoothstep(0.2, 0.7, froth * 0.5 + 0.25 + churn * 0.35) * churn;
+    colour = mix(colour, vec3(0.8, 0.86, 0.92) * max(v_color.rgb, vec3(0.15)), foam * 0.8);
+  }
+
+  // Lava: water.vert says which tiles are lava. It is drawn as a thick, glowing liquid. How hot each
+  // part is comes from swirling noise, carried along by a slow current that turns over the pool, and
+  // down the channel where lava flows. The hottest parts glow yellow, cooler ones orange and red, and
+  // where it has cooled most a dark skin forms, wrinkled into ropes by the pull of the current and lit
+  // at its torn edges by the liquid under it. It gives its own light, so the level's isn't applied.
+  float molten = isLava * c_lava;
   if (molten > 0.0) {
-    float crawl = u_time * 0.0006;
-    float grain = snoise(place * 1.3 + vec2(crawl, -crawl * 0.7)) + 0.5 * snoise(place * 3.1 - vec2(crawl * 1.3, crawl));
-    float cracks = pow(1.0 - min(abs(grain), 1.0), 5.0);
-    float pulse = 0.75 + 0.25 * sin(u_time * 0.02 + grain * 5.0);
-    vec3 crust = body * 0.45;
-    vec3 hot = vec3(1.0, 0.5, 0.12) * 1.5 + body * 0.6;
-    colour = mix(colour, mix(crust, hot, clamp(cracks * pulse * 1.3, 0.0, 1.0)), min(molten, 1.0));
+    float beat = u_time * 0.02;   // the same pace as the code half's pulsing of the light lava gives
+    vec2 at = place * 0.6 * c_lavaScale;
+    if (falling) at *= vec2(1.4, 0.45);   // falling, it is drawn out into long tongues
+    // The current: slow, turning, and along the channel where the game makes lava flow.
+    vec2 current = vec2(snoise(place * 0.3 + beat * 0.01), snoise(place * 0.3 + 7.7 - beat * 0.01)) * 0.35;
+    current.y += u_waterSpeed * 60.0;
+    // Carried by the current: two copies, half a cycle apart, each carried a little way and then set
+    // back, cross-faded so that neither is ever seen being set back, and nothing smears however long
+    // it runs (the way flowing water is drawn in games).
+    float cycle = beat * 0.15;
+    float first = fract(cycle), second = fract(cycle + 0.5);
+    float blend = abs(1.0 - 2.0 * first);
+    vec2 atFirst = at - current * first * 3.5;
+    vec2 atSecond = at - current * second * 3.5 + vec2(3.7, 1.9);
+    float slow = beat * 0.05;
+    float swirl = mix(heatOf(atFirst, slow), heatOf(atSecond, slow), blend);
+    float hot = clamp(0.44 + 0.95 * swirl + 0.04 * sin(beat + swirl * 4.0) + churn * 0.25, 0.0, 1.0);   // fresh from a fall, hottest
+
+    // The skin, and the ropes the current pulls into it: noise stretched along the current.
+    vec2 along = normalize(current + vec2(0.0001, 0.0));
+    vec2 across = vec2(-along.y, along.x);
+    vec2 ropesFirst = vec2(dot(atFirst, across) * 16.0, dot(atFirst, along) * 3.0);
+    vec2 ropesSecond = vec2(dot(atSecond, across) * 16.0, dot(atSecond, along) * 3.0);
+    float ropes = mix(snoise(ropesFirst), snoise(ropesSecond), blend);
+    float skin = 1.0 - smoothstep(0.3, 0.42, hot + ropes * 0.04);
+    float torn = smoothstep(0.24, 0.36, hot) * (1.0 - smoothstep(0.36, 0.48, hot));   // the skin's edge
+
+    // Bubbles, here and there: each swells slowly, then bursts and shows the hot liquid under it.
+    float bubble = 0.0;
+    if (c_bubbles > 0.0) {
+      vec3 spot = plates(place * 2.2 + current * 2.0 + 17.0, 0.0);
+      float life = fract(beat * 0.11 + spot.z * 7.0);
+      float some = step(spot.z, 0.2 * c_bubbles);
+      float size = 0.06 + 0.22 * life;
+      float inside = 1.0 - smoothstep(size - 0.05, size, spot.x);
+      float bursting = smoothstep(0.88, 0.95, life) * (1.0 - smoothstep(0.95, 1.0, life));
+      bubble = some * inside * (0.25 * life + 0.8 * bursting);
+    }
+
+    vec3 liquid = glowOf(clamp(hot + bubble, 0.0, 1.0));
+    // The skin is dark rock, a little rough, with a sheen of the glow under it on its smooth parts.
+    vec3 crust = vec3(0.07, 0.04, 0.032) * (0.6 + 0.8 * (ropes * 0.5 + 0.5))
+               + glowOf(0.45) * 0.05 * max(ropes, 0.0);
+    vec3 lava = mix(liquid, crust, skin) + glowOf(0.55) * torn * 0.45;
+    colour = mix(colour, lava, min(molten, 1.0));
   }
 
   // Falling water is left as it is: it faces the wrong way to mirror a room.
@@ -202,10 +394,12 @@ void main() {
     vec3 level = u_toView * vec3(0.0, 1.0, 0.0);
     // Seen at a low angle a small tilt throws a reflection a long way, so ripples count for less there.
     float steep = clamp(dot(-look, level) * 2.5, 0.25, 1.0);
-    vec3 facing = normalize(u_toView * vec3(-tiltX * steep * c_waves, 1.0, -tiltZ * steep * c_waves));
+    float waving = c_waves * (1.0 + 2.0 * churn);
+    vec3 facing = normalize(u_toView * vec3(-tiltX * steep * waving - ringSlope.x * steep * 0.3, 1.0,
+                                            -tiltZ * steep * waving - ringSlope.y * steep * 0.3));
 
     // Lava and the like glow and are not seen into: red well above blue marks them.
-    float solid = smoothstep(0.25, 0.55, body.r - body.b);
+    float solid = isLava;
 
     // The bed. The line of sight carries on under the surface, bent a little towards straight down as
     // water bends it, and meets the bed further along the more level the look is.
@@ -225,7 +419,7 @@ void main() {
     float square = 1.0 - max(dot(-look, facing), 0.0);
     float glance = 0.15 + 0.85 * square * square;
     vec4 mirror = c_mirror > 0.0 ? mirrored(here + level * 0.02, reflect(look, facing)) : vec4(0.0);
-    float mirroring = glance * mirror.a * c_mirror * (1.0 - solid * 0.8);
+    float mirroring = glance * mirror.a * c_mirror * (1.0 - solid);
 
     colour = mix(under, mirror.rgb, mirroring) + shine * (1.0 - mirroring);
 

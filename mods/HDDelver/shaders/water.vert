@@ -25,6 +25,8 @@ varying vec4 v_position;
 varying vec2 v_texCoords;
 varying vec4 v_color;
 varying float v_waveFactor;
+// 1 on lava, 0 on water; -1 where the sheet's layout isn't known and water.frag decides pixel by pixel.
+varying float v_molten;
 
 varying float v_fogFactor;
 varying float v_eyeDistance;
@@ -47,14 +49,20 @@ void main() {
     v_waveFactor += fluidWave(8.0, 0.015, 1.0, 0.1, vec2(0.2, -0.8));
 
     // The game lifts every liquid a little above the floor round it and rolls waves through it. That
-    // suits water, but lava with a crust on it then looks like a raised slab with a lip. The middle of
-    // this tile's texture says which it is: red well above blue is lava, which is laid still and flush.
-    float molten = 0.0;
-    if (c_lava > 0.0 && u_tex_width > 0.0) {
-        vec2 middle = vec2((floor(a_texCoord0.x / u_tex_width) + 0.5) * u_tex_width, 0.5);
-        vec4 kind = texture2D(u_texture, middle);
-        molten = step(0.25, kind.r - kind.b);
+    // suits water, but lava with a crust on it then looks like a raised slab with a lip. This tile's
+    // texture says which it is, read at five places across it (one texel of a pack's lava can be dark):
+    // red well above blue is lava, which is laid still and flush, and which water.frag draws as lava.
+    v_molten = -1.0;
+    if (u_tex_width > 0.0) {
+        float left = floor(a_texCoord0.x / u_tex_width) * u_tex_width;
+        vec4 kind = texture2D(u_texture, vec2(left + 0.5 * u_tex_width, 0.5))
+                  + texture2D(u_texture, vec2(left + 0.25 * u_tex_width, 0.25))
+                  + texture2D(u_texture, vec2(left + 0.75 * u_tex_width, 0.25))
+                  + texture2D(u_texture, vec2(left + 0.25 * u_tex_width, 0.75))
+                  + texture2D(u_texture, vec2(left + 0.75 * u_tex_width, 0.75));
+        v_molten = step(0.2, (kind.r - kind.b) / 5.0);
     }
+    float molten = c_lava > 0.0 ? max(v_molten, 0.0) : 0.0;
     v_waveFactor *= 1.0 - molten;
     newPosition.y += v_waveFactor * 0.1;
     newPosition.y += mix(0.05, 0.003, molten);
