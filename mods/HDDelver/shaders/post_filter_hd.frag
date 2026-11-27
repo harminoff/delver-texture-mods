@@ -411,6 +411,8 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
             if (share > 0.01) {
                 // Stop short of the torch itself, which sits in its own wall.
                 float reach = min(span * 0.85, c_shadowReach);
+                float blockedAt = -1.0;
+                float wasBehind = -1.0, wasGone = 0.0;
                 for (int j = 0; j < 14; j++) {
                     float gone = reach * (float(j) + jitter) / 14.0;
                     vec3 place = from + direction * gone;
@@ -423,14 +425,38 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
                     // Far behind means the line passed at the back of something, not through it. Flat
                     // pictures such as grass have no thickness, so little is allowed.
                     if (behind > slack && behind < 0.18) {
-                        // A flame is not a point: the further the shadow falls from what casts it, and
-                        // the nearer that is to the torch, the wider its soft edge. Past a little way a
-                        // thin thing (a blade of grass, a leg) is all soft edge and hardly darkens at
-                        // all, so shadows are sharp where they touch and fade as they reach out.
-                        float soft = c_flame * gone / max(span - gone, 0.15);
-                        dark += share / (1.0 + soft / 0.09);
+                        blockedAt = gone;
                         break;
                     }
+                    // A step is longer than a flat picture is thick, so one step can be in front of it and
+                    // the next far behind, having jumped clean over it. Whether a point is shaded then
+                    // depends on where its steps land, which shows as stripes and teeth. Where that
+                    // happens the stretch between is looked at more closely.
+                    if (behind >= 0.18 && wasBehind <= slack) {
+                        float near_ = wasGone, far_ = gone;
+                        for (int k = 0; k < 5; k++) {
+                            float mid = (near_ + far_) * 0.5;
+                            vec3 between = from + direction * mid;
+                            float midBehind = between.z - distanceAt(screenOf(between));
+                            if (midBehind > slack && midBehind < 0.18) {
+                                blockedAt = mid;
+                                break;
+                            }
+                            if (midBehind >= 0.18) far_ = mid;
+                            else near_ = mid;
+                        }
+                        if (blockedAt >= 0.0) break;
+                    }
+                    wasBehind = behind;
+                    wasGone = gone;
+                }
+                if (blockedAt >= 0.0) {
+                    // A flame is not a point: the further the shadow falls from what casts it, and the
+                    // nearer that is to the torch, the wider its soft edge. Past a little way a thin thing
+                    // (a blade of grass, a leg) is all soft edge and hardly darkens at all, so shadows
+                    // are sharp where they touch and fade as they reach out.
+                    float soft = c_flame * blockedAt / max(span - blockedAt, 0.15);
+                    dark += share / (1.0 + soft / 0.09);
                 }
             }
         }

@@ -180,6 +180,10 @@ final class TestRoom {
         // Tufts of grass between the west torch and the eye, for the long thin shadows they cast.
         figure(level, 2.3f, 7.3f, "sprite", 1);
         figure(level, 2.6f, 5.7f, "sprite", 1);
+        // And in front of the north torch, lit from behind.
+        figure(level, 7.9f, 2.7f, "sprite", 1);
+        figure(level, 8.8f, 2.5f, "sprite", 1);
+        figure(level, 9.6f, 2.9f, "sprite", 1);
         figure(level, 8.5f, 3.2f, "entities_dungeon", 8);
         figure(level, 12.5f, 6.5f, "entities_undead", 0);
         figure(level, 6.0f, 10.0f, "item", 2);
