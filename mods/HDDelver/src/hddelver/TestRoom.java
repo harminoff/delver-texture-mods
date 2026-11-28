@@ -18,7 +18,7 @@ import java.lang.reflect.Field;
  *
  *   HDDELVER_ROOM=1                 make the room
  *   HDDELVER_VIEW=name              where to look from: hall (default), torch, pool, pillar, ledge, lamp,
- *                                   figures, backlit, lava, fire, waterfall, lavafall, ice, channel, bend
+ *                                   figures, backlit, lava, fire, waterfall, lavafall, ice, channel, bend, missiles
  *   HDDELVER_VIEW=all               each view in turn, one to a picture (with HDDELVER_SHOT)
  *   HDDELVER_VIEW=x,y,h,x,y,h       or the eye's place and the place it looks at, in tiles (h is height)
  *
@@ -53,8 +53,9 @@ final class TestRoom {
         {15.2f, 2.6f, 0.45f, 15.5f, 10.0f, 0.2f},    // ice: along the icy ledge towards the lamp
         {1.5f, 8.1f, 1.0f, 1.6f, 11.6f, -0.4f},      // channel: down the lava channel to its lip and the pool below
         {4.6f, 9.5f, 1.05f, 1.2f, 10.4f, -0.3f},     // bend: along the arm where it turns into the channel
+        {4.4f, 6.3f, 0.25f, 6.6f, 5.9f, 0.0f},       // missiles: two arrows and a bolt of magic, held in the air
     };
-    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice", "channel", "bend"};
+    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice", "channel", "bend", "missiles"};
 
     private boolean built;
     /** A figure that wades round the pool, for ripples. */
@@ -244,6 +245,29 @@ final class TestRoom {
         figure(level, 6.0f, 10.0f, "item", 2);
         figure(level, 10.5f, 10.5f, "entities_cave", 0);
         wader = figure(level, 8.5f, 7.2f, "entities_dungeon", 0);
+        // Things in flight, held still in the air west of the pool (among the static things, which the
+        // menu's level doesn't run, and only once the level is made: its pathfinding can't take them):
+        // two arrows going different ways and a bolt of magic.
+        com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Entity> flying = new com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Entity>();
+        com.interrupt.dungeoneer.entities.projectiles.Missile arrow = new StillMissile();
+        arrow.x = 6.1f;
+        arrow.y = 5.4f;
+        arrow.z = 0.35f;
+        arrow.floating = true;
+        arrow.setRotation(0f, 0f, 25f);
+        flying.add(arrow);
+        com.interrupt.dungeoneer.entities.projectiles.Missile across = new StillMissile();
+        across.x = 6.3f;
+        across.y = 6.6f;
+        across.z = 0.15f;
+        across.floating = true;
+        across.setRotation(0f, -15f, 115f);
+        flying.add(across);
+        com.interrupt.dungeoneer.entities.projectiles.MagicMissileProjectile bolt = new StillBolt(
+                6.9f, 6.0f, 0.1f, 0.0f, 0.0f, 1, com.interrupt.dungeoneer.entities.items.Weapon.DamageType.MAGIC,
+                new Color(0.45f, 0.6f, 1.0f, 1f), null);
+        bolt.ya = -0.09f;   // flying away north, for its streak (it is held still: the room's level isn't run)
+        flying.add(bolt);
         // Items lying about between the west torch and the pool.
         for (int i = 0; i < 3; i++) {
             com.interrupt.dungeoneer.entities.Item item = new com.interrupt.dungeoneer.entities.Item(
@@ -267,6 +291,7 @@ final class TestRoom {
         level.viewDistance = 30f;
         level.fogColor.set(0f, 0f, 0f, 1f);
         level.init(Level.Source.LEVEL_START);
+        level.static_entities.addAll(flying);
         // The figures take their brightness from the level's light where they stand.
         for (int i = 0; i < level.entities.size; i++) {
             if (level.entities.get(i) instanceof Sprite) {
@@ -280,6 +305,24 @@ final class TestRoom {
     }
 
     /** A picture from one of the game's sheets, standing on the floor. */
+    /** An arrow held still in the air: the menu's level runs its things, and a missile can't run there. */
+    private static final class StillMissile extends com.interrupt.dungeoneer.entities.projectiles.Missile {
+        @Override
+        public void tick(Level level, float delta) {
+        }
+    }
+
+    /** A bolt of magic held still in the air. */
+    private static final class StillBolt extends com.interrupt.dungeoneer.entities.projectiles.MagicMissileProjectile {
+        StillBolt(float x, float y, float z, float xa, float za, int damage, com.interrupt.dungeoneer.entities.items.Weapon.DamageType type, Color colour, com.interrupt.dungeoneer.entities.Entity owner) {
+            super(x, y, z, xa, za, damage, type, colour, owner);
+        }
+
+        @Override
+        public void tick(Level level, float delta) {
+        }
+    }
+
     private static Sprite figure(Level level, float x, float y, String sheet, int picture) {
         Sprite sprite = new Sprite(x, y, 0.0f, picture);   // a figure stands with its middle half a tile above the floor
         sprite.spriteAtlas = sheet;

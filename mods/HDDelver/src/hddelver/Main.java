@@ -109,6 +109,7 @@ public final class Main implements Runnable {
         try {
             torchModels.drawEnds();
             itemModels.drawEnds();
+            projectileModels.drawEnds();
         } catch (Throwable problem) {
             System.out.println("[HD Delver] putting drawings back: " + problem);
         }
@@ -124,6 +125,7 @@ public final class Main implements Runnable {
             if (GameManager.renderer != null) {
                 torchModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidTorches", 1f) > 0.5f, tuned("c_torchFlames", 1f) > 0f);
                 itemModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidItems", 1f) > 0.5f);
+                projectileModels.tick(GameManager.renderer.loadedLevel, tuned("c_projectiles", 1f) > 0.5f);
             }
             reloadChangedShaders();
             if (testRoom != null) testRoom.everyFrame();
@@ -134,6 +136,7 @@ public final class Main implements Runnable {
         } catch (Throwable problem) {
             failures++;
             System.out.println("[HD Delver] " + problem);
+            if (testRoom != null) problem.printStackTrace(System.out);   // the test room is for finding these
             if (failures >= 3) {
                 System.out.println("[HD Delver] switched off after repeated failures; the shaders still work.");
                 return;
@@ -388,6 +391,7 @@ public final class Main implements Runnable {
             solidFrame = frame;
             torchModels.drawStarts();
             itemModels.drawStarts(tuned("c_solidItems", 1f) > 0.5f, tuned("c_solidHeld", 1f) > 0.5f, GlRenderer.time);
+            projectileModels.drawStarts(tuned("c_projectiles", 1f) > 0.5f);
         }
         addLavaLights();
         shareSheet(shader);
@@ -1898,6 +1902,35 @@ public final class Main implements Runnable {
         shader.setUniformf("u_FlameCount", (float) count);
     }
     private final TorchModels torchModels = new TorchModels();
+    private final ProjectileModels projectileModels = new ProjectileModels();
+    private final float[] boltWorld = new float[ProjectileModels.BOLTS * 4];
+    private final float[] boltWay = new float[ProjectileModels.BOLTS * 3];
+    private final float[] boltColour = new float[ProjectileModels.BOLTS * 3];
+    private final float[] boltSeen = new float[ProjectileModels.BOLTS * 4];
+    private final float[] boltWaySeen = new float[ProjectileModels.BOLTS * 3];
+
+    /** The nearest glowing bolts, as the eye sees them, for the filter to draw in place of their pictures. */
+    private void shareBolts(ShaderProgram shader, PerspectiveCamera camera) {
+        if (!shader.hasUniform("u_BoltCount")) return;
+        int count = tuned("c_projectiles", 1f) > 0.5f ? projectileModels.bolts(boltWorld, boltWay, boltColour, camera.position, 18f) : 0;
+        for (int i = 0; i < count; i++) {
+            figureWork.set(boltWorld[i * 4], boltWorld[i * 4 + 1], boltWorld[i * 4 + 2]).sub(camera.position);
+            boltSeen[i * 4] = figureWork.dot(across);
+            boltSeen[i * 4 + 1] = figureWork.dot(camera.up);
+            boltSeen[i * 4 + 2] = figureWork.dot(camera.direction);
+            boltSeen[i * 4 + 3] = boltWorld[i * 4 + 3];
+            figureWork.set(boltWay[i * 3], boltWay[i * 3 + 1], boltWay[i * 3 + 2]);
+            boltWaySeen[i * 3] = figureWork.dot(across);
+            boltWaySeen[i * 3 + 1] = figureWork.dot(camera.up);
+            boltWaySeen[i * 3 + 2] = figureWork.dot(camera.direction);
+        }
+        if (count > 0) {
+            shader.setUniform4fv("u_BoltAt", boltSeen, 0, ProjectileModels.BOLTS * 4);
+            shader.setUniform3fv("u_BoltWay", boltWaySeen, 0, ProjectileModels.BOLTS * 3);
+            shader.setUniform3fv("u_BoltColour", boltColour, 0, ProjectileModels.BOLTS * 3);
+        }
+        shader.setUniformf("u_BoltCount", (float) count);
+    }
     private final ItemModels itemModels = new ItemModels();
     private long solidFrame = -1;
 
@@ -2044,6 +2077,7 @@ public final class Main implements Runnable {
                 }
                 shareFigures(shader, camera, renderer.loadedLevel);
                 shareFlames(shader, camera);
+                shareBolts(shader, camera);
                 filterFailures = 0;
             } catch (Throwable problem) {
                 count = 0;
@@ -2119,6 +2153,7 @@ public final class Main implements Runnable {
         try {
             torchModels.drawEnds();
             itemModels.drawEnds();
+            projectileModels.drawEnds();
         } catch (Throwable problem) {
             System.out.println("[HD Delver] putting drawings back: " + problem);
         }

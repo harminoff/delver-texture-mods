@@ -43,6 +43,13 @@ uniform float u_FigureCount;
 // each one's flame is. Without the code half the count stays 0.
 uniform vec4 u_FlameAt[8];
 uniform float u_FlameCount;
+// From the code half: the nearest glowing bolts of magic, whose flat pictures it hides while the frame is
+// drawn: where each is as the eye sees it (w: how big), the way it flies (as far as a few frames take it),
+// and its colour.
+uniform vec4 u_BoltAt[8];
+uniform vec3 u_BoltWay[8];
+uniform vec3 u_BoltColour[8];
+uniform float u_BoltCount;
 uniform vec2 u_FlameBeat[8];   // how the game's halo round each flame is swelling (about -1 to 1); its own time
 // Which way is up in the level, as the eye sees it; all zero without the code half.
 uniform vec3 u_up;
@@ -120,6 +127,7 @@ const float c_ice = 1.0;          // how clearly ice floors mirror the room (nee
 const float c_torchFlames = 1.0;  // living flames on solid torches: licking, flickering, white-hot at the heart; 0 leaves the picture's few flame pixels; read by the code half too
 const float c_solidItems = 1.0;   // 1 makes items lying about small solid models, turning slowly; 0 leaves them flat pictures; read by the code half
 const float c_solidHeld = 0.0;    // 1 makes what is held in the hand a solid model; 0 leaves it a flat picture; read by the code half
+const float c_projectiles = 1.0;   // 1 makes arrows and thrown things solid, pointing the way they fly, and bolts of magic glowing cores with streaks behind them; 0 leaves them flat pictures; read by the code half too
 const float c_solidTorches = 1.0; // 1 makes torches solid little models with depth, lit like the walls; 0 leaves them flat pictures; read by the code half
 const float c_slide = 0.8;        // how slippery ice is to walk on, 0 not at all; read by the code half, which sets it
 const float c_frost = 1.0;        // how much frost grows on walls in cold places (needs the code half); 0 switches it off
@@ -587,6 +595,46 @@ vec3 torchFlames(vec2 at, float behind) {
         }
     }
     return sum * c_torchFlames;
+}
+
+// Bolts of magic, drawn in place of their flat pictures: a core so hot it is nearly white, a glow of its
+// colour round it, and a streak left behind it along its flight, fading as it goes. What stands in front
+// of a bolt hides it. behind is how far ahead the surface seen here is.
+vec3 bolts(vec2 at, float behind) {
+    vec3 ray = normalize(vec3((at * 2.0 - 1.0) * u_lens.zw, 1.0));
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 8; i++) {
+        if (float(i) < u_BoltCount) {
+            vec3 head = u_BoltAt[i].xyz;
+            float size = u_BoltAt[i].w;
+            vec3 trail = -u_BoltWay[i];
+            float long_ = length(trail);
+            // The nearest the line of sight comes to the streak, from the head back along it.
+            vec3 along = long_ > 0.0001 ? trail / long_ : vec3(0.0, 0.0, 1.0);
+            float facing = dot(ray, along);
+            float t0 = dot(head, ray);
+            float s = 0.0;
+            if (long_ > 0.0001) {
+                float denominator = 1.0 - facing * facing;
+                s = denominator > 0.0001 ? (facing * t0 - dot(head, along)) / denominator : 0.0;
+                s = clamp(s, 0.0, long_);
+            }
+            vec3 point = head + along * s;
+            float t = dot(point, ray);
+            if (t > 0.05) {
+                float miss = length(ray * t - point);
+                float seen = 1.0 - smoothstep(-0.05, 0.08, t * ray.z - behind);
+                float fade = long_ > 0.0001 ? 1.0 - s / long_ : 1.0;
+                // Thinner and fainter towards the tail.
+                float width = size * mix(0.35, 1.0, fade);
+                float core = exp(-pow(miss / (width * 0.45), 2.0)) * fade * fade;
+                float glow = exp(-miss / (width * 1.6)) * (0.35 + 0.65 * fade);
+                vec3 tint = max(u_BoltColour[i], vec3(0.05));
+                sum += (mix(tint, vec3(1.0), 0.55) * core * 1.5 + tint * glow * 0.55) * seen;
+            }
+        }
+    }
+    return sum * c_projectiles;
 }
 
 // How much the figures block the line from a surface towards a torch: each is an upright post as wide
@@ -1157,8 +1205,9 @@ void main() {
         if (u_HeatCount > 0.5 && c_embers > 0.0 && u_clock > 0.0) {
             motes += embers(v_texCoords, sky ? u_fogReach : min(length(here), u_fogReach)) * c_embers;
         }
+        if (u_BoltCount > 0.5 && c_projectiles > 0.0) flames += bolts(v_texCoords, sky ? 1000.0 : here.z);
         if (u_FlameCount > 0.5 && c_torchFlames > 0.0) {
-            flames = torchFlames(v_texCoords, sky ? 1000.0 : here.z);
+            flames += torchFlames(v_texCoords, sky ? 1000.0 : here.z);
         }
         if (c_mist > 0.0 && u_eyeHeight > 0.0) {
             veil = veiled(here, sky ? u_fogReach : min(length(here), u_fogReach));

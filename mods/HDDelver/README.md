@@ -71,6 +71,15 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   the crust is drawn by where it lies across the level, once for runs along each axis and blended where a
   run turns, so it never shears at a bend. The plates stand in relief, domed and rough, shaded by the
   light and catching a dull sheen on their tops (`c_lavaRelief`; 0 leaves them flat).
+- **Things in flight.** Arrows, bolts and thrown things, which the game draws as two flat pictures crossed
+  along the way they fly, are made solid from their own picture, every pixel a little block, as long and as
+  tall as the game draws them. What is drawn in the picture (an arrow corner to corner, as item pictures
+  have it) is turned straight, so arrows fly, stick in walls and lie on the floor point first, not tilted
+  as the game has them. Bolts of magic, flat pictures turned to the eye, are hidden while the frame is
+  drawn and the HD filter draws each in its place: a core so hot it is nearly white, a glow of its colour
+  round it, and a streak left behind it along its flight; what stands in front of one hides it. Their
+  light, halo and sparks stay the game's. Nothing of it is saved with a game (`c_projectiles`, needs the
+  code half; 0 leaves them flat).
 - **Lava falls** pour. Each part of the fall is carried straight down at the speed it has reached, a slow
   pour over the lip that quickens as it falls (worked out from how long each part has been falling, so it
   never has to be set back), which draws it out into long hot ropes with cooler, darker sheet between them
@@ -243,7 +252,7 @@ Every strength is a named number at the top of its file:
 
 | File | Numbers |
 |---|---|
-| `shaders/post_filter_hd.frag` | `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
+| `shaders/post_filter_hd.frag` | `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_projectiles`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
 | `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. |
 | `shaders/sprite-fullbrite.frag` | `c_flames` |
 | `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |

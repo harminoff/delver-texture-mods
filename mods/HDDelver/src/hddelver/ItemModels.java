@@ -88,6 +88,8 @@ final class ItemModels {
         for (int i = 0; i < list.size; i++) {
             Entity entity = list.get(i);
             if (!(entity instanceof Item) || lying.containsKey(entity)) continue;
+            // Arrows and thrown things point the way they fly: ProjectileModels makes those.
+            if (entity instanceof com.interrupt.dungeoneer.entities.projectiles.Missile) continue;
             Item item = (Item) entity;
             repair(item);
             if (!item.isActive || hasOwnModel(item)) continue;

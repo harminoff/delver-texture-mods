@@ -90,6 +90,66 @@ final class Voxels {
         return mesh;
     }
 
+    /**
+     * Turns a model made from a picture (in the picture's plane) so that the long way of what is drawn in it
+     * runs across: an arrow drawn corner to corner, as item pictures are, then lies straight. The long way is
+     * found from the spread of the solid pixels; of its two ends, the one towards the picture's right stays
+     * so. Positions and normals alike.
+     */
+    static void alignLongWay(Mesh mesh, Picture picture) {
+        double sx = 0, sy = 0, n = 0;
+        for (int y = 0; y < picture.size; y++) {
+            for (int x = 0; x < picture.size; x++) {
+                if (!picture.solid[y * picture.size + x]) continue;
+                sx += x;
+                sy += -y;
+                n++;
+            }
+        }
+        if (n < 2) return;
+        double mx = sx / n, my = sy / n, xx = 0, yy = 0, xy = 0;
+        for (int y = 0; y < picture.size; y++) {
+            for (int x = 0; x < picture.size; x++) {
+                if (!picture.solid[y * picture.size + x]) continue;
+                double dx = x - mx, dy = -y - my;
+                xx += dx * dx;
+                yy += dy * dy;
+                xy += dx * dy;
+            }
+        }
+        double angle = 0.5 * Math.atan2(2 * xy, xx - yy);   // the long way, from across, between -90 and 90 degrees
+        float c = (float) Math.cos(-angle), s = (float) Math.sin(-angle);
+        int stride = mesh.getVertexSize() / 4;
+        float[] v = new float[mesh.getNumVertices() * stride];
+        mesh.getVertices(v);
+        for (int i = 0; i < v.length; i += stride) {
+            for (int k = 0; k < 6; k += 3) {
+                float x = v[i + k], y = v[i + k + 1];
+                v[i + k] = x * c - y * s;
+                v[i + k + 1] = x * s + y * c;
+            }
+        }
+        mesh.setVertices(v);
+    }
+
+    /**
+     * Turns a model a quarter round about its upright, so that what ran across its picture runs along its
+     * length (z), as a thing that flies is drawn along the way it goes. Positions and normals alike.
+     */
+    static void turnLengthwise(Mesh mesh) {
+        int stride = mesh.getVertexSize() / 4;
+        float[] v = new float[mesh.getNumVertices() * stride];
+        mesh.getVertices(v);
+        for (int i = 0; i < v.length; i += stride) {
+            for (int k = 0; k < 6; k += 3) {   // position, then normal
+                float x = v[i + k], z = v[i + k + 2];
+                v[i + k] = -z;
+                v[i + k + 2] = x;
+            }
+        }
+        mesh.setVertices(v);
+    }
+
     private static boolean solid(Picture picture, int x, int y) {
         return x >= 0 && y >= 0 && x < picture.size && y < picture.size && picture.solid[y * picture.size + x];
     }
