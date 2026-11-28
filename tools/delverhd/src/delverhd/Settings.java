@@ -60,6 +60,7 @@ final class Settings {
         add("Shade and air", "Shade where surfaces meet", "c_occlusion", 0, 6, true, "Corners, the foot of walls, doorways.", FILTER);
         add("Shade and air", "Shadows in torchlight", "c_shadows", 0, 1, true, "Things between a surface and a torch shade it.", FILTER);
         add("Shade and air", "Soft shadow ends", "c_flame", 0, 0.4, true, "How wide a torch's flame is: shadows are sharp where they touch and soften as they reach out, so grass casts no long spikes.", FILTER);
+        add("Shade and air", "Shadows in torchlight", "c_keepsLit", 0.6, 1, true, "How bright a place can be and still take shade and shadow: higher lets the walls round a torch show shadows; only flames keep all their light at 1.", FILTER);
         add("Shade and air", "Light passed between surfaces", "c_bounce", 0, 3, true, "A surface picks up light and colour from lit ones beside it.", FILTER);
         add("Shade and air", "Haze round torches", "c_haze", 0, 0.06, true, "A glow in the air near each torch.", FILTER);
         add("Shade and air", "Shafts in the haze", "c_shafts", 0, 1, true, "Things in front of a torch cut into its haze.", FILTER);

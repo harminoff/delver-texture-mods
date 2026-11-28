@@ -109,6 +109,7 @@ const float c_embers = 1.0;       // how bright the sparks rising from flames an
 const float c_lavaLight = 1.0;    // how brightly lava lights what is round it; read by the code half, which gives the light
 const float c_flicker = 0.18;     // how much torchlight wavers; read by the code half, which does the wavering
 const float c_shadowReach = 2.5;
+const float c_keepsLit = 0.9;     // how bright a pixel is (0 to 1) before it starts to keep its light against shade and shadow: flames should, torchlit walls should not
 const float c_thick = 0.45;      // how thick a thing on screen is taken to be when it is in the way of torchlight, in tiles
 const float c_flame = 0.12;      // how wide a torch's flame is, in tiles: wider makes shadows softer the further they fall from what casts them
 
@@ -863,7 +864,7 @@ void main() {
         }
         // Flames and other things that give light keep theirs.
         float lit = max(colour.r, max(colour.g, colour.b));
-        colour *= mix(open * (1.0 - c_shadows * shadow), 1.0, smoothstep(0.6, 1.0, lit));
+        colour *= mix(open * (1.0 - c_shadows * shadow), 1.0, smoothstep(c_keepsLit, 1.0, lit));
         // What a surface passes on is tinted by its own colour, as paint tints the light it reflects.
         vec3 own = mix(vec3(1.0), colour / max(max(colour.r, max(colour.g, colour.b)), 0.04), 0.6);
         colour += passedOn * own * c_bounce * (1.0 - smoothstep(0.5, 0.9, lit));
