@@ -258,3 +258,14 @@ depend on where you stand or what is on screen, so they don't come and go as you
 - What stands in the level (monsters, items, plants) still shades from the screen and from its shape.
 - App: "Shadows from the level" (`c_gridShadows`) and "Models in level shadows" (`c_gridModels`).
   `c_surfaceGap` and `c_torchGap` set how near a surface and a torch the map stops shading.
+
+### Contact shadows from the screen
+
+What the map leaves out (shelves and trims on walls, what lies on them, the small parts of models) still
+shades from the screen, as short contact shadows: the line towards each torch is walked in even steps across
+the screen, about 20, so nothing a few pixels wide is stepped over. Each step shades by how far the line
+passes behind what is seen there, softly at both ends, and the depth is read between the two nearest rows
+of pixels, so the stepped outline of a model doesn't print teeth into its shadow. They reach about a tile
+(`c_contactReach`); long shadows are the map's and the figures'.
+
+- App: "Contact shadows" (`c_contact`, 0 brings back the older, longer march).

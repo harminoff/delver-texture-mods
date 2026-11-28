@@ -115,6 +115,8 @@ const float c_embers = 1.0;       // how bright the sparks rising from flames an
 const float c_lavaLight = 1.0;    // how brightly lava lights what is round it; read by the code half, which gives the light
 const float c_flicker = 0.18;     // how much torchlight wavers; read by the code half, which does the wavering
 const float c_shadowReach = 2.5;
+const float c_contact = 1.0;      // 1 works out what the screen adds to torch shadows as short, soft contact shadows walked pixel by pixel; 0 the older longer march
+const float c_contactReach = 1.2; // how far, in tiles, those contact shadows reach (with the level map on; without it they reach c_shadowReach)
 const float c_surfaceGap = 0.3;   // how near a surface (in tiles) what is in the map stops shading it: what it is part of or set against
 const float c_gridModels = 1.0;    // fixed models (columns, arches) in the level map too, so they shade from it wherever they are: darker, truer niches; 0 leaves them to the screen
 const float c_torchGap = 0.15;    // how near a torch (in tiles) things stop shading it: what it hangs on or is set in is not in the way
@@ -626,6 +628,64 @@ bool levelSurface(vec3 place) {
     return false;
 }
 
+// How far the surface seen at a point on screen is, read between the two rows (or columns) of pixels
+// nearest it across the way a line runs: a line slanting over a staircase edge then meets a slope, not
+// steps, and its shadow has no teeth.
+float distanceAcross(vec2 on, bool alongX) {
+    vec2 px = on * u_resolution - 0.5;
+    float m = alongX ? px.y : px.x;
+    float a = floor(m);
+    vec2 one = alongX ? vec2(on.x, (a + 0.5) / u_resolution.y) : vec2((a + 0.5) / u_resolution.x, on.y);
+    vec2 two = alongX ? vec2(on.x, (a + 1.5) / u_resolution.y) : vec2((a + 1.5) / u_resolution.x, on.y);
+    return mix(distanceAt(one), distanceAt(two), m - a);
+}
+
+// Short shadows where things touch, from what is seen on screen: the line towards a torch is walked in
+// even steps across the screen (not across the level), so nothing a few pixels wide is stepped over, and
+// each step shades by how far the line passes behind what is seen there, softly at both ends, never all
+// or nothing. Long shadows are the level map's and the figures'. 0 none blocked, 1 all.
+const int CONTACT_STEPS = 20;
+float contactShade(vec3 from, vec3 direction, float span, float reach, bool byGrid, vec3 up) {
+    reach = min(reach, span * 0.85);
+    // Not past the eye's near edge.
+    if (direction.z < 0.0) reach = min(reach, (from.z - u_lens.x * 2.0) / -direction.z);
+    if (reach <= 0.02) return 0.0;
+    vec3 to = from + direction * reach;
+    vec2 s0 = screenOf(from), s1 = screenOf(to);
+    vec2 run = (s1 - s0) * u_resolution;
+    bool alongX = abs(run.x) > abs(run.y);
+    float z0 = from.z, z1 = to.z;
+    float thick = c_thick + 0.015 * from.z;
+    float slack = 0.02 + 0.012 * from.z;
+    float most = 0.0, mostAt = 0.0;
+    for (int j = 0; j < CONTACT_STEPS; j++) {
+        float f = (float(j) + 0.5) / float(CONTACT_STEPS);
+        vec2 on = mix(s0, s1, f);
+        if (on.x < 0.0 || on.x > 1.0 || on.y < 0.0 || on.y > 1.0) break;
+        // Where along the line this step of the screen is, and how far the line is from the eye there.
+        float t = f * z0 / (f * z0 + (1.0 - f) * z1);
+        float rayZ = mix(z0, z1, t);
+        float there = distanceAcross(on, alongX);
+        if (there < c_hand) continue;
+        float behind = rayZ - there;
+        float occ = smoothstep(slack, slack * 2.0 + 0.03, behind) * (1.0 - smoothstep(thick * 0.6, thick, behind));
+        // Fades out towards the end, so where the walk stops never shows as an edge.
+        occ *= 1.0 - smoothstep(0.6, 1.0, f);
+        if (occ > most) {
+            vec3 place = from + direction * (t * reach);
+            if (byGrid && levelSurface(placeAt(on))) continue;
+            occ *= 1.0 - onFigure(place, up);
+            if (occ > most) {
+                most = occ;
+                mostAt = t * reach;
+            }
+        }
+    }
+    // A flame is not a point: the further the shadow falls from what casts it, the softer and fainter.
+    float soft = c_flame * mostAt / max(span - mostAt, 0.15);
+    return most / (1.0 + soft / 0.09);
+}
+
 // How much of the torchlight falling on a surface is blocked by something on screen between it and
 // the torch: 0 none, 1 all. A line is walked from the surface towards each of the nearest torches and
 // counts as blocked where it passes behind what the eye sees there.
@@ -651,7 +711,12 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
             // Right beside a torch the only thing in the way is the torch's own picture, which
             // would put a dark blot on the wall it hangs on; shadows start a little way off.
             share *= smoothstep(0.5, 1.1, span);
-            if (share > 0.01) {
+            if (share > 0.01 && c_contact > 0.0) {
+                float blocked = contactShade(from, direction, span, byGrid ? c_contactReach : c_shadowReach, byGrid, up);
+                if (u_FigureCount > 0.5) blocked = max(blocked, figureShade(from, direction, span, up));
+                if (byGrid) blocked = max(blocked, 1.0 - gridSeen(u_eyeAt + u_toWorld * from, u_eyeAt + u_toWorld * u_TorchAt[i]));
+                dark += share * blocked;
+            } else if (share > 0.01) {
                 // Stop short of the torch itself, which sits in its own wall.
                 float reach = min(span * 0.85, c_shadowReach);
                 float blockedAt = -1.0, counts = 1.0;
