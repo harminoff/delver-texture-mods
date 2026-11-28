@@ -1,4 +1,4 @@
-﻿// HD Delver: the "HD" full-screen filter. Shade in corners and crevices, shadows and hazy air in
+// HD Delver: the "HD" full-screen filter. Shade in corners and crevices, shadows and hazy air in
 // torchlight, soft distance when you look at something near, dust drifting in it, sparks rising from flames, air wavering over flames and lava, mist lying on the floor, light passed on between surfaces, floors that mirror the room, glow round bright things,
 // clearer detail, a film-like response to light, a little more colour, darker corners.
 //
