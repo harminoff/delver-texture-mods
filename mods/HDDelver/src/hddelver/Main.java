@@ -1313,6 +1313,7 @@ public final class Main implements Runnable {
     /** How near the nearest figure left out was, as ranked: those kept fade out before they reach it. */
     private float figureLeftOut;
     private final Vector3 figureWork = new Vector3();
+    private float itemWide;
     private boolean figuresFailed;
     private final float[] flameWorld = new float[8 * 4];
     private final float[] flameSeen = new float[8 * 4];
@@ -1380,7 +1381,16 @@ public final class Main implements Runnable {
         for (int i = 0; i < list.size; i++) {
             com.interrupt.dungeoneer.entities.Entity entity = list.get(i);
             if (entity == null || !entity.isActive || entity.hidden) continue;
-            if (!(entity.drawable instanceof com.interrupt.dungeoneer.gfx.drawables.DrawableSprite)) continue;
+            // Flat pictures, and the solid models this mod draws in place of some (items lying about, torches):
+            // shadows worked out from those on screen are as ragged as their little blocks, and a thin line
+            // when one turns edge on.
+            com.badlogic.gdx.math.collision.BoundingBox ownModel = null;
+            if (entity.drawable instanceof com.interrupt.dungeoneer.gfx.drawables.DrawableMesh) {
+                com.interrupt.dungeoneer.gfx.drawables.DrawableMesh mesh = (com.interrupt.dungeoneer.gfx.drawables.DrawableMesh) entity.drawable;
+                if (mesh.meshFile == null || mesh.bbox == null
+                        || !(mesh.meshFile.startsWith("hd-item/") || mesh.meshFile.startsWith("hd-torch/"))) continue;
+                ownModel = mesh.bbox;
+            } else if (!(entity.drawable instanceof com.interrupt.dungeoneer.gfx.drawables.DrawableSprite)) continue;
             if (entity instanceof com.interrupt.dungeoneer.entities.Player) continue;
             String kind = entity.getClass().getSimpleName();
             if (kind.contains("Particle") || kind.contains("Projectile")) continue;
@@ -1391,9 +1401,20 @@ public final class Main implements Runnable {
             if (scale <= 0.05f) continue;
             float middle = entity.z + entity.yOffset;
             float foot = middle - 0.5f * scale;
+            if (ownModel != null && !glowing) {
+                // An item's model, which turns as it lies: as tall as it is, and as wide as it turns.
+                float reach = Math.max(Math.max(Math.abs(ownModel.min.x), Math.abs(ownModel.max.x)),
+                        Math.max(Math.abs(ownModel.min.z), Math.abs(ownModel.max.z)));
+                foot = entity.z - 0.5f + ownModel.min.y;
+                scale = Math.max(ownModel.max.y - ownModel.min.y, 0.05f);
+                middle = foot + scale * 0.5f;
+                itemWide = Math.max(reach, 0.06f);
+            } else {
+                itemWide = -1f;
+            }
             // Ranked by how far off it is; a plant or other thing with no body, which casts only a faint
             // shadow, as though further, so that a monster or a pot is not left out for the grass round it.
-            float distance = eye.dst(entity.x, middle, entity.y) * (glowing || entity.isSolid ? 1f : 1.5f);
+            float distance = eye.dst(entity.x, middle, entity.y) * (glowing || entity.isSolid || itemWide > 0f ? 1f : 1.5f);
             if (distance > FIGURE_REACH) continue;
             // Keep the nearest: take an empty place, or the furthest kept if this is nearer.
             int slot = count < FIGURES ? count : -1;
@@ -1418,12 +1439,12 @@ public final class Main implements Runnable {
             // A solid thing (a monster) as wide as it is in the game; a plant or other picture with no
             // body of its own as a thinner, fainter one.
             boolean solid = entity.isSolid;
-            float wide = solid ? Math.max(entity.collision.x, 0.15f) * 1.1f : 0.22f * scale;
+            float wide = itemWide > 0f ? itemWide : solid ? Math.max(entity.collision.x, 0.15f) * 1.1f : 0.22f * scale;
             // A torch's or a fire's picture is thin and hangs by a wall: only it, not round it, is a picture.
             // Told apart by a width below 0.
             figureAt[slot * 4 + 3] = glowing ? -0.12f : Math.min(wide, 0.6f);
-            figureTall[slot * 3] = scale * (solid ? 0.85f : 0.6f);
-            figureSolid[slot] = glowing ? 0f : solid ? 1f : 0.8f;
+            figureTall[slot * 3] = itemWide > 0f ? scale : scale * (solid ? 0.85f : 0.6f);
+            figureSolid[slot] = glowing ? 0f : solid || itemWide > 0f ? 1f : 0.8f;
             figureDistance[slot] = distance;
         }
         return count;
