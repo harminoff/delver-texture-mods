@@ -207,6 +207,14 @@ final class TestRoom {
         level.entities.add(torch(8.5f, 1.15f, 0.15f, new Color(1.0f, 0.75f, 0.4f, 1f)));
         level.entities.add(torch(8.5f, 12.85f, 0.15f, new Color(1.0f, 1.0f, 1.0f, 1f)));
         level.entities.add(new Light(15.5f, 11.0f, 1.0f, new Color(0.45f, 0.65f, 1.0f, 1f), 8f));
+        // An arch set against the north wall beside its torch, for the shadow it throws up the wall.
+        com.interrupt.dungeoneer.entities.Model arch = new com.interrupt.dungeoneer.entities.Model("meshes/arch.obj");
+        arch.x = 7.2f;
+        arch.y = 1.2f;
+        arch.z = 0.5f;
+        arch.isDynamic = false;   // it stays where it is put
+        arch.updateDrawable();
+        level.static_entities.add(arch);
 
         // A fire that neither burns out nor spreads.
         com.interrupt.dungeoneer.entities.Fire fire = new com.interrupt.dungeoneer.entities.Fire();

@@ -1307,7 +1307,7 @@ public final class Main implements Runnable {
     /** Beyond this many tiles from the eye a figure casts no shadow of its own. */
     private static final float FIGURE_REACH = 9f;
     private final float[] figureAt = new float[FIGURES * 4];
-    private final float[] figureTall = new float[FIGURES * 2];
+    private final float[] figureTall = new float[FIGURES * 3];
     private final float[] figureDistance = new float[FIGURES];
     private final float[] figureSolid = new float[FIGURES];
     /** How near the nearest figure left out was, as ranked: those kept fade out before they reach it. */
@@ -1357,12 +1357,13 @@ public final class Main implements Runnable {
                 // furthest kept fade out over the last tile and a half before they would be left out.
                 for (int k = 0; k < count; k++) {
                     float fade = Math.max(0f, Math.min((figureLeftOut - figureDistance[k]) / 1.5f, 1f));
-                    figureTall[k * 2 + 1] = figureSolid[k] * fade;
+                    figureTall[k * 3 + 1] = figureSolid[k] * fade;
+                    figureTall[k * 3 + 2] = fade;
                 }
             }
             if (count > 0) {
                 shader.setUniform4fv("u_FigureAt", figureAt, 0, FIGURES * 4);
-                shader.setUniform2fv("u_FigureTall", figureTall, 0, FIGURES * 2);
+                shader.setUniform3fv("u_FigureTall", figureTall, 0, FIGURES * 3);
             }
         } catch (Throwable problem) {
             figuresFailed = true;
@@ -1421,7 +1422,7 @@ public final class Main implements Runnable {
             // A torch's or a fire's picture is thin and hangs by a wall: only it, not round it, is a picture.
             // Told apart by a width below 0.
             figureAt[slot * 4 + 3] = glowing ? -0.12f : Math.min(wide, 0.6f);
-            figureTall[slot * 2] = scale * (solid ? 0.85f : 0.6f);
+            figureTall[slot * 3] = scale * (solid ? 0.85f : 0.6f);
             figureSolid[slot] = glowing ? 0f : solid ? 1f : 0.8f;
             figureDistance[slot] = distance;
         }

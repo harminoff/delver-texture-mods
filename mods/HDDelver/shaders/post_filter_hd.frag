@@ -1,4 +1,4 @@
-// HD Delver: the "HD" full-screen filter. Shade in corners and crevices, shadows and hazy air in
+﻿// HD Delver: the "HD" full-screen filter. Shade in corners and crevices, shadows and hazy air in
 // torchlight, soft distance when you look at something near, dust drifting in it, sparks rising from flames, air wavering over flames and lava, mist lying on the floor, light passed on between surfaces, floors that mirror the room, glow round bright things,
 // clearer detail, a film-like response to light, a little more colour, darker corners.
 //
@@ -37,7 +37,7 @@ uniform float u_TorchCount;
 // each one's foot (across, up, away) and how wide it is; and how tall, and how solid (1 a body, less a
 // plant). Without the code half the count stays 0.
 uniform vec4 u_FigureAt[16];
-uniform vec2 u_FigureTall[16];
+uniform vec3 u_FigureTall[16];   // how tall; how solid (faded); how far it is one of the figures (faded)
 uniform float u_FigureCount;
 // From the code half: the tops of the nearest solid torches' sticks, as the eye sees them, and how big
 // each one's flame is. Without the code half the count stays 0.
@@ -109,6 +109,7 @@ const float c_embers = 1.0;       // how bright the sparks rising from flames an
 const float c_lavaLight = 1.0;    // how brightly lava lights what is round it; read by the code half, which gives the light
 const float c_flicker = 0.18;     // how much torchlight wavers; read by the code half, which does the wavering
 const float c_shadowReach = 2.5;
+const float c_thick = 0.45;      // how thick a thing on screen is taken to be when it is in the way of torchlight, in tiles
 const float c_flame = 0.12;      // how wide a torch's flame is, in tiles: wider makes shadows softer the further they fall from what casts them
 
 // Nearer the eye than this, in tiles, is what is held in the hand. It is drawn into the same picture as
@@ -213,8 +214,11 @@ vec3 levelUp() {
 
 // Whether a place (as the eye sees it) is on one of the figures. Their flat pictures, turned to the
 // eye, cast no shadow from what is on screen: that would be their outline seen from the eye, stretched
-// and ragged. They cast one from their shape instead (figureShade).
-bool onFigure(vec3 place, vec3 up) {
+// and ragged. They cast one from their shape instead (figureShade). Not just yes or no: the furthest of
+// those listed are fading out of the list, and their pictures fade back in as things that cast shadows,
+// so nothing changes at a stroke as you walk.
+float onFigure(vec3 place, vec3 up) {
+    float most = 0.0;
     for (int i = 0; i < 16; i++) {
         if (float(i) < u_FigureCount) {
             vec3 d = place - u_FigureAt[i].xyz;
@@ -224,10 +228,10 @@ bool onFigure(vec3 place, vec3 up) {
             float w = u_FigureAt[i].w;
             float aside = w < 0.0 ? -w * 1.5 + 0.03 : max(w * 1.8, u_FigureTall[i].x * 0.85) + 0.08;
             float lowest = w < 0.0 ? 0.2 : -0.06;   // and it hangs above the floor
-            if (along > lowest && along < u_FigureTall[i].x * 1.7 + 0.06 && length(d - up * along) < aside) return true;
+            if (along > lowest && along < u_FigureTall[i].x * 1.7 + 0.06 && length(d - up * along) < aside) most = max(most, u_FigureTall[i].z);
         }
     }
-    return false;
+    return most;
 }
 
 // 1 in the open, less where nearby surfaces close in: the foot of a wall, a corner, a doorway.
@@ -248,18 +252,20 @@ float openness(vec2 at, vec3 here, vec3 normal) {
             && length(here.xy - middle.xy * (here.z / middle.z)) < (c_occlusionReach + u_FigureTall[i].x * 1.2 + 0.3) * max(here.z / middle.z, 1.0)) figures = true;
     }
     vec3 up = levelUp();
-    if (figures && onFigure(here, up)) return 1.0;
+    float itself = figures ? onFigure(here, up) : 0.0;
+    if (itself > 0.99) return 1.0;
     for (int i = 0; i < 20; i++) {
         float part = (float(i) + 0.5) / 20.0;
         float angle = turn + float(i) * 2.3999632;
         vec3 there = placeAt(at + vec2(cos(angle), sin(angle)) * sqrt(part) * reach);
-        if (figures && onFigure(there, up)) continue;
+        float figure = figures ? onFigure(there, up) : 0.0;
+        if (figure > 0.99) continue;
         vec3 to = there - here;
         float span = length(to);
         float facing = max(dot(normal, to) / max(span, 0.0001) - 0.12, 0.0);
-        closed += facing * (1.0 - smoothstep(0.35 * c_occlusionReach, c_occlusionReach, span));
+        closed += (1.0 - figure) * facing * (1.0 - smoothstep(0.35 * c_occlusionReach, c_occlusionReach, span));
     }
-    float open = clamp(1.0 - c_occlusion * closed / 20.0, 0.0, 1.0);
+    float open = mix(clamp(1.0 - c_occlusion * closed / 20.0, 0.0, 1.0), 1.0, itself);
     if (figures) {
         for (int i = 0; i < 16; i++) {
             if (float(i) < u_FigureCount) {
@@ -550,7 +556,7 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
             if (share > 0.01) {
                 // Stop short of the torch itself, which sits in its own wall.
                 float reach = min(span * 0.85, c_shadowReach);
-                float blockedAt = -1.0;
+                float blockedAt = -1.0, counts = 1.0;
                 float wasBehind = -1.0, wasGone = 0.0;
                 for (int j = 0; j < 14; j++) {
                     float gone = reach * (float(j) + jitter) / 14.0;
@@ -563,25 +569,33 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
                     float behind = place.z - there;
                     // Far behind means the line passed at the back of something, not through it. Flat
                     // pictures such as grass have no thickness, so little is allowed.
-                    if (behind > slack && behind < 0.18 && !onFigure(place, up)) {
-                        blockedAt = gone;
-                        break;
+                    if (behind > slack && behind < c_thick) {
+                        float figure = onFigure(place, up);
+                        if (figure < 0.99) {
+                            blockedAt = gone;
+                            counts = 1.0 - figure;
+                            break;
+                        }
                     }
                     // A step is longer than a flat picture is thick, so one step can be in front of it and
                     // the next far behind, having jumped clean over it. Whether a point is shaded then
                     // depends on where its steps land, which shows as stripes and teeth. Where that
                     // happens the stretch between is looked at more closely.
-                    if (behind >= 0.18 && wasBehind <= slack) {
+                    if (behind >= c_thick && wasBehind <= slack) {
                         float near_ = wasGone, far_ = gone;
                         for (int k = 0; k < 5; k++) {
                             float mid = (near_ + far_) * 0.5;
                             vec3 between = from + direction * mid;
                             float midBehind = between.z - distanceAt(screenOf(between));
-                            if (midBehind > slack && midBehind < 0.18) {
-                                if (!onFigure(between, up)) blockedAt = mid;
+                            if (midBehind > slack && midBehind < c_thick) {
+                                float figure = onFigure(between, up);
+                                if (figure < 0.99) {
+                                    blockedAt = mid;
+                                    counts = 1.0 - figure;
+                                }
                                 break;
                             }
-                            if (midBehind >= 0.18) far_ = mid;
+                            if (midBehind >= c_thick) far_ = mid;
                             else near_ = mid;
                         }
                         if (blockedAt >= 0.0) break;
@@ -596,7 +610,7 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
                     // (a blade of grass, a leg) is all soft edge and hardly darkens at all, so shadows
                     // are sharp where they touch and fade as they reach out.
                     float soft = c_flame * blockedAt / max(span - blockedAt, 0.15);
-                    blocked = 1.0 / (1.0 + soft / 0.09);
+                    blocked = counts / (1.0 + soft / 0.09);
                 }
                 if (u_FigureCount > 0.5) blocked = max(blocked, figureShade(from, direction, span, up));
                 dark += share * blocked;
