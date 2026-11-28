@@ -268,6 +268,15 @@ final class TestRoom {
                 new Color(0.45f, 0.6f, 1.0f, 1f), null);
         bolt.ya = -0.09f;   // flying away north, for its streak (it is held still: the room's level isn't run)
         flying.add(bolt);
+        // Where a bolt has hit: sparks flying out, held still, and a burst going off again and again.
+        for (int i = 0; i < 8; i++) {
+            double a = i * Math.PI * 2.0 / 8.0;
+            com.interrupt.dungeoneer.entities.Particle spark = new StillSpark(6.6f + 0.12f * (float) Math.cos(a), 6.5f + 0.12f * (float) Math.sin(a),
+                    0.0f + 0.05f * (i % 3), 0.02f * (float) Math.cos(a), 0.02f * (float) Math.sin(a), 0.015f * (i % 3 - 0.5f),
+                    new Color(0.45f, 0.6f, 1.0f, 1f));
+            flying.add(spark);
+        }
+        ProjectileModels.testBurst = new float[] {6.6f, 0.0f, 6.5f, 0.45f, 0.6f, 1.0f};
         // Items lying about between the west torch and the pool.
         for (int i = 0; i < 3; i++) {
             com.interrupt.dungeoneer.entities.Item item = new com.interrupt.dungeoneer.entities.Item(
@@ -307,6 +316,20 @@ final class TestRoom {
     /** A picture from one of the game's sheets, standing on the floor. */
     /** An arrow held still in the air: the menu's level runs its things, and a missile can't run there. */
     private static final class StillMissile extends com.interrupt.dungeoneer.entities.projectiles.Missile {
+        @Override
+        public void tick(Level level, float delta) {
+        }
+    }
+
+    /** A spark held still in the air, still glowing. */
+    private static final class StillSpark extends com.interrupt.dungeoneer.entities.Particle {
+        StillSpark(float x, float y, float z, float xa, float ya, float za, Color colour) {
+            super(x, y, z, xa, ya, za, 0, colour, true);
+            lifetime = 100f;
+            starttime = 150f;
+            initialized = true;
+        }
+
         @Override
         public void tick(Level level, float delta) {
         }

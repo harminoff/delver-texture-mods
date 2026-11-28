@@ -77,8 +77,11 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   have it) is turned straight, so arrows fly, stick in walls and lie on the floor point first, not tilted
   as the game has them. Bolts of magic, flat pictures turned to the eye, are hidden while the frame is
   drawn and the HD filter draws each in its place: a core so hot it is nearly white, a glow of its colour
-  round it, and a streak left behind it along its flight; what stands in front of one hides it. Their
-  light, halo and sparks stay the game's. Nothing of it is saved with a game (`c_projectiles`, needs the
+  round it, and a streak left behind it along its flight; what stands in front of one hides it. Where a
+  bolt hits, the game's flat flash and ring are hidden and the filter draws a burst instead: a flash that
+  swells and fades at once, and a shell of light spreading round it as a sphere does, brightest at its
+  edge. The glowing sparks thrown out (and any others near by, the nearest 32) are each drawn as a hot
+  point streaked along the way it flies, fading as the spark dies. Their light and halo stay the game's. Nothing of it is saved with a game (`c_projectiles`, needs the
   code half; 0 leaves them flat).
 - **Lava falls** pour. Each part of the fall is carried straight down at the speed it has reached, a slow
   pour over the lip that quickens as it falls (worked out from how long each part has been falling, so it

@@ -36,6 +36,12 @@ import java.util.Map;
  */
 final class ProjectileModels {
     static final int BOLTS = 8;
+    static final int SPARKS = 32;
+    static final int BURSTS = 4;
+    /** How long a burst lasts, in seconds. */
+    static final float BURST_TIME = 0.5f;
+    /** For the test room: where a burst goes off, again and again (across, up, along, and r, g, b). */
+    static float[] testBurst;
 
     private static final class Made {
         Mesh mesh;
@@ -55,6 +61,20 @@ final class ProjectileModels {
     private final Map<Missile, Swap> missiles = new IdentityHashMap<Missile, Swap>();
     private final Array<Projectile> magic = new Array<Projectile>();
     private final Array<Projectile> hidden = new Array<Projectile>();
+    /** Each bolt seen last frame, and where it was and its colour: one gone since has hit something. */
+    private final Map<Projectile, float[]> lastBolts = new IdentityHashMap<Projectile, float[]>();
+    private final java.util.Set<Projectile> seenBolts = java.util.Collections.newSetFromMap(new IdentityHashMap<Projectile, Boolean>());
+    /** Bursts going off: across, up, along, r, g, b, and when (the game's clock), one after another. */
+    private final float[] bursts = new float[BURSTS * 7];
+    private int nextBurst;
+    private float testBurstAt = -10f;
+    /** Glowing particles round about (sparks, and the game's flat flashes and rings), and those hidden. */
+    private final Array<com.interrupt.dungeoneer.entities.Particle> glowing = new Array<com.interrupt.dungeoneer.entities.Particle>();
+    private final Array<com.interrupt.dungeoneer.entities.Particle> hiddenGlow = new Array<com.interrupt.dungeoneer.entities.Particle>();
+    private final com.interrupt.dungeoneer.entities.Particle[] chosenSparks = new com.interrupt.dungeoneer.entities.Particle[SPARKS];
+    private int sparkCount;
+    private java.lang.reflect.Field animationField;
+    private boolean animationUnreadable;
     private Level level;
     private boolean failed, announced;
     private final Vector3 work = new Vector3();
@@ -69,14 +89,29 @@ final class ProjectileModels {
                 missiles.clear();
             }
             magic.clear();
+            glowing.clear();
             if (!on) {
                 missiles.clear();
+                lastBolts.clear();
                 return;
             }
             // Every frame: things in flight come and go quickly.
             take(now.entities);
             take(now.non_collidable_entities);
             take(now.static_entities);
+            // A bolt seen last frame and gone now (the game puts out a bolt that hits) bursts where it was.
+            seenBolts.clear();
+            for (int i = 0; i < magic.size; i++) seenBolts.add(magic.get(i));
+            for (Map.Entry<Projectile, float[]> each : lastBolts.entrySet()) {
+                if (!seenBolts.contains(each.getKey())) burst(each.getValue());
+            }
+            lastBolts.clear();
+            for (int i = 0; i < magic.size; i++) {
+                Projectile bolt = magic.get(i);
+                com.badlogic.gdx.graphics.Color c = bolt.color != null ? bolt.color : com.badlogic.gdx.graphics.Color.WHITE;
+                lastBolts.put(bolt, new float[] {bolt.x, bolt.z + bolt.yOffset, bolt.y, c.r, c.g, c.b});
+            }
+            if (testBurst != null && com.interrupt.dungeoneer.gfx.GlRenderer.time - testBurstAt > BURST_TIME * 1.77f) burst(testBurst);
         } catch (Throwable problem) {
             failed = true;
             System.out.println("[HD Delver] things in flight stay flat: " + problem);
@@ -105,8 +140,44 @@ final class ProjectileModels {
                 missiles.put(missile, swap);
             } else if (entity instanceof Projectile && entity.fullbrite && !entity.hidden) {
                 magic.add((Projectile) entity);
+            } else if (entity instanceof com.interrupt.dungeoneer.entities.Particle && entity.fullbrite && !entity.hidden) {
+                glowing.add((com.interrupt.dungeoneer.entities.Particle) entity);
             }
         }
+    }
+
+    private void burst(float[] at) {
+        int slot = nextBurst;
+        nextBurst = (nextBurst + 1) % BURSTS;
+        System.arraycopy(at, 0, bursts, slot * 7, 6);
+        bursts[slot * 7 + 6] = com.interrupt.dungeoneer.gfx.GlRenderer.time;
+        if (at == testBurst) testBurstAt = com.interrupt.dungeoneer.gfx.GlRenderer.time;
+    }
+
+    /** How far through a burst is, 0 to 1; more than 1 when it is over. */
+    private float burstAge(int i) {
+        return (com.interrupt.dungeoneer.gfx.GlRenderer.time - bursts[i * 7 + 6]) / BURST_TIME;
+    }
+
+    /** Whether a particle is a spark (a small point of light), not a flash played as pictures, or a ring laid flat. */
+    private boolean isSpark(com.interrupt.dungeoneer.entities.Particle p) {
+        if (p.scale > 1.6f) return false;
+        if (p.drawable instanceof com.interrupt.dungeoneer.gfx.drawables.DrawableSprite
+                && !((com.interrupt.dungeoneer.gfx.drawables.DrawableSprite) p.drawable).billboard) return false;
+        if (!animationUnreadable) {
+            try {
+                if (animationField == null) {
+                    animationField = com.interrupt.dungeoneer.entities.Sprite.class.getDeclaredField("animation");
+                    animationField.setAccessible(true);
+                }
+                Object animation = animationField.get(p);
+                if (animation instanceof com.interrupt.dungeoneer.gfx.animation.SpriteAnimation
+                        && ((com.interrupt.dungeoneer.gfx.animation.SpriteAnimation) animation).playing) return false;
+            } catch (Exception unreadable) {
+                animationUnreadable = true;
+            }
+        }
+        return true;
     }
 
     /** Should a save ever have caught a missile with its model in, it is given its own drawing back. */
@@ -158,6 +229,48 @@ final class ProjectileModels {
                 bolt.hidden = true;
                 hidden.add(bolt);
             }
+            // The nearest sparks are drawn by the filter instead, and near a burst still going off the game's
+            // flat flash and ring are hidden: the filter's burst is drawn in their place.
+            Vector3 eye = com.interrupt.dungeoneer.GameManager.renderer.camera.position;
+            hiddenGlow.clear();
+            sparkCount = 0;
+            float[] sparkDistance = new float[SPARKS];
+            for (int i = 0; i < glowing.size; i++) {
+                com.interrupt.dungeoneer.entities.Particle p = glowing.get(i);
+                if (!p.isActive || p.hidden) continue;
+                if (isSpark(p)) {
+                    float distance = eye.dst(p.x, p.z + p.yOffset, p.y);
+                    if (distance > 12f) continue;
+                    int slot = sparkCount < SPARKS ? sparkCount++ : -1;
+                    if (slot < 0) {
+                        float furthest = distance;
+                        for (int k = 0; k < SPARKS; k++) {
+                            if (sparkDistance[k] > furthest) {
+                                furthest = sparkDistance[k];
+                                slot = k;
+                            }
+                        }
+                        if (slot < 0) continue;
+                    }
+                    sparkDistance[slot] = distance;
+                    chosenSparks[slot] = p;
+                } else {
+                    for (int b = 0; b < BURSTS; b++) {
+                        float age = burstAge(b);
+                        if (age < 0f || age > 1.2f) continue;
+                        float dx = p.x - bursts[b * 7], dz = p.y - bursts[b * 7 + 2], dy = p.z + p.yOffset - bursts[b * 7 + 1];
+                        if (dx * dx + dy * dy + dz * dz < 1.5f * 1.5f) {
+                            p.hidden = true;
+                            hiddenGlow.add(p);
+                            break;
+                        }
+                    }
+                }
+            }
+            for (int i = 0; i < sparkCount; i++) {
+                chosenSparks[i].hidden = true;
+                hiddenGlow.add(chosenSparks[i]);
+            }
             if (!announced && (!missiles.isEmpty() || hidden.size > 0)) {
                 announced = true;
                 System.out.println("[HD Delver] things in flight are solid");
@@ -198,6 +311,8 @@ final class ProjectileModels {
         }
         for (int i = 0; i < hidden.size; i++) hidden.get(i).hidden = false;
         hidden.clear();
+        for (int i = 0; i < hiddenGlow.size; i++) hiddenGlow.get(i).hidden = false;
+        hiddenGlow.clear();
     }
 
     /**
@@ -237,6 +352,51 @@ final class ProjectileModels {
             colour[slot * 3] = c.r;
             colour[slot * 3 + 1] = c.g;
             colour[slot * 3 + 2] = c.b;
+        }
+        return count;
+    }
+
+    /**
+     * The sparks drawn by the filter: where each is (across, up, along) and how big (w), the way it is
+     * moving (as far as a few frames take it: its streak), and its colour as bright as it still is.
+     */
+    int sparks(float[] at, float[] way, float[] colour) {
+        int count = 0;
+        for (int i = 0; i < sparkCount; i++) {
+            com.interrupt.dungeoneer.entities.Particle p = chosenSparks[i];
+            if (p == null || !p.isActive) continue;
+            at[count * 4] = p.x;
+            at[count * 4 + 1] = p.z + p.yOffset;
+            at[count * 4 + 2] = p.y;
+            at[count * 4 + 3] = 0.014f * Math.max(p.scale, 0.15f);
+            way[count * 3] = p.xa * 4f;
+            way[count * 3 + 1] = p.za * 4f;
+            way[count * 3 + 2] = p.ya * 4f;
+            float left = p.starttime > 0f ? Math.max(0f, Math.min(1f, p.lifetime / p.starttime)) : 1f;
+            com.badlogic.gdx.graphics.Color c = p.color != null ? p.color : com.badlogic.gdx.graphics.Color.WHITE;
+            float bright = c.a * (0.3f + 0.7f * left);
+            colour[count * 3] = c.r * bright;
+            colour[count * 3 + 1] = c.g * bright;
+            colour[count * 3 + 2] = c.b * bright;
+            count++;
+        }
+        return count;
+    }
+
+    /** The bursts still going off: where (across, up, along) and how far through (w, 0 to 1), and colour. */
+    int bursts(float[] at, float[] colour) {
+        int count = 0;
+        for (int i = 0; i < BURSTS; i++) {
+            float age = burstAge(i);
+            if (age < 0f || age >= 1f) continue;
+            at[count * 4] = bursts[i * 7];
+            at[count * 4 + 1] = bursts[i * 7 + 1];
+            at[count * 4 + 2] = bursts[i * 7 + 2];
+            at[count * 4 + 3] = age;
+            colour[count * 3] = bursts[i * 7 + 3];
+            colour[count * 3 + 1] = bursts[i * 7 + 4];
+            colour[count * 3 + 2] = bursts[i * 7 + 5];
+            count++;
         }
         return count;
     }

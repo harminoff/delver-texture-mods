@@ -50,6 +50,16 @@ uniform vec4 u_BoltAt[8];
 uniform vec3 u_BoltWay[8];
 uniform vec3 u_BoltColour[8];
 uniform float u_BoltCount;
+// Also the nearest glowing sparks (their flat pictures hidden): where, how big, the way they move, and
+// their colour as bright as they still are; and bursts where bolts have hit: where, how far through (w,
+// 0 to 1), and colour.
+uniform vec4 u_SparkAt[32];
+uniform vec3 u_SparkWay[32];
+uniform vec3 u_SparkColour[32];
+uniform float u_SparkCount;
+uniform vec4 u_BurstAt[4];
+uniform vec3 u_BurstColour[4];
+uniform float u_BurstCount;
 uniform vec2 u_FlameBeat[8];   // how the game's halo round each flame is swelling (about -1 to 1); its own time
 // Which way is up in the level, as the eye sees it; all zero without the code half.
 uniform vec3 u_up;
@@ -637,6 +647,76 @@ vec3 bolts(vec2 at, float behind) {
     return sum * c_projectiles;
 }
 
+// Sparks, drawn in place of their flat pictures: each a hot point drawn out along the way it moves, with a
+// glow round it. What stands in front of one hides it.
+vec3 sparks(vec2 at, float behind) {
+    vec3 ray = normalize(vec3((at * 2.0 - 1.0) * u_lens.zw, 1.0));
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 32; i++) {
+        if (float(i) < u_SparkCount) {
+            vec3 head = u_SparkAt[i].xyz;
+            float size = u_SparkAt[i].w;
+            vec3 trail = -u_SparkWay[i];
+            float long_ = length(trail);
+            vec3 along = long_ > 0.0001 ? trail / long_ : vec3(0.0, 0.0, 1.0);
+            float facing = dot(ray, along);
+            float s = 0.0;
+            if (long_ > 0.0001) {
+                float denominator = 1.0 - facing * facing;
+                s = denominator > 0.0001 ? clamp((facing * dot(head, ray) - dot(head, along)) / denominator, 0.0, long_) : 0.0;
+            }
+            vec3 point = head + along * s;
+            float t = dot(point, ray);
+            if (t > 0.05) {
+                float miss = length(ray * t - point);
+                float seen = 1.0 - smoothstep(-0.03, 0.06, t * ray.z - behind);
+                float fade = long_ > 0.0001 ? 1.0 - 0.7 * s / long_ : 1.0;
+                // Never thinner than about a pixel, so far sparks still show and don't flicker.
+                float width = max(size, t * 1.5 * u_lens.w / u_resolution.y * 2.0);
+                float core = exp(-pow(miss / width, 2.0)) * fade;
+                float glow = exp(-miss / (width * 3.0)) * fade * 0.25;
+                sum += (mix(u_SparkColour[i], vec3(dot(u_SparkColour[i], vec3(0.5))), 0.3) * core * 1.1 + u_SparkColour[i] * glow * 0.6) * seen;
+            }
+        }
+    }
+    return sum * c_projectiles;
+}
+
+// Bursts where a bolt hit something: a flash that swells and fades at once, and a shell of light that
+// spreads out round it as a sphere does (brightest at its edge, where it is seen side on), fading as it
+// goes. The front of it is hidden by what stands in front.
+vec3 bursts(vec2 at, float behind) {
+    vec3 ray = normalize(vec3((at * 2.0 - 1.0) * u_lens.zw, 1.0));
+    vec3 sum = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+        if (float(i) < u_BurstCount) {
+            vec3 middle = u_BurstAt[i].xyz;
+            float age = u_BurstAt[i].w;
+            vec3 tint = max(u_BurstColour[i], vec3(0.05));
+            float t = dot(middle, ray);
+            if (t > 0.05) {
+                float miss = length(ray * t - middle);
+                // The flash.
+                float flashSize = 0.12 + 0.25 * sqrt(age);
+                float flashSeen = 1.0 - smoothstep(-0.05, 0.1, t * ray.z - behind);
+                float flash = exp(-pow(miss / flashSize, 2.0)) * (1.0 - age) * (1.0 - age);
+                sum += (mix(tint, vec3(1.0), 0.6) * flash * 2.2) * flashSeen;
+                // The shell, seen where the line of sight passes through it.
+                float radius = 0.08 + 0.55 * age;
+                float width = 0.03 + 0.06 * age;
+                if (miss < radius + width) {
+                    float edge = exp(-pow((radius - miss) / width, 2.0));
+                    float inside = miss < radius ? 0.12 : 0.0;
+                    float front = t - sqrt(max(radius * radius - miss * miss, 0.0));
+                    float shellSeen = 1.0 - smoothstep(-0.05, 0.1, front * ray.z - behind);
+                    sum += tint * (edge + inside) * (1.0 - age) * (1.0 - age) * (1.0 - age) * 0.8 * shellSeen;
+                }
+            }
+        }
+    }
+    return sum * c_projectiles;
+}
+
 // How much the figures block the line from a surface towards a torch: each is an upright post as wide
 // and tall as it is. As with everything, the shadow softens the further it falls from what casts it.
 float figureShade(vec3 from, vec3 direction, float span, vec3 up) {
@@ -1206,6 +1286,8 @@ void main() {
             motes += embers(v_texCoords, sky ? u_fogReach : min(length(here), u_fogReach)) * c_embers;
         }
         if (u_BoltCount > 0.5 && c_projectiles > 0.0) flames += bolts(v_texCoords, sky ? 1000.0 : here.z);
+        if (u_SparkCount > 0.5 && c_projectiles > 0.0) flames += sparks(v_texCoords, sky ? 1000.0 : here.z);
+        if (u_BurstCount > 0.5 && c_projectiles > 0.0) flames += bursts(v_texCoords, sky ? 1000.0 : here.z);
         if (u_FlameCount > 0.5 && c_torchFlames > 0.0) {
             flames += torchFlames(v_texCoords, sky ? 1000.0 : here.z);
         }

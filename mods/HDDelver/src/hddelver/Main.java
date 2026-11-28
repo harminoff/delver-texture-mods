@@ -1930,7 +1930,48 @@ public final class Main implements Runnable {
             shader.setUniform3fv("u_BoltColour", boltColour, 0, ProjectileModels.BOLTS * 3);
         }
         shader.setUniformf("u_BoltCount", (float) count);
+        if (!shader.hasUniform("u_SparkCount")) return;
+        boolean on = tuned("c_projectiles", 1f) > 0.5f;
+        int sparks = on ? projectileModels.sparks(sparkWorld, sparkWay, sparkColour) : 0;
+        for (int i = 0; i < sparks; i++) {
+            figureWork.set(sparkWorld[i * 4], sparkWorld[i * 4 + 1], sparkWorld[i * 4 + 2]).sub(camera.position);
+            sparkSeen[i * 4] = figureWork.dot(across);
+            sparkSeen[i * 4 + 1] = figureWork.dot(camera.up);
+            sparkSeen[i * 4 + 2] = figureWork.dot(camera.direction);
+            sparkSeen[i * 4 + 3] = sparkWorld[i * 4 + 3];
+            figureWork.set(sparkWay[i * 3], sparkWay[i * 3 + 1], sparkWay[i * 3 + 2]);
+            sparkWaySeen[i * 3] = figureWork.dot(across);
+            sparkWaySeen[i * 3 + 1] = figureWork.dot(camera.up);
+            sparkWaySeen[i * 3 + 2] = figureWork.dot(camera.direction);
+        }
+        if (sparks > 0) {
+            shader.setUniform4fv("u_SparkAt", sparkSeen, 0, ProjectileModels.SPARKS * 4);
+            shader.setUniform3fv("u_SparkWay", sparkWaySeen, 0, ProjectileModels.SPARKS * 3);
+            shader.setUniform3fv("u_SparkColour", sparkColour, 0, ProjectileModels.SPARKS * 3);
+        }
+        shader.setUniformf("u_SparkCount", (float) sparks);
+        int bursts = on ? projectileModels.bursts(burstWorld, burstColour) : 0;
+        for (int i = 0; i < bursts; i++) {
+            figureWork.set(burstWorld[i * 4], burstWorld[i * 4 + 1], burstWorld[i * 4 + 2]).sub(camera.position);
+            burstSeen[i * 4] = figureWork.dot(across);
+            burstSeen[i * 4 + 1] = figureWork.dot(camera.up);
+            burstSeen[i * 4 + 2] = figureWork.dot(camera.direction);
+            burstSeen[i * 4 + 3] = burstWorld[i * 4 + 3];
+        }
+        if (bursts > 0) {
+            shader.setUniform4fv("u_BurstAt", burstSeen, 0, ProjectileModels.BURSTS * 4);
+            shader.setUniform3fv("u_BurstColour", burstColour, 0, ProjectileModels.BURSTS * 3);
+        }
+        shader.setUniformf("u_BurstCount", (float) bursts);
     }
+    private final float[] sparkWorld = new float[ProjectileModels.SPARKS * 4];
+    private final float[] sparkWay = new float[ProjectileModels.SPARKS * 3];
+    private final float[] sparkColour = new float[ProjectileModels.SPARKS * 3];
+    private final float[] sparkSeen = new float[ProjectileModels.SPARKS * 4];
+    private final float[] sparkWaySeen = new float[ProjectileModels.SPARKS * 3];
+    private final float[] burstWorld = new float[ProjectileModels.BURSTS * 4];
+    private final float[] burstColour = new float[ProjectileModels.BURSTS * 3];
+    private final float[] burstSeen = new float[ProjectileModels.BURSTS * 4];
     private final ItemModels itemModels = new ItemModels();
     private long solidFrame = -1;
 
