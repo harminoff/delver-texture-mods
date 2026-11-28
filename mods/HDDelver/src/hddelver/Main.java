@@ -43,9 +43,11 @@ public final class Main implements Runnable {
     // screen is saved there every few seconds and the game then closes.
     private final String shotFolder = System.getenv("HDDELVER_SHOT");
     // HDDELVER_DEBUG shows one of the filter's parts alone: ao, shadow or haze.
-    private final float filterView = filterViewFor(System.getenv("HDDELVER_DEBUG"));
+    float filterView = filterViewFor(System.getenv("HDDELVER_DEBUG"));
+    // Tools for making the mod (DevTools): off unless asked for.
+    private final DevTools devTools = DevTools.startIfWanted(this);
 
-    private static float filterViewFor(String name) {
+    static float filterViewFor(String name) {
         if ("ao".equals(name)) return 2f;
         if ("shadow".equals(name)) return 3f;
         if ("haze".equals(name)) return 4f;
@@ -127,6 +129,7 @@ public final class Main implements Runnable {
             if (testRoom != null) testRoom.everyFrame();
             else if (testLevel != null) lookAtWater();
             if (shotFolder != null) takeShots();
+            if (devTools != null) devTools.everyFrame();
             failures = 0;
         } catch (Throwable problem) {
             failures++;
@@ -1310,6 +1313,9 @@ public final class Main implements Runnable {
     private final float[] figureTall = new float[FIGURES * 3];
     private final float[] figureDistance = new float[FIGURES];
     private final float[] figureSolid = new float[FIGURES];
+    /** Who each kept figure is, for the dev tools. */
+    private final com.interrupt.dungeoneer.entities.Entity[] figureWho = new com.interrupt.dungeoneer.entities.Entity[FIGURES];
+    private int figureCount;
     /** How near the nearest figure left out was, as ranked: those kept fade out before they reach it. */
     private float figureLeftOut;
     private final Vector3 figureWork = new Vector3();
@@ -1372,6 +1378,7 @@ public final class Main implements Runnable {
             System.out.println("[HD Delver] figures cast no shadows of their own: " + problem);
         }
         shader.setUniformf("u_FigureCount", (float) count);
+        figureCount = count;
     }
 
     /** Adds the figures among these to the nearest few; returns how many are kept now. */
@@ -1444,6 +1451,7 @@ public final class Main implements Runnable {
             // Told apart by a width below 0.
             figureAt[slot * 4 + 3] = glowing ? -0.12f : Math.min(wide, 0.6f);
             figureTall[slot * 3] = itemWide > 0f ? scale : scale * (solid ? 0.85f : 0.6f);
+            figureWho[slot] = entity;
             figureSolid[slot] = glowing ? 0f : solid || itemWide > 0f ? 1f : 0.8f;
             figureDistance[slot] = distance;
         }
@@ -1937,6 +1945,29 @@ public final class Main implements Runnable {
         for (int i = entities.size - 1; i >= 0; i--) {
             if (entities.get(i) instanceof com.interrupt.dungeoneer.entities.Camera) entities.removeIndex(i);
         }
+    }
+
+    /** For the dev tools: the figures and lights the filter was last given, in the level's terms. */
+    String devFigures() {
+        StringBuilder out = new StringBuilder("{\"figures\":[");
+        for (int k = 0; k < figureCount; k++) {
+            com.interrupt.dungeoneer.entities.Entity e = figureWho[k];
+            if (k > 0) out.append(',');
+            out.append("{\"class\":").append(DevTools.quote(e != null ? e.getClass().getSimpleName() : null))
+                    .append(",\"x\":").append(DevTools.num(e != null ? e.x : 0f)).append(",\"y\":").append(DevTools.num(e != null ? e.y : 0f))
+                    .append(",\"z\":").append(DevTools.num(e != null ? e.z : 0f))
+                    .append(",\"wide\":").append(DevTools.num(figureAt[k * 4 + 3])).append(",\"tall\":").append(DevTools.num(figureTall[k * 3]))
+                    .append(",\"shade\":").append(DevTools.num(figureTall[k * 3 + 1])).append(",\"listed\":").append(DevTools.num(figureTall[k * 3 + 2]))
+                    .append(",\"ranked\":").append(DevTools.num(figureDistance[k])).append('}');
+        }
+        out.append("],\"leftOutAt\":").append(DevTools.num(figureLeftOut)).append(",\"torches\":[");
+        for (int i = 0; i < chosen.size; i++) {
+            if (i > 0) out.append(',');
+            out.append("{\"x\":").append(DevTools.num(fixedAt[i * 3])).append(",\"y\":").append(DevTools.num(fixedAt[i * 3 + 2]))
+                    .append(",\"h\":").append(DevTools.num(fixedAt[i * 3 + 1])).append(",\"range\":").append(DevTools.num(fixedColour[i * 4 + 3]))
+                    .append(",\"strength\":").append(DevTools.num((fixedColour[i * 4] + fixedColour[i * 4 + 1] + fixedColour[i * 4 + 2]) / 3f)).append('}');
+        }
+        return out.append("]}").toString();
     }
 
     private void takeShots() {

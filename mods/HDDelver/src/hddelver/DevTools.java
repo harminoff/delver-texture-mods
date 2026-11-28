@@ -1,0 +1,354 @@
+package hddelver;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.files.FileHandle;
+import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.PixmapIO;
+import com.badlogic.gdx.graphics.PerspectiveCamera;
+import com.badlogic.gdx.utils.Array;
+import com.badlogic.gdx.utils.ScreenUtils;
+import com.interrupt.dungeoneer.GameManager;
+import com.interrupt.dungeoneer.entities.Entity;
+import com.interrupt.dungeoneer.entities.Player;
+import com.interrupt.dungeoneer.game.Game;
+import com.interrupt.dungeoneer.game.Level;
+import com.interrupt.dungeoneer.gfx.drawables.DrawableMesh;
+import com.interrupt.dungeoneer.gfx.drawables.DrawableSprite;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
+import com.sun.net.httpserver.HttpServer;
+
+import java.io.File;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.file.Files;
+import java.util.HashMap;
+import java.util.Locale;
+import java.util.Map;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Tools for making the mod, not for playing: a small server that only this computer can reach, through
+ * which the mod's own tools (an MCP server) ask the running game for pictures, move the view, and list
+ * what the filter is given. Off unless hddelver-dev-tools.txt exists beside delver.jar (or
+ * mods/HDDelver/dev-tools.txt, or HDDELVER_DEV=1); nothing
+ * of the game is changed by it beyond where the player stands and looks while it is asked to.
+ *
+ * Each request becomes a job done between frames on the game's own thread, so it never races the game.
+ */
+final class DevTools {
+    static final int PORT = 47811;
+
+    private final Main main;
+    private final ConcurrentLinkedQueue<Job> jobs = new ConcurrentLinkedQueue<Job>();
+    private Job current;
+
+    private DevTools(Main main) {
+        this.main = main;
+    }
+
+    static DevTools startIfWanted(Main main) {
+        boolean wanted = "1".equals(System.getenv("HDDELVER_DEV")) || new File("mods/HDDelver/dev-tools.txt").exists()
+                || new File("hddelver-dev-tools.txt").exists();   // beside delver.jar: kept when the mod is reinstalled
+        if (!wanted) return null;
+        try {
+            final DevTools tools = new DevTools(main);
+            HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), PORT), 0);
+            server.createContext("/", new HttpHandler() {
+                @Override
+                public void handle(HttpExchange exchange) {
+                    tools.answer(exchange);
+                }
+            });
+            server.start();
+            System.out.println("[HD Delver] dev tools listening on 127.0.0.1:" + PORT);
+            return tools;
+        } catch (Throwable problem) {
+            System.out.println("[HD Delver] dev tools could not start: " + problem);
+            return null;
+        }
+    }
+
+    /** One request: worked on over as many frames as it needs, then answered. */
+    private abstract static class Job {
+        final Map<String, String> ask;
+        final CountDownLatch done = new CountDownLatch(1);
+        int frame;
+        byte[] body;
+        String type = "application/json";
+        int status = 200;
+
+        Job(Map<String, String> ask) {
+            this.ask = ask;
+        }
+
+        /** Called once a frame until it says it is done. */
+        abstract boolean step(DevTools tools) throws Exception;
+
+        void json(String text) {
+            body = text.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        }
+
+        float f(String name, float otherwise) {
+            String v = ask.get(name);
+            return v == null || v.isEmpty() ? otherwise : Float.parseFloat(v);
+        }
+
+        boolean has(String name) {
+            return ask.get(name) != null && !ask.get(name).isEmpty();
+        }
+    }
+
+    private void answer(HttpExchange exchange) {
+        try {
+            String path = exchange.getRequestURI().getPath();
+            Map<String, String> ask = query(exchange.getRequestURI().getRawQuery());
+            Job job = jobFor(path, ask);
+            if (job == null) {
+                send(exchange, 404, "application/json", ("{\"error\":\"unknown: " + path + "\"}").getBytes("UTF-8"));
+                return;
+            }
+            jobs.add(job);
+            if (!job.done.await(30, TimeUnit.SECONDS)) {
+                send(exchange, 504, "application/json", "{\"error\":\"the game did not answer in time (paused or loading?)\"}".getBytes("UTF-8"));
+                return;
+            }
+            send(exchange, job.status, job.type, job.body == null ? "{}".getBytes("UTF-8") : job.body);
+        } catch (Throwable problem) {
+            try {
+                send(exchange, 500, "application/json", ("{\"error\":" + quote(String.valueOf(problem)) + "}").getBytes("UTF-8"));
+            } catch (Throwable ignored) {
+                // The asker went away.
+            }
+        }
+    }
+
+    private static void send(HttpExchange exchange, int status, String type, byte[] body) throws Exception {
+        exchange.getResponseHeaders().set("Content-Type", type);
+        exchange.sendResponseHeaders(status, body.length);
+        OutputStream out = exchange.getResponseBody();
+        out.write(body);
+        out.close();
+    }
+
+    private static Map<String, String> query(String raw) throws Exception {
+        Map<String, String> ask = new HashMap<String, String>();
+        if (raw == null) return ask;
+        for (String part : raw.split("&")) {
+            int eq = part.indexOf('=');
+            if (eq < 0) ask.put(URLDecoder.decode(part, "UTF-8"), "");
+            else ask.put(URLDecoder.decode(part.substring(0, eq), "UTF-8"), URLDecoder.decode(part.substring(eq + 1), "UTF-8"));
+        }
+        return ask;
+    }
+
+    /** Called once a frame, before the game runs and draws it. */
+    void everyFrame() {
+        if (current == null) current = jobs.poll();
+        if (current == null) return;
+        Job job = current;
+        boolean finished;
+        try {
+            finished = job.step(this);
+            job.frame++;
+        } catch (Throwable problem) {
+            job.status = 500;
+            job.json("{\"error\":" + quote(String.valueOf(problem)) + "}");
+            finished = true;
+        }
+        if (finished) {
+            current = null;
+            job.done.countDown();
+        }
+    }
+
+    private Job jobFor(String path, Map<String, String> ask) {
+        if (path.equals("/status")) return new Job(ask) {
+            boolean step(DevTools tools) {
+                json(tools.status());
+                return true;
+            }
+        };
+        if (path.equals("/shot")) return new Job(ask) {
+            float viewWas;
+
+            boolean step(DevTools tools) throws Exception {
+                // Frame 0: put the view in place (and the debug view); then let it settle and be drawn.
+                if (frame == 0) {
+                    viewWas = tools.main.filterView;
+                    if (has("debug")) tools.main.filterView = Main.filterViewFor(ask.get("debug"));
+                }
+                boolean moved = tools.place(this);
+                int settle = (int) f("frames", moved ? 4 : 2);
+                if (frame < settle) return false;
+                // The picture on screen is the last frame drawn, with everything above in it.
+                byte[] png = tools.picture(f("scale", 0.5f));
+                tools.main.filterView = viewWas;
+                body = png;
+                type = "image/png";
+                return true;
+            }
+        };
+        if (path.equals("/look")) return new Job(ask) {
+            boolean step(DevTools tools) {
+                tools.place(this);
+                if (frame < (int) f("frames", 3)) return false;
+                json(tools.status());
+                return true;
+            }
+        };
+        if (path.equals("/entities")) return new Job(ask) {
+            boolean step(DevTools tools) {
+                json(tools.entities(f("radius", 5f)));
+                return true;
+            }
+        };
+        if (path.equals("/figures")) return new Job(ask) {
+            boolean step(DevTools tools) {
+                json(tools.main.devFigures());
+                return true;
+            }
+        };
+        if (path.equals("/debug")) return new Job(ask) {
+            boolean step(DevTools tools) {
+                tools.main.filterView = Main.filterViewFor(ask.get("view"));
+                json("{\"view\":" + quote(String.valueOf(ask.get("view"))) + "}");
+                return true;
+            }
+        };
+        return null;
+    }
+
+    /**
+     * Puts the player (and so the view) where asked: x, y in tiles, z the player's height (kept if not
+     * given), and either rot/yrot as the game keeps them, or a place to look at (lx, ly, lh). Held each
+     * frame of the job, so the player's own mouse and feet don't move it while the picture is taken.
+     */
+    private boolean place(Job job) {
+        Player player = Game.instance != null ? Game.instance.player : null;
+        if (player == null) return false;
+        boolean any = job.has("x") || job.has("rot") || job.has("lx");
+        if (!any) return false;
+        if (job.has("x")) player.x = job.f("x", player.x);
+        if (job.has("y")) player.y = job.f("y", player.y);
+        if (job.has("z")) player.z = job.f("z", player.z);
+        player.xa = 0f;
+        player.ya = 0f;
+        player.za = 0f;
+        if (job.has("rot")) player.rot = job.f("rot", player.rot);
+        if (job.has("yrot")) player.yrot = job.f("yrot", player.yrot);
+        if (job.has("lx")) {
+            PerspectiveCamera camera = GameManager.renderer != null ? GameManager.renderer.camera : null;
+            float eyeHeight = camera != null ? camera.position.y : player.z + 0.5f;
+            float dx = job.f("lx", player.x) - player.x, dy = job.f("ly", player.y) - player.y;
+            float dh = job.f("lh", eyeHeight) - eyeHeight;
+            // The game turns its view from straight along -y: by yrot up, then by rot + 3.14 round.
+            player.rot = (float) Math.atan2(-dx, -dy) - 3.14f;
+            player.yrot = (float) Math.atan2(dh, Math.sqrt(dx * dx + dy * dy));
+        }
+        return true;
+    }
+
+    private byte[] picture(float scale) throws Exception {
+        int w = Gdx.graphics.getWidth(), h = Gdx.graphics.getHeight();
+        org.lwjgl.opengl.GL11.glReadBuffer(org.lwjgl.opengl.GL11.GL_FRONT);
+        Pixmap shot = ScreenUtils.getFrameBufferPixmap(0, 0, w, h);
+        org.lwjgl.opengl.GL11.glReadBuffer(org.lwjgl.opengl.GL11.GL_BACK);
+        scale = Math.max(0.1f, Math.min(scale, 1f));
+        int ow = Math.max(1, Math.round(w * scale)), oh = Math.max(1, Math.round(h * scale));
+        // Turned the right way up, then made the size asked for.
+        Pixmap upright = new Pixmap(w, h, Pixmap.Format.RGB888);
+        for (int y = 0; y < h; y++) upright.drawPixmap(shot, 0, y, 0, h - 1 - y, w, 1);
+        Pixmap out = new Pixmap(ow, oh, Pixmap.Format.RGB888);
+        out.setFilter(Pixmap.Filter.BiLinear);
+        out.drawPixmap(upright, 0, 0, w, h, 0, 0, ow, oh);
+        upright.dispose();
+        File file = File.createTempFile("hddelver-shot", ".png");
+        PixmapIO.writePNG(new FileHandle(file), out);
+        shot.dispose();
+        out.dispose();
+        byte[] bytes = Files.readAllBytes(file.toPath());
+        file.delete();
+        return bytes;
+    }
+
+    private String status() {
+        StringBuilder out = new StringBuilder("{");
+        Player player = Game.instance != null ? Game.instance.player : null;
+        Level level = GameManager.renderer != null ? GameManager.renderer.loadedLevel : null;
+        out.append("\"fps\":").append(Gdx.graphics.getFramesPerSecond());
+        out.append(",\"screen\":[").append(Gdx.graphics.getWidth()).append(',').append(Gdx.graphics.getHeight()).append(']');
+        out.append(",\"debugView\":").append(main.filterView);
+        if (level != null) {
+            out.append(",\"level\":{\"name\":").append(quote(level.levelName)).append(",\"file\":").append(quote(level.levelFileName))
+                    .append(",\"theme\":").append(quote(level.theme)).append(",\"size\":[").append(level.width).append(',').append(level.height).append("]}");
+        }
+        if (player != null) {
+            out.append(",\"player\":{\"x\":").append(num(player.x)).append(",\"y\":").append(num(player.y)).append(",\"z\":").append(num(player.z))
+                    .append(",\"rot\":").append(num(player.rot)).append(",\"yrot\":").append(num(player.yrot)).append('}');
+        }
+        PerspectiveCamera camera = GameManager.renderer != null ? GameManager.renderer.camera : null;
+        if (camera != null) {
+            // In the level's terms: across, along, height.
+            out.append(",\"eye\":[").append(num(camera.position.x)).append(',').append(num(camera.position.z)).append(',').append(num(camera.position.y))
+                    .append("],\"looking\":[").append(num(camera.direction.x)).append(',').append(num(camera.direction.z)).append(',').append(num(camera.direction.y)).append(']');
+        }
+        return out.append('}').toString();
+    }
+
+    private String entities(float radius) {
+        Player player = Game.instance != null ? Game.instance.player : null;
+        Level level = GameManager.renderer != null ? GameManager.renderer.loadedLevel : null;
+        StringBuilder out = new StringBuilder("[");
+        if (level == null) return "[]";
+        float px = player != null ? player.x : 0f, py = player != null ? player.y : 0f;
+        boolean first = true;
+        Array<?>[] lists = {level.entities, level.non_collidable_entities, level.static_entities};
+        String[] names = {"entities", "non_collidable", "static"};
+        for (int l = 0; l < lists.length; l++) {
+            if (lists[l] == null) continue;
+            for (int i = 0; i < lists[l].size; i++) {
+                Entity e = (Entity) lists[l].get(i);
+                if (e == null || e == player) continue;
+                float d = (float) Math.hypot(e.x - px, e.y - py);
+                if (d > radius) continue;
+                if (!first) out.append(',');
+                first = false;
+                out.append("{\"class\":").append(quote(e.getClass().getSimpleName())).append(",\"list\":").append(quote(names[l]))
+                        .append(",\"x\":").append(num(e.x)).append(",\"y\":").append(num(e.y)).append(",\"z\":").append(num(e.z))
+                        .append(",\"distance\":").append(num(d)).append(",\"solid\":").append(e.isSolid).append(",\"active\":").append(e.isActive)
+                        .append(",\"scale\":").append(num(e.scale));
+                if (e.drawable instanceof DrawableSprite) {
+                    DrawableSprite s = (DrawableSprite) e.drawable;
+                    out.append(",\"draws\":\"sprite\",\"tex\":").append(s.tex).append(",\"sheet\":").append(quote(s.atlas != null ? s.atlas.name : null));
+                } else if (e.drawable instanceof DrawableMesh) {
+                    DrawableMesh m = (DrawableMesh) e.drawable;
+                    out.append(",\"draws\":\"mesh\",\"mesh\":").append(quote(m.meshFile)).append(",\"texture\":").append(quote(m.textureFile));
+                } else if (e.drawable != null) {
+                    out.append(",\"draws\":").append(quote(e.drawable.getClass().getSimpleName()));
+                }
+                out.append('}');
+            }
+        }
+        return out.append(']').toString();
+    }
+
+    static String num(float v) {
+        return String.format(Locale.ROOT, "%.3f", v);
+    }
+
+    static String quote(String text) {
+        if (text == null) return "null";
+        StringBuilder out = new StringBuilder("\"");
+        for (char c : text.toCharArray()) {
+            if (c == '"' || c == '\\') out.append('\\').append(c);
+            else if (c < 32) out.append(String.format("\\u%04x", (int) c));
+            else out.append(c);
+        }
+        return out.append('"').toString();
+    }
+}
