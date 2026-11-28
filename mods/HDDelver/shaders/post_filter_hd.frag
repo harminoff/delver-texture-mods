@@ -88,7 +88,8 @@ const float c_exposure = 1.45;    // brightness going into that curve
 const float c_colour = 1.14;      // 1 leaves colour as it is
 const float c_corners = 0.30;     // how much darker the corners get
 const float c_occlusion = 3.2;    // shade where surfaces meet (needs the code half)
-const float c_occlusionReach = 0.9;   // how far, in tiles, a surface shades its neighbours
+const float c_occlusionReach = 0.9;
+const float c_horizonAO = 1.0;    // 1 works out that shade from how high the surroundings rise round each point (GTAO): exact creases, no dark rims; 0 the older count of nearby surfaces   // how far, in tiles, a surface shades its neighbours
 const float c_haze = 0.020;       // glow in the air round torches (needs the code half); 0 switches it off
 const float c_shafts = 0.6;       // how far things standing in front of a torch cut into that glow
 const float c_shadows = 0.5;      // how dark the shadows are that things cast in torchlight; 0 switches them off
@@ -247,6 +248,60 @@ float onFigure(vec3 place, vec3 up) {
     return most;
 }
 
+// How much of the sky over a point its surroundings hide, as the GTAO method works it out: along four
+// lines across the screen, both ways, the highest the surroundings rise is found, and what lies under
+// those two horizons and above the surface is the shade. Exact for the crease where a wall meets a floor
+// (a quarter of the sky gone, no more), which counting nearby surfaces gets wrong. Things further than
+// c_occlusionReach away fade out of it. Pale surfaces get some light back from what shades them. 1 open.
+const float AO_PI = 3.14159265;
+float horizonOpenness(vec2 at, vec3 here, vec3 normal, bool figures, vec3 up) {
+    vec3 view = normalize(-here);
+    vec2 reach = min(c_occlusionReach / (here.z * 2.0 * u_lens.zw), vec2(0.12));
+    vec2 px = 1.0 / u_resolution;
+    float seen = 0.0;
+    for (int k = 0; k < 4; k++) {
+        float angle = (float(k) + 0.5) * AO_PI / 4.0;
+        vec2 d = vec2(cos(angle), sin(angle));
+        vec3 dir = vec3(d * u_lens.zw, 0.0);
+        dir = normalize(dir - view * dot(dir, view));
+        vec3 axis = normalize(cross(dir, view));
+        vec3 projected = normal - axis * dot(normal, axis);
+        float size = length(projected);
+        float n = sign(dot(projected, dir)) * acos(clamp(dot(projected, view) / max(size, 0.0001), -1.0, 1.0));
+        float low1 = cos(n - AO_PI * 0.5), low2 = cos(n + AO_PI * 0.5);   // the surface itself, each way: back (1) and on (2)
+        float h1 = low1, h2 = low2;
+        for (int j = 0; j < 4; j++) {
+            float f = (float(j) + 1.0) / 4.0;
+            vec2 off = d * reach * f * f + d * px * 1.5;
+            for (int side = 0; side < 2; side++) {
+                vec2 on = side == 0 ? at - off : at + off;
+                if (on.x < 0.0 || on.x > 1.0 || on.y < 0.0 || on.y > 1.0) continue;
+                vec3 there = placeAt(on);
+                if (there.z < c_hand) continue;
+                if (figures && onFigure(there, up) > 0.5) continue;
+                vec3 to = there - here;
+                float span = length(to);
+                float c = dot(to / max(span, 0.0001), view);
+                float near_ = 1.0 - smoothstep(0.5 * c_occlusionReach, c_occlusionReach, span);
+                if (side == 0) h1 = max(h1, mix(low1, c, near_));
+                else h2 = max(h2, mix(low2, c, near_));
+            }
+        }
+        float a1 = n + max(-acos(clamp(h1, -1.0, 1.0)) - n, -AO_PI * 0.5);
+        float a2 = n + min(acos(clamp(h2, -1.0, 1.0)) - n, AO_PI * 0.5);
+        float arc = 0.25 * (-cos(2.0 * a1 - n) + cos(n) + 2.0 * a1 * sin(n))
+                  + 0.25 * (-cos(2.0 * a2 - n) + cos(n) + 2.0 * a2 * sin(n));
+        seen += size * arc;
+    }
+    float open = clamp(seen / 4.0, 0.0, 1.0);
+    // As strong as c_occlusion asks; then pale surfaces lit by what is round them (Jimenez's fit).
+    open = pow(open, c_occlusion * 0.4);
+    vec3 albedo = texture2D(u_texture, at).rgb;
+    float pale = clamp(dot(albedo, vec3(0.3333)) * 1.6, 0.0, 1.0);
+    float a = 2.0404 * pale - 0.3324, b = -4.7951 * pale + 0.6417, c = 2.7552 * pale + 0.6903;
+    return max(open, ((open * a + b) * open + c) * open);
+}
+
 // 1 in the open, less where nearby surfaces close in: the foot of a wall, a corner, a doorway.
 float openness(vec2 at, vec3 here, vec3 normal) {
     // Look round in a spiral, turned differently at each pixel so the pattern doesn't show.
@@ -267,6 +322,9 @@ float openness(vec2 at, vec3 here, vec3 normal) {
     vec3 up = levelUp();
     float itself = figures ? onFigure(here, up) : 0.0;
     if (itself > 0.99) return 1.0;
+    float open = 1.0;
+    if (c_horizonAO > 0.0) open = mix(horizonOpenness(at, here, normal, figures, up), 1.0, itself);
+    else {
     for (int i = 0; i < 20; i++) {
         float part = (float(i) + 0.5) / 20.0;
         float angle = turn + float(i) * 2.3999632;
@@ -278,7 +336,8 @@ float openness(vec2 at, vec3 here, vec3 normal) {
         float facing = max(dot(normal, to) / max(span, 0.0001) - 0.12, 0.0);
         closed += (1.0 - figure) * facing * (1.0 - smoothstep(0.35 * c_occlusionReach, c_occlusionReach, span));
     }
-    float open = mix(clamp(1.0 - c_occlusion * closed / 20.0, 0.0, 1.0), 1.0, itself);
+    open = mix(clamp(1.0 - c_occlusion * closed / 20.0, 0.0, 1.0), 1.0, itself);
+    }
     if (figures) {
         for (int i = 0; i < 16; i++) {
             if (float(i) < u_FigureCount) {
