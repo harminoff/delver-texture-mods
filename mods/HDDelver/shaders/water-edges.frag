@@ -28,6 +28,7 @@ varying float v_fogFactor;
 varying float v_eyeDistance;
 
 const float c_shore = 1.0;   // how wide the soft foam at the edges of water is; 0 draws the edges as the game does
+const float c_lavaRim = 1.0; // how wide the rim of chilled dark crust is where lava meets rock; 0 gives lava the water's foam
 
 //
 // Description : Array and textureless GLSL 2D simplex noise function.
@@ -103,6 +104,27 @@ void main() {
   float cell = u_sheetSize.z;
   vec2 corner = floor(texel / cell) * cell;
   float out_ = 1.0 - (texel.y - corner.y) / cell;   // 0 at the shore, 1 at the far side of the strip
+  vec3 tint = texture2D(u_texture, (corner + vec2(cell * 0.5, cell - 0.5)) / u_sheetSize.xy).rgb;
+
+  // Lava (its band is a strong red to orange: red far above blue) has no foam. Where it meets rock it is chilled into a rim of
+  // dark crust, with a thin line glowing along its inner edge where the liquid begins. On its falls the
+  // fall itself is drawn, so nothing is.
+  if (tint.r - tint.b > 0.35 && tint.g < tint.r * 0.85 && c_lavaRim > 0.0) {
+    if (u_noise_mod > 2.0) discard;
+    float along_ = v_position.x + v_position.z;
+    float seconds = u_time / 62.0;
+    float rim = (0.16 + 0.06 * snoise(vec2(along_ * 3.0, seconds * 0.03))) * c_lavaRim;
+    float soft_ = max(fwidth(out_) * 1.2, 0.004);
+    float crust = 1.0 - smoothstep(rim - soft_, rim + soft_, out_);
+    float glow = (1.0 - smoothstep(0.0, 0.05 + soft_, abs(out_ - rim))) * (0.6 + 0.4 * snoise(vec2(along_ * 7.0, seconds * 0.2)));
+    float amount_ = max(crust * 0.92, glow);
+    if (amount_ < 0.01) discard;
+    vec3 rock = vec3(0.05, 0.025, 0.018) + v_color.rgb * vec3(0.06, 0.045, 0.04);
+    vec3 hot = vec3(1.0, 0.42, 0.06) * 1.4;
+    vec3 colour_ = mix(rock, hot, glow);
+    gl_FragColor = vec4(mix(u_FogColor.rgb, colour_, v_fogFactor), amount_);
+    return;
+  }
 
   // Lapping: the line of foam reaches out and draws back slowly, unevenly along the shore. The edges of
   // falls (u_noise_mod 4) churn more.
@@ -123,8 +145,7 @@ void main() {
   float amount = clamp(max(foam, trail), 0.0, 1.0) * 0.9;
   if (amount < 0.01) discard;
 
-  // In the colour of the game's band (pale for water, dark for lava), which water lifts towards white.
-  vec3 tint = texture2D(u_texture, (corner + vec2(cell * 0.5, cell - 0.5)) / u_sheetSize.xy).rgb;
+  // In the colour of the game's band (pale for water), which water lifts towards white.
   float pale = smoothstep(0.25, 0.45, dot(tint, vec3(0.3333)));
   vec3 colour = mix(tint, mix(vec3(0.82, 0.88, 0.92), tint, 0.3), pale);
   // White water scatters what light there is, so it shows even where the place is dim.

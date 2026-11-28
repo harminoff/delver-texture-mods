@@ -110,6 +110,7 @@ final class Settings {
         add("Water", "Waterfalls", "c_falls", 0, 1, false, "Falling water as a rushing sheet of white streaks.", WATER);
         add("Water", "Torch glints", "c_torchGlint", 0, 2, true, "A carried torch and other moving lights glint on the water, broken up by its ripples.", WATER);
         add("Water", "Soft foam at the edges", "c_shore", 0, 2, true, "Where water meets the floor and walls, a soft line of foam laps; 0 is the game's blocky edge.", EDGES);
+        add("Water", "Crust at lava's edges", "c_lavaRim", 0, 2, true, "Where lava meets rock, a rim of chilled dark crust with a glowing inner line; 0 gives lava the water's foam.", EDGES);
         add("Water", "Churning under falls", "c_churn", 0, 2, true, "The pool foams and heaves where a fall lands.", WATER);
         add("Water", "Spray and mist", "c_spray", 0, 2, true, "Drops thrown up, and mist hanging, where a waterfall lands.", FILTER);
         add("Water", "Light from lava", "c_lavaLight", 0, 2, true, "Lava lights the walls, floor and figures round it, pulsing with its seams.", FILTER);

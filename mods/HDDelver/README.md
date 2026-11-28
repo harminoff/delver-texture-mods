@@ -67,7 +67,8 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
 - **Lava falls** pour. Each part of the fall is carried straight down at the speed it has reached, a slow
   pour over the lip that quickens as it falls (worked out from how long each part has been falling, so it
   never has to be set back), which draws it out into long hot ropes with cooler, darker sheet between them
-  and the odd piece of crust carried down. It only sways from side to side. With the code half each fall
+  and the odd piece of crust carried down. Over the lip the pool's crust pours with it, plates that tear
+  apart as the lava quickens until only the ropes are left. It only sways from side to side. With the code half each fall
   knows its lip and where it lands; without it, it is taken to start at the tile above. None of the lava
   needs code otherwise (`c_lava`, `c_lavaScale`, `c_lavaFlow` for how fast it pours and drifts, `c_bubbles`).
   The research behind it is in `docs/research/lava-research.md`.
@@ -87,8 +88,10 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
 - **Soft edges to water.** Where water meets the floor and walls the game draws a strip of pixel art pushed
   about by noise, which shows as jagged white teeth. With the code half it is a soft line of foam lapping at
   the shore instead, smooth at the screen's own resolution, rising and falling slowly with a fainter line of
-  the last wave running back; lava's edge is its dark crust, drawn the same way (`c_shore` in
-  `water-edges.frag`; 0 is the game's edge).
+  the last wave running back (`c_shore` in `water-edges.frag`; 0 is the game's edge). Lava has no foam:
+  where it meets rock it is chilled into a rim of dark crust, with a thin line glowing along its inner edge
+  where the liquid begins, and the edges of its falls are left to the fall (`c_lavaRim`; 0 gives lava the
+  water's foam).
 - **Torchlight on water.** With the code half, a carried torch, a fireball and other moving lights glint on
   water: a bright spot broken up by the ripples, with a soft sheen round it, as a torch shows on dark water
   (`c_torchGlint`). The level's own lamps are already in the room the water mirrors.
@@ -236,7 +239,7 @@ Every strength is a named number at the top of its file:
 | `shaders/post_filter_hd.frag` | `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
 | `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. |
 | `shaders/sprite-fullbrite.frag` | `c_flames` |
-| `shaders/water-edges.frag` | `c_shore` (needs the code half) |
+| `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |
 | `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_spriteSmooth`, `c_highlights`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
 | `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_lava`, `c_lavaScale`, `c_lavaFlow`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_offScreen`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
 

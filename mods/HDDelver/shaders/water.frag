@@ -372,6 +372,16 @@ vec3 lavaFall(float across, float below, float total, float seconds, vec3 lightH
   vec2 piece = plateEdge(vec2(x * 2.2, along * 1.3) + 3.0);
   float dark = smoothstep(0.08, 0.2, piece.x) * step(0.72, piece.y);
   hot = mix(hot, 0.16 + 0.1 * piece.y, dark * 0.85);
+  // Over the lip the pool's crust pours with it: plates carried over the edge that tear apart as the
+  // lava quickens, their seams widening into the ropes, gone a little way down.
+  float lip = exp(-below * 3.5);
+  if (lip > 0.02) {
+    vec2 plate = plateEdge(vec2(x * 1.5, along * 1.5) + 11.0);
+    float tear = 0.04 + below * 0.9;
+    float crust = smoothstep(tear * 0.6, tear, plate.x) * lip;
+    hot = mix(hot, 0.14 + 0.18 * exp(-plate.x / 0.08) + 0.05 * plate.y, crust);
+    dark = max(dark, crust);
+  }
   // Hottest over the lip, where the crust tears open, and glowing where it lands.
   hot += 0.08 * exp(-below * 8.0) + 0.1 * exp(-max(total - below, 0.0) * 6.0);
   vec3 colour = heatColour(clamp(hot, 0.0, 1.0));
