@@ -54,8 +54,9 @@ final class TestRoom {
         {1.5f, 8.1f, 1.0f, 1.6f, 11.6f, -0.4f},      // channel: down the lava channel to its lip and the pool below
         {4.6f, 9.5f, 1.05f, 1.2f, 10.4f, -0.3f},     // bend: along the arm where it turns into the channel
         {4.4f, 6.3f, 0.25f, 6.6f, 5.9f, 0.0f},       // missiles: two arrows and a bolt of magic, held in the air
+        {6.6f, 9.7f, 0.1f, 6.6f, 11.6f, -0.35f},     // pots: pots and spider eggs by the south wall
     };
-    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice", "channel", "bend", "missiles"};
+    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice", "channel", "bend", "missiles", "pots"};
 
     private boolean built;
     /** A figure that wades round the pool, for ripples. */
@@ -277,6 +278,12 @@ final class TestRoom {
             flying.add(spark);
         }
         ProjectileModels.testBurst = new float[] {6.6f, 0.0f, 6.5f, 0.45f, 0.6f, 1.0f};
+        // Pots and spider eggs along the south wall, east of the lava, and an egg hanging above them.
+        float[][] pots = {{5.4f, 11.5f, 4f}, {6.0f, 11.7f, 5f}, {6.6f, 11.4f, 6f}};
+        for (float[] p : pots) flying.add(pot(p[0], p[1], "dungeon_sprite", (int) p[2], -0.125f));
+        flying.add(pot(7.3f, 11.5f, "cave_sprite", 4, -0.125f));
+        flying.add(pot(7.9f, 11.7f, "cave_sprite", 5, -0.125f));
+        flying.add(pot(6.9f, 11.0f, "cave_sprite", 8, -0.375f));
         // Items lying about between the west torch and the pool.
         for (int i = 0; i < 3; i++) {
             com.interrupt.dungeoneer.entities.Item item = new com.interrupt.dungeoneer.entities.Item(
@@ -318,6 +325,29 @@ final class TestRoom {
     private static final class StillMissile extends com.interrupt.dungeoneer.entities.projectiles.Missile {
         @Override
         public void tick(Level level, float delta) {
+        }
+    }
+
+    /** A pot (or egg) as the game makes one: a breakable drawn as a picture, held still. */
+    private static com.interrupt.dungeoneer.entities.Entity pot(float x, float y, String sheet, int picture, float yOffset) {
+        com.interrupt.dungeoneer.entities.Breakable pot = new StillPot();
+        pot.x = x;
+        pot.y = y;
+        pot.z = 0.0f;
+        pot.drawAsSprite = true;
+        pot.spriteAtlas = sheet;
+        pot.tex = picture;
+        pot.scale = 0.75f;
+        pot.yOffset = yOffset;
+        pot.artType = com.interrupt.dungeoneer.entities.Entity.ArtType.sprite;
+        pot.updateDrawable();
+        return pot;
+    }
+
+    private static final class StillPot extends com.interrupt.dungeoneer.entities.Breakable {
+        @Override
+        public void tick(Level level, float delta) {
+            updateDrawable();
         }
     }
 

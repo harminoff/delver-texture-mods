@@ -137,6 +137,7 @@ const float c_ice = 1.0;          // how clearly ice floors mirror the room (nee
 const float c_torchFlames = 1.0;  // living flames on solid torches: licking, flickering, white-hot at the heart; 0 leaves the picture's few flame pixels; read by the code half too
 const float c_solidItems = 1.0;   // 1 makes items lying about small solid models, turning slowly; 0 leaves them flat pictures; read by the code half
 const float c_solidHeld = 0.0;    // 1 makes what is held in the hand a solid model; 0 leaves it a flat picture; read by the code half
+const float c_solidPots = 1.0;    // 1 makes pots, urns and eggs round solid shapes wrapped in their own picture; 0 leaves them flat pictures; read by the code half
 const float c_projectiles = 1.0;   // 1 makes arrows and thrown things solid, pointing the way they fly, and bolts of magic glowing cores with streaks behind them; 0 leaves them flat pictures; read by the code half too
 const float c_solidTorches = 1.0; // 1 makes torches solid little models with depth, lit like the walls; 0 leaves them flat pictures; read by the code half
 const float c_slide = 0.8;        // how slippery ice is to walk on, 0 not at all; read by the code half, which sets it

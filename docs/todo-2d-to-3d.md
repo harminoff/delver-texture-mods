@@ -1,0 +1,18 @@
+# HD Delver: what is still flat
+
+Things the game still draws as flat pictures, in the order they are planned. Monsters, NPCs and corpses are
+left flat on purpose for now.
+
+Done: the level, torches, items lying about (decorations count as items), arrows and thrown things, bolts
+of magic with their sparks and bursts, lava and water, pots, urns and spider eggs (barrels and crates were
+already models in the game).
+
+- [x] **Pots, urns and spider eggs** (the game's breakables drawn as pictures): spun into round shapes from
+      their outline, wrapped in their own picture. Barrels and crates were already models.
+- [ ] **Fires and campfires**: the living flame the HD filter draws on torches, on every fire. *(next)*
+- [ ] **Grass and plants**: crossed cards or clumps of blades in place of one flat card, so they hold up
+      from every side.
+- [ ] **Spell beams and trails** (SpriteBeam, lightning): glowing beams drawn by the filter, like bolts.
+- [ ] **The empty hand**: the glove picture made solid, as held items are; and check the solid held item
+      (`c_solidHeld`), which has never been seen working.
+- [ ] **Dust and smoke puffs**: soft volumes in place of flat puffs (low priority: they read well already).

@@ -110,6 +110,7 @@ public final class Main implements Runnable {
             torchModels.drawEnds();
             itemModels.drawEnds();
             projectileModels.drawEnds();
+            roundModels.drawEnds();
         } catch (Throwable problem) {
             System.out.println("[HD Delver] putting drawings back: " + problem);
         }
@@ -126,6 +127,7 @@ public final class Main implements Runnable {
                 torchModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidTorches", 1f) > 0.5f, tuned("c_torchFlames", 1f) > 0f);
                 itemModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidItems", 1f) > 0.5f);
                 projectileModels.tick(GameManager.renderer.loadedLevel, tuned("c_projectiles", 1f) > 0.5f);
+                roundModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidPots", 1f) > 0.5f);
             }
             reloadChangedShaders();
             if (testRoom != null) testRoom.everyFrame();
@@ -392,6 +394,7 @@ public final class Main implements Runnable {
             torchModels.drawStarts();
             itemModels.drawStarts(tuned("c_solidItems", 1f) > 0.5f, tuned("c_solidHeld", 1f) > 0.5f, GlRenderer.time);
             projectileModels.drawStarts(tuned("c_projectiles", 1f) > 0.5f);
+            roundModels.drawStarts(tuned("c_solidPots", 1f) > 0.5f);
         }
         addLavaLights();
         shareSheet(shader);
@@ -1903,6 +1906,7 @@ public final class Main implements Runnable {
     }
     private final TorchModels torchModels = new TorchModels();
     private final ProjectileModels projectileModels = new ProjectileModels();
+    private final RoundModels roundModels = new RoundModels();
     private final float[] boltWorld = new float[ProjectileModels.BOLTS * 4];
     private final float[] boltWay = new float[ProjectileModels.BOLTS * 3];
     private final float[] boltColour = new float[ProjectileModels.BOLTS * 3];
@@ -2195,6 +2199,7 @@ public final class Main implements Runnable {
             torchModels.drawEnds();
             itemModels.drawEnds();
             projectileModels.drawEnds();
+            roundModels.drawEnds();
         } catch (Throwable problem) {
             System.out.println("[HD Delver] putting drawings back: " + problem);
         }
