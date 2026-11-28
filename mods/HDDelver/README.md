@@ -57,12 +57,20 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   needs no code). The light round each torch wavers with its flame, each torch in its own time; only the light
   the mod adds wavers, over the level's steady baked light. Sparks rise from flames, fires and lava and fade.
   Lava lies still and flush with the floor (the game lifts and rolls it like water); see Lava, below.
-- **Lava.** A thick, glowing liquid. How hot each part is swirls and folds as the lava is carried along by a
-  slow current, which turns over a pool and runs down a channel where the game makes lava flow; it is drawn
-  as flowing water is in games, so it never smears however long you watch. The hottest parts glow yellow,
-  cooler ones orange and deep red, and where it has cooled most a dark skin forms, pulled into ropes by the
-  current and lit at its torn edges. Now and then a bubble swells and bursts. It no longer mirrors the room.
-  None of this needs code (`c_lava`, `c_lavaScale`, `c_bubbles`).
+- **Lava.** Pools and channels are crusted over: plates of cooled rock, near black, with the liquid glowing
+  in the seams between them. The plates drift slowly, all together, and never turn; their edges are ragged,
+  the seams open wide where plates pull apart and close where they press together, the crust glows faintly
+  where it thins towards a seam, and fine hairline cracks run through it. Heat sets the colour as it does for
+  hot iron, from dark red through orange and yellow to nearly white, and the brightness climbs steeply with
+  it, so the crust stays dark and only the liquid glows. Now and then a bubble swells and bursts. Where a
+  fall lands, the crust breaks up and runs hotter.
+- **Lava falls** pour. Each part of the fall is carried straight down at the speed it has reached, a slow
+  pour over the lip that quickens as it falls (worked out from how long each part has been falling, so it
+  never has to be set back), which draws it out into long hot ropes with cooler, darker sheet between them
+  and the odd piece of crust carried down. It only sways from side to side. With the code half each fall
+  knows its lip and where it lands; without it, it is taken to start at the tile above. None of the lava
+  needs code otherwise (`c_lava`, `c_lavaScale`, `c_lavaFlow` for how fast it pours and drifts, `c_bubbles`).
+  The research behind it is in `docs/research/lava-research.md`.
 - **Ripples where things move.** With the code half, water answers what moves in it: a ring spreads where
   you, a monster, an item or something thrown goes in, smaller ones follow as it wades, and a faint one now
   and then while it stands still. The rings run outward, widen and die away; they bend the water, catch the
@@ -230,7 +238,7 @@ Every strength is a named number at the top of its file:
 | `shaders/sprite-fullbrite.frag` | `c_flames` |
 | `shaders/water-edges.frag` | `c_shore` (needs the code half) |
 | `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_spriteSmooth`, `c_highlights`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
-| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_lava`, `c_lavaScale`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_offScreen`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
+| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_lava`, `c_lavaScale`, `c_lavaFlow`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_offScreen`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
 
 After a change, run `tools\check-shaders.ps1` from the repo: a shader with a mistake in it makes the game draw
 plain magenta, and the check finds the mistake first.
