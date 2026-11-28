@@ -308,7 +308,9 @@ float horizonOpenness(vec2 at, vec3 here, vec3 normal, bool figures, vec3 up) {
     float open = clamp(seen / 4.0, 0.0, 1.0);
     // As strong as c_occlusion asks; then pale surfaces lit by what is round them (Jimenez's fit).
     open = pow(open, c_occlusion * 0.4);
-    vec3 albedo = texture2D(u_texture, at).rgb;
+    // From the softened copy of the picture: the surface's own colour, not its texture's detail, which
+    // would print the pattern of the stone (pale faces, dark mortar) into the shade.
+    vec3 albedo = texture2D(u_texture2, at).rgb;
     float pale = clamp(dot(albedo, vec3(0.3333)) * 1.6, 0.0, 1.0);
     float a = 2.0404 * pale - 0.3324, b = -4.7951 * pale + 0.6417, c = 2.7552 * pale + 0.6903;
     return max(open, ((open * a + b) * open + c) * open);
