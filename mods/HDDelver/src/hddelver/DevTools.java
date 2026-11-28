@@ -273,6 +273,20 @@ final class DevTools {
                 return true;
             }
         };
+        if (path.equals("/menusave")) return new Job(ask) {
+            MenuSave menu;
+
+            boolean step(DevTools tools) {
+                if (frame == 0) {
+                    menu = new MenuSave(has("save"));
+                    com.interrupt.dungeoneer.overlays.OverlayManager.instance.push(menu);
+                    return false;
+                }
+                if (menu.result == null && frame < 30) return false;
+                json(menu.result != null ? menu.result : "{\"error\":\"the menu was never drawn\"}");
+                return true;
+            }
+        };
         if (path.equals("/resume")) return new Job(ask) {
             boolean step(DevTools tools) {
                 json(resume());
@@ -354,6 +368,58 @@ final class DevTools {
         long newest = -1;
         for (File file : files) newest = Math.max(newest, file.isDirectory() ? newestIn(file) : file.lastModified());
         return newest;
+    }
+
+    /**
+     * A menu that does nothing but look, as it is drawn (after the world, where the game's own menus are, and
+     * so where leaving the game from one saves it), for any of this mod's models among the level's things,
+     * and save the game there if asked: what a save made from a menu would hold.
+     */
+    private static final class MenuSave extends com.interrupt.dungeoneer.overlays.Overlay {
+        final boolean save;
+        volatile String result;
+
+        MenuSave(boolean save) {
+            this.save = save;
+        }
+
+        @Override
+        public void tick(float delta) {
+            if (result != null) return;
+            int ours = 0, looked = 0;
+            Level level = GameManager.renderer != null ? GameManager.renderer.loadedLevel : null;
+            if (level != null) {
+                Array<?>[] lists = {level.entities, level.non_collidable_entities, level.static_entities};
+                for (Array<?> list : lists) {
+                    if (list == null) continue;
+                    for (int i = 0; i < list.size; i++) {
+                        Entity e = (Entity) list.get(i);
+                        looked++;
+                        if (e.drawable instanceof DrawableMesh && ((DrawableMesh) e.drawable).meshFile != null
+                                && (((DrawableMesh) e.drawable).meshFile.startsWith("hd-item/") || ((DrawableMesh) e.drawable).meshFile.startsWith("hd-torch/"))) ours++;
+                    }
+                }
+            }
+            String saved = "false";
+            if (save) {
+                try {
+                    GameManager.getGame().save();
+                    saved = "true";
+                } catch (Throwable problem) {
+                    saved = quote(String.valueOf(problem));
+                }
+            }
+            result = "{\"looked\":" + looked + ",\"modelsIn\":" + ours + ",\"saved\":" + saved + "}";
+            com.interrupt.dungeoneer.overlays.OverlayManager.instance.remove(this);
+        }
+
+        @Override
+        public void onShow() {
+        }
+
+        @Override
+        public void onHide() {
+        }
     }
 
     /** Closes the pause menu (or whatever menu is over the game). */

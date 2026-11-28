@@ -74,6 +74,9 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"view": PICTURE["debug"]}, "required": ["view"]}},
     {"name": "continue_game", "description": "Load a save slot as the title screen does (default: the most recently saved).",
      "inputSchema": {"type": "object", "properties": {"slot": {"type": "integer", "description": "0, 1 or 2"}}}},
+    {"name": "save_check", "description": "From the menu-drawing step (where quitting to the title saves), count this mod's "
+                                         "models still in the level's things (should be 0), and optionally save the game there.",
+     "inputSchema": {"type": "object", "properties": {"save": {"type": "boolean", "description": "Also save the game (default false)"}}}},
     {"name": "resume", "description": "Close the pause menu (or whatever menu is over the game).",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "log", "description": "The game's recent messages (HD Delver lines, shader errors); the mod loader's log if the game is not reachable.",
@@ -201,6 +204,8 @@ def call(name, args):
         return [text({"set": args["name"], "value": args["value"], "files": set_constant(args["name"], args["value"])})]
     if name == "continue_game":
         return [text(json.loads(ask("/continue", {"slot": args.get("slot")})[1]))]
+    if name == "save_check":
+        return [text(json.loads(ask("/menusave", {"save": "1" if args.get("save") else None})[1]))]
     if name == "resume":
         return [text(json.loads(ask("/resume")[1]))]
     if name == "debug_view":
