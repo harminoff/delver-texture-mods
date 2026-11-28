@@ -1483,6 +1483,53 @@ public final class Main implements Runnable {
         return focus;
     }
 
+    private final ShadeHistory shadeHistory = new ShadeHistory();
+    private final Vector3 shadeEye = new Vector3();
+    private Level shadeLevel;
+    private float shadeFrame;
+    private boolean shadeAnnounced;
+
+    /**
+     * Shade and shadows kept from frame to frame (c_temporal): the filter's shading pass, run now, before
+     * the game draws the filter. Forgotten on a new level, a jump of the eye (a teleport, a fall through
+     * a trapdoor) and when it is switched back on.
+     */
+    private void keepShade(ShaderProgram shader) {
+        if (!shader.hasUniform("u_pass") || !shader.hasUniform("u_shadeOn")) {
+            if (!shadeAnnounced) {
+                shadeAnnounced = true;
+                System.out.println("[HD Delver] the filter can't keep shade (u_pass " + shader.hasUniform("u_pass") + ", u_shadeOn " + shader.hasUniform("u_shadeOn") + ")");
+            }
+            return;
+        }
+        boolean wanted = tuned("c_temporal", 1f) > 0.5f && filterView > 0.5f && !shadeHistory.failed();
+        try {
+            Object canvas = canvasField == null ? null : canvasField.get(GameManager.renderer);
+            if (!wanted || !(canvas instanceof DepthCanvas)) {
+                if (!shadeAnnounced) {
+                    shadeAnnounced = true;
+                    System.out.println("[HD Delver] shade not kept: c_temporal " + tuned("c_temporal", 1f) + ", view " + filterView
+                            + ", failed " + shadeHistory.failed() + ", canvas " + (canvas == null ? null : canvas.getClass().getSimpleName()));
+                }
+                shader.setUniformf("u_shadeOn", 0f);
+                if (shader.hasUniform("u_jitter")) shader.setUniformf("u_jitter", 0f, 0f);
+                shadeHistory.forget();
+                return;
+            }
+            PerspectiveCamera camera = GameManager.renderer.camera;
+            Level level = GameManager.renderer.loadedLevel;
+            if (level != shadeLevel || shadeEye.dst2(camera.position) > 1.5f * 1.5f) shadeHistory.forget();
+            shadeLevel = level;
+            shadeEye.set(camera.position);
+            DepthCanvas ours = (DepthCanvas) canvas;
+            shadeFrame = (shadeFrame + 1f) % 4096f;
+            shadeHistory.run(shader, ours.getColorBufferTexture(), Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), shadeFrame);
+        } catch (Throwable problem) {
+            shader.setUniformf("u_shadeOn", 0f);
+            System.out.println("[HD Delver] shade isn't kept from frame to frame: " + problem);
+        }
+    }
+
     /** Remembers this frame's view, for streaking the next one as the view turns. */
     private void keepView(PerspectiveCamera camera) {
         prevEye.set(camera.position);
@@ -1854,6 +1901,7 @@ public final class Main implements Runnable {
         } catch (Throwable problem) {
             shader.setUniformf("u_up", 0f, 0f, 0f);
         }
+        keepShade(shader);
         // The world is drawn, and the filter has been told what it needs of the solid models: the game's own
         // drawings go back now. Menus are drawn after this, and leaving the game from one (to the title, say)
         // saves it there and then, in the middle of the frame; with the models still in, they were saved.

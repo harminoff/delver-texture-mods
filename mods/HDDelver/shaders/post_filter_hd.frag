@@ -67,6 +67,16 @@ uniform mat3 u_toWorld;
 uniform sampler2D u_gridMap;
 uniform vec3 u_gridOrigin;
 uniform float u_clock;
+// Shade kept from frame to frame (the code half's ShadeHistory): in the shading pass (u_pass 1) last
+// frame's is u_history; in the filter proper this frame's, blended, is u_shade. u_jitter turns the
+// samples a little differently each frame, so that blended they are finer than any one frame.
+uniform float u_pass;
+uniform sampler2D u_history;
+uniform float u_historyOn;
+uniform sampler2D u_shade;
+uniform float u_shadeOn;
+uniform vec2 u_shadeSize;   // its size in pixels: half the screen's each way
+uniform vec2 u_jitter;
 // How far away the middle of the view is, eased over time: where the eye is taken to be focused.
 uniform float u_focus;
 // Where the eye was a frame ago, and how to turn a direction in the level into one seen from there.
@@ -89,6 +99,8 @@ const float c_colour = 1.14;      // 1 leaves colour as it is
 const float c_corners = 0.30;     // how much darker the corners get
 const float c_occlusion = 3.2;    // shade where surfaces meet (needs the code half)
 const float c_occlusionReach = 0.9;
+const float c_temporal = 1.0;     // 1 keeps shade and shadow from frame to frame and blends them, so they are smoother and steadier; 0 works them out afresh each frame; read by the code half
+const float c_temporalBlend = 0.15;   // how much of the shade each new frame counts for (lower is smoother but slower to follow what moves)
 const float c_horizonAO = 1.0;    // 1 works out that shade from how high the surroundings rise round each point (GTAO): exact creases, no dark rims; 0 the older count of nearby surfaces   // how far, in tiles, a surface shades its neighbours
 const float c_haze = 0.020;       // glow in the air round torches (needs the code half); 0 switches it off
 const float c_shafts = 0.6;       // how far things standing in front of a torch cut into that glow
@@ -260,7 +272,7 @@ float horizonOpenness(vec2 at, vec3 here, vec3 normal, bool figures, vec3 up) {
     vec2 px = 1.0 / u_resolution;
     float seen = 0.0;
     for (int k = 0; k < 4; k++) {
-        float angle = (float(k) + 0.5) * AO_PI / 4.0;
+        float angle = (float(k) + 0.5 + u_jitter.x) * AO_PI / 4.0;
         vec2 d = vec2(cos(angle), sin(angle));
         vec3 dir = vec3(d * u_lens.zw, 0.0);
         dir = normalize(dir - view * dot(dir, view));
@@ -271,7 +283,7 @@ float horizonOpenness(vec2 at, vec3 here, vec3 normal, bool figures, vec3 up) {
         float low1 = cos(n - AO_PI * 0.5), low2 = cos(n + AO_PI * 0.5);   // the surface itself, each way: back (1) and on (2)
         float h1 = low1, h2 = low2;
         for (int j = 0; j < 4; j++) {
-            float f = (float(j) + 1.0) / 4.0;
+            float f = (float(j) + 1.0 + u_jitter.y * 0.8) / 4.0;
             vec2 off = d * reach * f * f + d * px * 1.5;
             for (int side = 0; side < 2; side++) {
                 vec2 on = side == 0 ? at - off : at + off;
@@ -718,7 +730,7 @@ float contactShade(vec3 from, vec3 direction, float span, float reach, bool byGr
     float slack = 0.02 + 0.012 * from.z;
     float most = 0.0, mostAt = 0.0;
     for (int j = 0; j < CONTACT_STEPS; j++) {
-        float f = (float(j) + 0.5) / float(CONTACT_STEPS);
+        float f = (float(j) + 0.5 + u_jitter.y * 0.9) / float(CONTACT_STEPS);
         vec2 on = mix(s0, s1, f);
         if (on.x < 0.0 || on.x > 1.0 || on.y < 0.0 || on.y > 1.0) break;
         // Where along the line this step of the screen is, and how far the line is from the eye there.
@@ -951,7 +963,72 @@ vec2 shimmer(vec2 at) {
     return push * 0.0014 * c_shimmer;
 }
 
+// The shade where surfaces meet (x, 1 open) and the torch shadows (y, 1 dark) at a point.
+vec2 shadeAt(vec2 at, vec3 here, vec3 normal, float fade) {
+    float open = 1.0, shadow = 0.0;
+    if (c_occlusion > 0.0) open = mix(1.0, openness(at, here, normal), fade);
+    if (u_TorchCount > 0.5 && c_shadows > 0.0) shadow = shadowed(at, here, normal) * fade;
+    return vec2(open, shadow);
+}
+
+// How much shade and shadow fade out: in fog, and close to the eye (what is held in the hand).
+float shadeFade(vec3 here) {
+    return (1.0 - smoothstep(0.5 * u_fogReach, u_fogReach, here.z)) * smoothstep(c_hand, c_hand + 1.0, here.z);
+}
+
+// The kept shade at a point of the screen, filled out from the half-size picture: of the four nearest of
+// its pixels, those about as far away as this point count, so shade doesn't spill across the edge of a
+// thing onto what is behind it.
+vec2 keptShade(vec2 at, float away) {
+    vec2 p = at * u_shadeSize - 0.5;
+    vec2 base = floor(p);
+    vec2 f = p - base;
+    vec2 sum = vec2(0.0);
+    float weight = 0.0;
+    vec2 nearest = vec2(1.0, 0.0);
+    float nearestGap = 1e9;
+    for (int k = 0; k < 4; k++) {
+        vec2 o = vec2(mod(float(k), 2.0), floor(float(k) / 2.0));
+        vec4 t = texture2D(u_shade, (base + o + 0.5) / u_shadeSize);
+        float gap = abs(t.b - away);
+        float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y)
+                * (1.0 - smoothstep(0.0, 0.02 + 0.04 * away, gap)) + 1e-4;
+        sum += t.rg * w;
+        weight += w;
+        if (gap < nearestGap) { nearestGap = gap; nearest = t.rg; }
+    }
+    return weight > 0.01 ? sum / weight : nearest;
+}
+
+// The shading pass: this frame's shade and shadow, blended with what was found for the same place in the
+// level last frame, where that place was seen then and was the same surface (as far away from the eye as
+// it should be). A new frame counts for c_temporalBlend of it. rgb: open, shadow, distance.
+vec4 shadePass() {
+    vec2 at = v_texCoords;
+    if (u_depthOn < 0.5 || texture2D(u_depth, at).r > 0.99999) return vec4(1.0, 0.0, -1.0, 1.0);
+    vec3 here = placeAt(at);
+    float fade = shadeFade(here);
+    if (fade <= 0.0) return vec4(1.0, 0.0, here.z, 1.0);
+    vec2 now = shadeAt(at, here, facingAt(at, here), fade);
+    if (u_historyOn > 0.5) {
+        vec3 before = u_prevToView * (u_eyeAt + u_toWorld * here - u_prevEye);
+        if (before.z > 0.05) {
+            vec2 then = screenOf(before);
+            if (then.x > 0.0 && then.x < 1.0 && then.y > 0.0 && then.y < 1.0) {
+                vec4 kept = texture2D(u_history, then);
+                float same = 1.0 - smoothstep(0.01 + 0.015 * before.z, 0.03 + 0.04 * before.z, abs(kept.b - before.z));
+                now = mix(now, kept.rg, (1.0 - c_temporalBlend) * same * step(0.0, kept.b));
+            }
+        }
+    }
+    return vec4(now, here.z, 1.0);
+}
+
 void main() {
+    if (u_pass > 0.5) {
+        gl_FragColor = shadePass();
+        return;
+    }
     vec2 seenAt = v_texCoords;
     if (u_depthOn > 0.5 && u_HeatCount > 0.5 && c_shimmer > 0.0) seenAt += shimmer(v_texCoords);
     vec3 colour = smoothedAt(seenAt);
@@ -998,18 +1075,24 @@ void main() {
             }
         }
         // Nothing shows through fog, so shade and shadow fade out with it.
-        float fade = 1.0 - smoothstep(0.5 * u_fogReach, u_fogReach, here.z);
+        float fade = shadeFade(here);
         float open = 1.0;
         float shadow = 0.0;
         vec4 mirror = vec4(0.0);
         vec3 passedOn = vec3(0.0);
         // What is held in the hand gets none of these, and they come in gradually over the next tile: a
         // sudden start shows as a square drawn round the view in a tunnel.
-        fade *= smoothstep(c_hand, c_hand + 1.0, here.z);
         if (!sky && fade > 0.0) {
             vec3 normal = facingAt(v_texCoords, here);
-            if (c_occlusion > 0.0) open = mix(1.0, openness(v_texCoords, here, normal), fade);
-            if (u_TorchCount > 0.5 && c_shadows > 0.0) shadow = shadowed(v_texCoords, here, normal) * fade;
+            if (u_shadeOn > 0.5) {
+                vec2 kept = keptShade(v_texCoords, here.z);
+                open = kept.x;
+                shadow = kept.y;
+            } else {
+                vec2 worked = shadeAt(v_texCoords, here, normal, fade);
+                open = worked.x;
+                shadow = worked.y;
+            }
             if (c_bounce > 0.0) passedOn = bounced(v_texCoords, here, normal) * fade;
             // Floors: the surfaces that face up. They mirror the room a little, more at a low
             // angle, and less in the dark lines of a texture (cracks, mortar) than on its faces.
