@@ -238,5 +238,8 @@ filter was given (the figures casting shaped shadows, the torches it shades with
 - The MCP server is `tools/delver-mcp/server.py` (Python, no extra packages), registered in the repository's
   `.mcp.json` as `delver-dev`. Set `DELVER_DIR` if Delver is not in Steam's usual folder.
 - Tools: `status`, `screenshot`, `look`, `walk`, `sweep`, `entities`, `figures`, `get_constants`,
-  `set_constant`, `debug_view`, `log`. Moving the view moves the player there. `set_constant` and `sweep`
-  change only the installed shaders.
+  `set_constant`, `debug_view`, `log`, `resume`, `continue_game`, `save_check`. Moving the view moves the
+  player there, keeping them as high above the floor as they were. `set_constant` and `sweep` change only
+  the installed shaders. `log` shows the game's own recent messages (shader errors included).
+  `continue_game` loads the most recent save, from the title screen only. `save_check` looks, from where
+  menus are drawn, for any of this mod's models left in the level, which a save made then would keep.
