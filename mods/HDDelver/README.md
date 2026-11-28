@@ -225,3 +225,18 @@ needs the three extra outputs described in `shaders/hd-lighting.glsl.txt`. Textu
 Minecraft packs, work alongside it.
 
 `water.frag` includes the simplex noise function by Ian McEwan, Ashima Arts (MIT licence), as Delver's own does.
+
+## Dev tools (for making the mod)
+
+An MCP server lets an AI helper (or you) drive the running game while working on HD Delver: take pictures, move
+the view, walk a line taking a picture each step, try a shader constant at several values, and see what the HD
+filter was given (the figures casting shaped shadows, the torches it shades with).
+
+- Switch it on by putting a file named `hddelver-dev-tools.txt` beside `delver.jar` and restarting Delver.
+  Delete the file to switch it off. Players never need it.
+- The game then listens on `127.0.0.1:47811`, only reachable from this computer.
+- The MCP server is `tools/delver-mcp/server.py` (Python, no extra packages), registered in the repository's
+  `.mcp.json` as `delver-dev`. Set `DELVER_DIR` if Delver is not in Steam's usual folder.
+- Tools: `status`, `screenshot`, `look`, `walk`, `sweep`, `entities`, `figures`, `get_constants`,
+  `set_constant`, `debug_view`, `log`. Moving the view moves the player there. `set_constant` and `sweep`
+  change only the installed shaders.
