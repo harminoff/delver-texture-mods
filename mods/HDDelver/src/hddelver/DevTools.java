@@ -78,6 +78,8 @@ final class DevTools {
         final Map<String, String> ask;
         final CountDownLatch done = new CountDownLatch(1);
         int frame;
+        /** How far the player stood above the floor when the job began: kept as it moves them. */
+        float lift = Float.NaN;
         byte[] body;
         String type = "application/json";
         int status = 200;
@@ -213,6 +215,18 @@ final class DevTools {
                 return true;
             }
         };
+        if (path.equals("/continue")) return new Job(ask) {
+            boolean step(DevTools tools) {
+                json(carryOn(has("slot") ? (int) f("slot", 0) : -1));
+                return true;
+            }
+        };
+        if (path.equals("/resume")) return new Job(ask) {
+            boolean step(DevTools tools) {
+                json(resume());
+                return true;
+            }
+        };
         if (path.equals("/debug")) return new Job(ask) {
             boolean step(DevTools tools) {
                 tools.main.filterView = Main.filterViewFor(ask.get("view"));
@@ -233,9 +247,12 @@ final class DevTools {
         if (player == null) return false;
         boolean any = job.has("x") || job.has("rot") || job.has("lx");
         if (!any) return false;
+        if (Float.isNaN(job.lift)) job.lift = player.z - floorAt(player.x, player.y, player.z);
         if (job.has("x")) player.x = job.f("x", player.x);
         if (job.has("y")) player.y = job.f("y", player.y);
+        // Without a height asked for, the player stays as high above the floor as they were (down stairs too).
         if (job.has("z")) player.z = job.f("z", player.z);
+        else if (job.has("x") || job.has("y")) player.z = floorAt(player.x, player.y, player.z - job.lift) + job.lift;
         player.xa = 0f;
         player.ya = 0f;
         player.za = 0f;
@@ -251,6 +268,50 @@ final class DevTools {
             player.yrot = (float) Math.atan2(dh, Math.sqrt(dx * dx + dy * dy));
         }
         return true;
+    }
+
+    private static float floorAt(float x, float y, float otherwise) {
+        Level level = GameManager.renderer != null ? GameManager.renderer.loadedLevel : null;
+        if (level == null) return otherwise;
+        com.interrupt.dungeoneer.tiles.Tile tile = level.getTileOrNull((int) Math.floor(x), (int) Math.floor(y));
+        return tile != null ? tile.getFloorHeight(x, y) : otherwise;
+    }
+
+    /** Loads a save slot, as the title screen does (the most recently saved one if none is given). */
+    private static String carryOn(int slot) {
+        if (slot < 0) {
+            long newest = -1;
+            for (int i = 0; i < 3; i++) {
+                File folder = new File("save/" + i);
+                long when = newestIn(folder);
+                if (when > newest) {
+                    newest = when;
+                    slot = i;
+                }
+            }
+        }
+        if (slot < 0) return "{\"loaded\":false,\"why\":\"no saves\"}";
+        com.interrupt.dungeoneer.GameApplication.SetScreen(new com.interrupt.dungeoneer.screens.LoadingScreen(
+                com.interrupt.managers.StringManager.get("screens.MainMenuScreen.loadingSaveSlot"), slot));
+        return "{\"loading\":" + slot + "}";
+    }
+
+    private static long newestIn(File folder) {
+        File[] files = folder.listFiles();
+        if (files == null) return -1;
+        long newest = -1;
+        for (File file : files) newest = Math.max(newest, file.isDirectory() ? newestIn(file) : file.lastModified());
+        return newest;
+    }
+
+    /** Closes the pause menu (or whatever menu is over the game). */
+    private static String resume() {
+        com.interrupt.dungeoneer.overlays.OverlayManager overlays = com.interrupt.dungeoneer.overlays.OverlayManager.instance;
+        com.interrupt.dungeoneer.overlays.Overlay current = overlays != null ? overlays.current() : null;
+        if (current == null || !current.visible) return "{\"resumed\":false,\"why\":\"nothing over the game\"}";
+        String what = current.getClass().getSimpleName();
+        overlays.remove(current);
+        return "{\"resumed\":true,\"closed\":" + quote(what) + "}";
     }
 
     private byte[] picture(float scale) throws Exception {
@@ -289,7 +350,8 @@ final class DevTools {
         }
         if (player != null) {
             out.append(",\"player\":{\"x\":").append(num(player.x)).append(",\"y\":").append(num(player.y)).append(",\"z\":").append(num(player.z))
-                    .append(",\"rot\":").append(num(player.rot)).append(",\"yrot\":").append(num(player.yrot)).append('}');
+                    .append(",\"rot\":").append(num(player.rot)).append(",\"yrot\":").append(num(player.yrot))
+                    .append(",\"floor\":").append(num(floorAt(player.x, player.y, Float.NaN))).append('}');
         }
         PerspectiveCamera camera = GameManager.renderer != null ? GameManager.renderer.camera : null;
         if (camera != null) {

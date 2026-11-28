@@ -24,7 +24,7 @@ SHADER_FILES = ["post_filter_hd.frag", "main.frag", "main-transparent.frag", "sp
 PLACE = {
     "x": {"type": "number", "description": "Where to stand, across, in tiles"},
     "y": {"type": "number", "description": "Where to stand, along, in tiles"},
-    "z": {"type": "number", "description": "The player's height (kept if left out)"},
+    "z": {"type": "number", "description": "The player's height (if left out, kept as high above the floor as now)"},
     "lx": {"type": "number", "description": "Look at this point: across"},
     "ly": {"type": "number", "description": "Look at this point: along"},
     "lh": {"type": "number", "description": "Look at this point: height (eye height if left out)"},
@@ -72,6 +72,10 @@ TOOLS = [
                      "required": ["name", "value"]}},
     {"name": "debug_view", "description": "Leave one part of the HD filter shown alone (or 'none' for the normal picture).",
      "inputSchema": {"type": "object", "properties": {"view": PICTURE["debug"]}, "required": ["view"]}},
+    {"name": "continue_game", "description": "Load a save slot as the title screen does (default: the most recently saved).",
+     "inputSchema": {"type": "object", "properties": {"slot": {"type": "integer", "description": "0, 1 or 2"}}}},
+    {"name": "resume", "description": "Close the pause menu (or whatever menu is over the game).",
+     "inputSchema": {"type": "object", "properties": {}}},
     {"name": "log", "description": "The last lines of the game's mod log (HD Delver lines and errors).",
      "inputSchema": {"type": "object", "properties": {
          "lines": {"type": "integer", "description": "How many (default 40)"},
@@ -195,6 +199,10 @@ def call(name, args):
         return [text({k: v for k, v in sorted(c.items()) if not f or f in k})]
     if name == "set_constant":
         return [text({"set": args["name"], "value": args["value"], "files": set_constant(args["name"], args["value"])})]
+    if name == "continue_game":
+        return [text(json.loads(ask("/continue", {"slot": args.get("slot")})[1]))]
+    if name == "resume":
+        return [text(json.loads(ask("/resume")[1]))]
     if name == "debug_view":
         return [text(json.loads(ask("/debug", {"view": args["view"]})[1]))]
     if name == "log":
