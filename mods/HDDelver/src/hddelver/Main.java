@@ -1552,6 +1552,15 @@ public final class Main implements Runnable {
         } catch (Throwable problem) {
             shader.setUniformf("u_up", 0f, 0f, 0f);
         }
+        // The world is drawn, and the filter has been told what it needs of the solid models: the game's own
+        // drawings go back now. Menus are drawn after this, and leaving the game from one (to the title, say)
+        // saves it there and then, in the middle of the frame; with the models still in, they were saved.
+        try {
+            torchModels.drawEnds();
+            itemModels.drawEnds();
+        } catch (Throwable problem) {
+            System.out.println("[HD Delver] putting drawings back: " + problem);
+        }
     }
 
     // ---- Water -------------------------------------------------------------------------------------
