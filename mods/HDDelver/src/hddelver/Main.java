@@ -1343,7 +1343,14 @@ public final class Main implements Runnable {
                 flowAge = 0;
                 lavaX = x;
                 lavaY = y;
-                makeLavaMap(level);
+                // Made on the map's own texture unit: this runs as the water is drawn, and the water's
+                // picture is bound on unit 0. Making or filling a texture binds it where the active unit is.
+                Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0 + LAVA_UNIT);
+                try {
+                    makeLavaMap(level);
+                } finally {
+                    Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0);
+                }
             }
             if (!lavaAny || lavaMap == null) {
                 shader.setUniformf("u_lavaOrigin", 0f, 0f, 0f);
@@ -1457,6 +1464,7 @@ public final class Main implements Runnable {
             }
         }
         lavaAny = count > 0;
+        if (!lavaAny) return;   // no lava near by: the shader is told there is no map
         if (lavaPixels == null) {
             lavaPixels = new Pixmap(n, n, Pixmap.Format.RGBA8888);
             lavaPixels.setBlending(Pixmap.Blending.None);
