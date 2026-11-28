@@ -962,6 +962,12 @@ public final class Main implements Runnable {
     // ---- The level's tiles, for shadows ------------------------------------------------------------
 
     private static final int GRID_SIZE = 64;
+    /** Parts of a tile each way in the map, so that models (columns, arches) can stand in it too. */
+    private static final int GRID_SUB = 4;
+    private static final int GRID_CELLS = GRID_SIZE * GRID_SUB;
+    private final float[] gridFloor = new float[GRID_CELLS * GRID_CELLS], gridCeiling = new float[GRID_CELLS * GRID_CELLS];
+    private final float[] modelLow = new float[GRID_CELLS * GRID_CELLS], modelHigh = new float[GRID_CELLS * GRID_CELLS];
+    private java.lang.reflect.Field meshPlacing;
     private com.badlogic.gdx.graphics.Texture gridMap;
     private Pixmap gridPixels;
     private int gridX = Integer.MIN_VALUE, gridY, gridAge;
@@ -1009,30 +1015,39 @@ public final class Main implements Runnable {
 
     private void makeGridMap(Level level) {
         if (gridPixels == null) {
-            gridPixels = new Pixmap(GRID_SIZE, GRID_SIZE, Pixmap.Format.RGBA8888);
+            gridPixels = new Pixmap(GRID_CELLS, GRID_CELLS, Pixmap.Format.RGBA8888);
             gridPixels.setBlending(Pixmap.Blending.None);
         }
         int open = 0;
         for (int j = 0; j < GRID_SIZE; j++) {
             for (int i = 0; i < GRID_SIZE; i++) {
                 Tile tile = level.getTileOrNull(gridX + i, gridY + j);
-                int floor, ceiling;
+                float low, high;
                 if (tile == null || tile.renderSolid) {
-                    floor = 65535;   // nothing passes: the floor above the ceiling
-                    ceiling = 0;
+                    low = 63f;   // nothing passes: the floor above the ceiling
+                    high = -63f;
                 } else {
                     // How low the floor goes and how high the ceiling: light passing over a slope or under a
                     // sloped ceiling is let by where any part of it would be.
-                    float low = tile.getMinFloorHeight();
+                    low = tile.getMinFloorHeight();
                     if (tile.data != null && tile.data.isWater) low -= 0.4f;
                     if (tile.data != null && tile.data.darkenFloor) low -= 30f;
-                    float high = tile.ceilHeight + Math.max(Math.max(tile.ceilSlopeNE, tile.ceilSlopeNW), Math.max(tile.ceilSlopeSE, tile.ceilSlopeSW));
-                    floor = gridHeight(low);
-                    ceiling = gridHeight(high);
+                    high = tile.ceilHeight + Math.max(Math.max(tile.ceilSlopeNE, tile.ceilSlopeNW), Math.max(tile.ceilSlopeSE, tile.ceilSlopeSW));
                     open++;
                 }
-                gridPixels.drawPixel(i, j, (floor >> 8) << 24 | (floor & 255) << 16 | (ceiling >> 8) << 8 | (ceiling & 255));
+                for (int b = 0; b < GRID_SUB; b++) {
+                    for (int a = 0; a < GRID_SUB; a++) {
+                        int at = (j * GRID_SUB + b) * GRID_CELLS + i * GRID_SUB + a;
+                        gridFloor[at] = low;
+                        gridCeiling[at] = high;
+                    }
+                }
             }
+        }
+        int models = tuned("c_gridModels", 0f) > 0.5f ? addModels(level) : 0;
+        for (int c = 0; c < GRID_CELLS * GRID_CELLS; c++) {
+            int floor = gridHeight(gridFloor[c]), ceiling = gridHeight(gridCeiling[c]);
+            gridPixels.drawPixel(c % GRID_CELLS, c / GRID_CELLS, (floor >> 8) << 24 | (floor & 255) << 16 | (ceiling >> 8) << 8 | (ceiling & 255));
         }
         if (gridMap == null) {
             gridMap = new com.badlogic.gdx.graphics.Texture(gridPixels);
@@ -1043,8 +1058,142 @@ public final class Main implements Runnable {
         }
         if (!gridAnnounced) {
             gridAnnounced = true;
-            System.out.println("[HD Delver] torch shadows follow the level's tiles (" + open + " open tiles round the eye)");
+            System.out.println("[HD Delver] torch shadows follow the level's tiles (" + open + " open tiles round the eye, " + models + " models)");
         }
+    }
+
+    /**
+     * The level's fixed models (columns, arches, beams) put into the map: each is sampled where it stands,
+     * and in each part of a tile where some of it is, what stands on the floor raises the floor to its top,
+     * and what hangs from the ceiling (an arch over a way through) lowers the ceiling to its underside.
+     * Thin things along a wall (trims, ledges) are left out: the map can't hold a ledge with room above it,
+     * and would shade the wall above. Returns how many models were put in.
+     */
+    private int addModels(Level level) {
+        java.util.Arrays.fill(modelLow, Float.MAX_VALUE);
+        java.util.Arrays.fill(modelHigh, -Float.MAX_VALUE);
+        int count = 0;
+        com.badlogic.gdx.utils.Array<?>[] lists = {level.static_entities, level.entities, level.non_collidable_entities};
+        for (com.badlogic.gdx.utils.Array<?> list : lists) {
+            if (list == null) continue;
+            for (int i = 0; i < list.size; i++) {
+                com.interrupt.dungeoneer.entities.Entity e = (com.interrupt.dungeoneer.entities.Entity) list.get(i);
+                if (!(e instanceof com.interrupt.dungeoneer.entities.Model) || e instanceof com.interrupt.dungeoneer.entities.Door) continue;
+                if (!(e.drawable instanceof com.interrupt.dungeoneer.gfx.drawables.DrawableMesh) || !e.isActive) continue;
+                if (e.x < gridX - 2 || e.y < gridY - 2 || e.x > gridX + GRID_SIZE + 2 || e.y > gridY + GRID_SIZE + 2) continue;
+                if (sampleModel(e, (com.interrupt.dungeoneer.gfx.drawables.DrawableMesh) e.drawable)) count++;
+            }
+        }
+        for (int c = 0; c < GRID_CELLS * GRID_CELLS; c++) {
+            float lo = modelLow[c], hi = modelHigh[c];
+            if (lo > hi) continue;
+            float floor = gridFloor[c], ceiling = gridCeiling[c];
+            if (floor > ceiling) continue;   // already a wall
+            boolean standing = lo <= floor + 0.15f, hanging = hi >= ceiling - 0.15f;
+            if (standing && hanging) {
+                gridFloor[c] = 63f;          // floor to ceiling: as good as a wall
+                gridCeiling[c] = -63f;
+            } else if (standing) {
+                gridFloor[c] = Math.max(floor, hi);
+            } else if (hanging) {
+                gridCeiling[c] = Math.min(ceiling, lo);
+            } else if (hi - lo > 0.4f) {
+                // Thick, and touching neither: closer to the ceiling it hangs, else it stands.
+                if (ceiling - hi < lo - floor) gridCeiling[c] = Math.min(ceiling, lo);
+                else gridFloor[c] = Math.max(floor, hi);
+            }
+        }
+        return count;
+    }
+
+    private final Vector3 cornerA = new Vector3(), cornerB = new Vector3(), cornerC = new Vector3();
+
+    /** Marks, in the parts of tiles a model's triangles cover, how low and how high the model reaches there. */
+    private boolean sampleModel(com.interrupt.dungeoneer.entities.Entity e, com.interrupt.dungeoneer.gfx.drawables.DrawableMesh drawable) {
+        if (drawable.meshFile == null || drawable.meshFile.startsWith("hd-")) return false;
+        try {
+            com.badlogic.gdx.graphics.Mesh mesh = com.interrupt.dungeoneer.Art.loadObjMesh(drawable.meshFile);
+            if (mesh == null) return false;
+            drawable.update(e);
+            if (meshPlacing == null) {
+                meshPlacing = com.interrupt.dungeoneer.gfx.drawables.DrawableMesh.class.getDeclaredField("modelView");
+                meshPlacing.setAccessible(true);
+            }
+            com.badlogic.gdx.math.Matrix4 place = (com.badlogic.gdx.math.Matrix4) meshPlacing.get(drawable);
+            if (place == null) return false;
+            int stride = mesh.getVertexSize() / 4;
+            com.badlogic.gdx.graphics.VertexAttribute position = mesh.getVertexAttribute(com.badlogic.gdx.graphics.VertexAttributes.Usage.Position);
+            if (position == null) return false;
+            int offset = position.offset / 4;
+            float[] vertices = new float[mesh.getNumVertices() * stride];
+            mesh.getVertices(vertices);
+            int corners = mesh.getNumIndices();
+            short[] indices = null;
+            if (corners > 0) {
+                indices = new short[corners];
+                mesh.getIndices(indices);
+            } else {
+                corners = mesh.getNumVertices();
+            }
+            for (int t = 0; t + 2 < corners; t += 3) {
+                corner(cornerA, vertices, indices != null ? indices[t] & 0xFFFF : t, stride, offset, place);
+                corner(cornerB, vertices, indices != null ? indices[t + 1] & 0xFFFF : t + 1, stride, offset, place);
+                corner(cornerC, vertices, indices != null ? indices[t + 2] & 0xFFFF : t + 2, stride, offset, place);
+                sampleTriangle(cornerA, cornerB, cornerC);
+            }
+            return true;
+        } catch (Throwable cannot) {
+            return false;
+        }
+    }
+
+    private static void corner(Vector3 out, float[] vertices, int index, int stride, int offset, com.badlogic.gdx.math.Matrix4 place) {
+        int at = index * stride + offset;
+        out.set(vertices[at], vertices[at + 1], vertices[at + 2]).mul(place);
+    }
+
+    /** A triangle (in the game's 3D terms: across, height, along) sampled into the map, its face and its edges. */
+    private void sampleTriangle(Vector3 a, Vector3 b, Vector3 c) {
+        // Its face: at the middle of each part of a tile it covers, seen from above.
+        float minX = Math.min(a.x, Math.min(b.x, c.x)), maxX = Math.max(a.x, Math.max(b.x, c.x));
+        float minZ = Math.min(a.z, Math.min(b.z, c.z)), maxZ = Math.max(a.z, Math.max(b.z, c.z));
+        float area = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+        if (Math.abs(area) > 0.0001f) {
+            int i0 = (int) Math.floor((minX - gridX) * GRID_SUB), i1 = (int) Math.floor((maxX - gridX) * GRID_SUB);
+            int j0 = (int) Math.floor((minZ - gridY) * GRID_SUB), j1 = (int) Math.floor((maxZ - gridY) * GRID_SUB);
+            for (int j = Math.max(j0, 0); j <= Math.min(j1, GRID_CELLS - 1); j++) {
+                for (int i = Math.max(i0, 0); i <= Math.min(i1, GRID_CELLS - 1); i++) {
+                    float px = gridX + (i + 0.5f) / GRID_SUB, pz = gridY + (j + 0.5f) / GRID_SUB;
+                    float u = ((b.x - px) * (c.z - pz) - (c.x - px) * (b.z - pz)) / area;
+                    float v = ((c.x - px) * (a.z - pz) - (a.x - px) * (c.z - pz)) / area;
+                    float w = 1f - u - v;
+                    if (u < 0f || v < 0f || w < 0f) continue;
+                    mark(i, j, u * a.y + v * b.y + w * c.y);
+                }
+            }
+        }
+        // Its edges, a few times a part of a tile: upright faces have no face seen from above.
+        edge(a, b);
+        edge(b, c);
+        edge(c, a);
+    }
+
+    private void edge(Vector3 a, Vector3 b) {
+        float length = (float) Math.hypot(b.x - a.x, b.z - a.z);
+        int steps = Math.max(1, (int) Math.ceil(length * GRID_SUB * 2f));
+        for (int k = 0; k <= steps; k++) {
+            float t = (float) k / steps;
+            int i = (int) Math.floor((a.x + (b.x - a.x) * t - gridX) * GRID_SUB);
+            int j = (int) Math.floor((a.z + (b.z - a.z) * t - gridY) * GRID_SUB);
+            if (i < 0 || j < 0 || i >= GRID_CELLS || j >= GRID_CELLS) continue;
+            mark(i, j, a.y + (b.y - a.y) * t);
+        }
+    }
+
+    private void mark(int i, int j, float height) {
+        int at = j * GRID_CELLS + i;
+        if (height < modelLow[at]) modelLow[at] = height;
+        if (height > modelHigh[at]) modelHigh[at] = height;
     }
 
     private void makeIceMap(Level level) {

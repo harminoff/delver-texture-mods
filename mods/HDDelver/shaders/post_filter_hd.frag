@@ -60,7 +60,7 @@ uniform vec3 u_eyeAt;
 uniform sampler2D u_iceMap;
 uniform vec3 u_iceOrigin;
 uniform mat3 u_toWorld;
-// From the code half: the tiles round the eye, one texel a tile, 64 across: how low its floor goes (red and
+// From the code half: the tiles round the eye, 64 across, four texels a tile each way (models stand in them too): how low its floor goes (red and
 // green, a 16-bit number) and how high its ceiling (blue and alpha), in 1/512 tiles from 64 down; a solid
 // wall has its floor above its ceiling. u_gridOrigin is the level place of its corner, and 1 when there is one.
 uniform sampler2D u_gridMap;
@@ -114,6 +114,9 @@ const float c_embers = 1.0;       // how bright the sparks rising from flames an
 const float c_lavaLight = 1.0;    // how brightly lava lights what is round it; read by the code half, which gives the light
 const float c_flicker = 0.18;     // how much torchlight wavers; read by the code half, which does the wavering
 const float c_shadowReach = 2.5;
+const float c_surfaceGap = 0.3;   // how near a surface (in tiles) what is in the map stops shading it: what it is part of or set against
+const float c_gridModels = 0.0;    // fixed models (columns, arches) in the level map too, so they shade from it wherever they are: darker, truer niches; 0 leaves them to the screen
+const float c_torchGap = 0.4;     // how near a torch (in tiles) things stop shading it: what it hangs on or is set in is not in the way
 const float c_gridShadows = 1.0;  // torch shadows from the level's own walls, floors and ceilings, followed tile by tile: they stay put wherever you look from; 0 works them out from the screen alone
 const float c_keepsLit = 0.9;     // how bright a pixel is (0 to 1) before it starts to keep its light against shade and shadow: flames should, torchlit walls should not
 const float c_thick = 0.45;      // how thick a thing on screen is taken to be when it is in the way of torchlight, in tiles
@@ -542,8 +545,10 @@ float figureShade(vec3 from, vec3 direction, float span, vec3 up) {
 
 // A tile's floor (how low it goes) and ceiling (how high), in the level's heights; a solid wall has its
 // floor above its ceiling. Beyond the map, nothing is in the way.
+const float GRID_SUB = 4.0;   // parts of a tile each way in the map
+
 vec2 gridHeights(vec2 cell) {
-    vec2 at = (cell - u_gridOrigin.xy + 0.5) / 64.0;
+    vec2 at = (cell - u_gridOrigin.xy * GRID_SUB + 0.5) / (64.0 * GRID_SUB);
     if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) return vec2(-64.0, 64.0);
     vec4 t = texture2D(u_gridMap, at) * 255.0;
     return vec2(t.r * 256.0 + t.g, t.b * 256.0 + t.a) / 512.0 - 64.0;
@@ -555,11 +560,11 @@ vec2 gridHeights(vec2 cell) {
 // clips an edge, part of the flame (c_flame wide) shows: shadows are sharp where they start and soften
 // further out. 1 all of it, 0 none.
 float gridSeen(vec3 from, vec3 light) {
-    vec2 p = from.xz;
-    vec2 d = light.xz - from.xz;
-    float flat_ = length(d);
+    vec2 p = from.xz * GRID_SUB;
+    vec2 d = (light.xz - from.xz) * GRID_SUB;
+    float flat_ = length(light.xz - from.xz);
     float span = length(light - from);
-    // Stop short of the torch, which hangs at a wall and may be in it.
+    // Stop short of the torch, which hangs at a wall and may be set in a niche of its own.
     float end = 1.0 - 0.3 / max(span, 0.3);
     vec2 cell = floor(p);
     vec2 way = vec2(d.x >= 0.0 ? 1.0 : -1.0, d.y >= 0.0 ? 1.0 : -1.0);
@@ -567,8 +572,18 @@ float gridSeen(vec3 from, vec3 light) {
     vec2 next = (way * (cell - p) + max(way, 0.0)) * across;   // when the line leaves this tile, each way
     float t0 = 0.0;
     float seen = 1.0;
-    for (int i = 0; i < 32; i++) {
+    for (int i = 0; i < 80; i++) {
         float t1 = min(min(next.x, next.y), end);
+        // Close to the surface, what it is part of or set against (a trim, the arch it is on) is left to the
+        // shadows worked out from the screen; the map is too coarse to tell it from what is in the way.
+        float first = c_surfaceGap / max(span, 0.001);
+        if (t1 <= first) {
+            t0 = t1;
+            if (next.x < next.y) { cell.x += way.x; next.x += across.x; }
+            else { cell.y += way.y; next.y += across.y; }
+            continue;
+        }
+        t0 = max(t0, first);
         vec2 h = gridHeights(cell);
         float lowest = min(mix(from.y, light.y, t0), mix(from.y, light.y, t1));
         float highest = max(mix(from.y, light.y, t0), mix(from.y, light.y, t1));
@@ -583,25 +598,28 @@ float gridSeen(vec3 from, vec3 light) {
         if (next.x < next.y) { cell.x += way.x; next.x += across.x; }
         else { cell.y += way.y; next.y += across.y; }
     }
-    return seen;
+    // And near the torch, what it hangs on or is set in fades out of the way, rather than stopping at a
+    // line (which shows as a ring round it).
+    return mix(1.0, seen, smoothstep(c_torchGap, c_torchGap * 2.5, span));
 }
 
 // Whether a place seen on screen is part of the level's own walls, floors or ceilings (which the tiles
 // account for), rather than something standing in it: a model, a figure, an item.
 bool levelSurface(vec3 place) {
     vec3 w = u_eyeAt + u_toWorld * place;
-    vec2 cell = floor(w.xz);
+    vec2 cell = floor(w.xz * GRID_SUB);
     vec2 h = gridHeights(cell);
     if (h.x > h.y || w.y < h.x + 0.04 || w.y > h.y - 0.04) return true;
-    vec2 f = w.xz - cell;
+    vec2 f = w.xz * GRID_SUB - cell;
     // At a tile's edge, the face of the next: a wall, or the step up or down to its floor or ceiling.
     vec2 n = vec2(0.0);
-    if (f.x < 0.04) n = gridHeights(cell + vec2(-1.0, 0.0));
-    else if (f.x > 0.96) n = gridHeights(cell + vec2(1.0, 0.0));
-    if ((f.x < 0.04 || f.x > 0.96) && (n.x > n.y || n.x > w.y - 0.04 || n.y < w.y + 0.04)) return true;
-    if (f.y < 0.04) n = gridHeights(cell + vec2(0.0, -1.0));
-    else if (f.y > 0.96) n = gridHeights(cell + vec2(0.0, 1.0));
-    if ((f.y < 0.04 || f.y > 0.96) && (n.x > n.y || n.x > w.y - 0.04 || n.y < w.y + 0.04)) return true;
+    const float near_ = 0.04 * GRID_SUB;
+    if (f.x < near_) n = gridHeights(cell + vec2(-1.0, 0.0));
+    else if (f.x > 1.0 - near_) n = gridHeights(cell + vec2(1.0, 0.0));
+    if ((f.x < near_ || f.x > 1.0 - near_) && (n.x > n.y || n.x > w.y - 0.04 || n.y < w.y + 0.04)) return true;
+    if (f.y < near_) n = gridHeights(cell + vec2(0.0, -1.0));
+    else if (f.y > 1.0 - near_) n = gridHeights(cell + vec2(0.0, 1.0));
+    if ((f.y < near_ || f.y > 1.0 - near_) && (n.x > n.y || n.x > w.y - 0.04 || n.y < w.y + 0.04)) return true;
     return false;
 }
 
