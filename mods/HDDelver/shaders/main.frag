@@ -88,6 +88,11 @@ const float c_highlights = 1.0;   // how softly light past full brightness rolls
 // code half, which lets the sheet be read smoothly.
 const float c_texSmooth = 1.0;
 
+// Light by texture pixel: 1 lights each pixel of a wall or floor texture as one, from its middle, so the
+// light and its edges (round a torch, along a corner) fall in the art's own blocky steps and don't crawl
+// across it as you move; 0 lights it smoothly, screen pixel by screen pixel. Needs the code half.
+const float c_texelLight = 1.0;
+
 // The step relief is measured over, in tiles: one texel of a 32-pixel texture.
 const float c_step = 1.0 / 32.0;
 
@@ -127,6 +132,23 @@ float height(vec2 at) {
 vec2 inCell(vec2 at, float cells, float cell) {
     if (cells > 0.0) at.x = (cell + fract(at.x * cells - cell)) / cells;
     return at;
+}
+
+// How far, across the screen, the middle of the texture pixel being drawn is from here: anything that
+// runs smoothly over the surface, moved by that much, is as it is at that middle. Nothing where the
+// texture's pixels are smaller than a couple of the screen's, where it would only shimmer. at is where
+// the texture is read (moved, where it is drawn with depth, from where the surface is).
+vec2 toTexelMiddle(vec2 at) {
+    if (c_texelLight <= 0.0 || u_sheetSize.x <= 0.0) return vec2(0.0);
+    vec2 texel = at * u_sheetSize.xy;
+    vec2 tx = dFdx(v_texCoords * u_sheetSize.xy), ty = dFdy(v_texCoords * u_sheetSize.xy);
+    float det = tx.x * ty.y - tx.y * ty.x;
+    if (abs(det) < 1e-8) return vec2(0.0);
+    float onScreen = 1.0 / max(length(tx), length(ty));   // screen pixels to a texture pixel
+    float amount = c_texelLight * smoothstep(1.5, 3.0, onScreen);
+    vec2 apart = (floor(texel) + 0.5 - texel) * amount;
+    // The screen step that moves the texture by that much: the inverse of [tx ty].
+    return vec2(ty.y * apart.x - ty.x * apart.y, -tx.y * apart.x + tx.x * apart.y) / det;
 }
 
 void main() {
@@ -213,6 +235,13 @@ void main() {
         tex_Color = sheetAt(uv);
     }
 
+    // The game's light, the place and the way to the eye, as they are at the middle of the texture pixel
+    // drawn here.
+    vec2 snap = toTexelMiddle(uv);
+    vec3 place = v_place + dFdx(v_place) * snap.x + dFdy(v_place) * snap.y;
+    vec3 baked = v_color.rgb + dFdx(v_color.rgb) * snap.x + dFdy(v_color.rgb) * snap.y;
+    toEye = normalize(eye - place);
+
     float relief = c_relief * v_lightMask * (1.0 - smoothstep(0.02, 0.06, pixel));
     if (relief > 0.0 && abs(det) > 1e-12) {
         vec2 dx = dFdx(v_texCoords);
@@ -271,7 +300,7 @@ void main() {
     // The level's fixed light, baked into the corners by the game. That says how bright a place is
     // but not where the light comes from. Where the code half has said where the torches are, relief
     // and shine follow them; elsewhere relief is shaded as if lit from the eye.
-    vec3 light = v_color.rgb;
+    vec3 light = baked;
     float fromEye = c_fixedRelief * (dot(normal, toEye) - dot(face, toEye));
     float fromTorches = 0.0;
     float known = 0.0;
@@ -286,7 +315,7 @@ void main() {
         vec3 glow = vec3(0.0);
         for (int i = 0; i < 8; i++) {
             if (float(i) < u_FixedCount) {
-                vec3 toTorch = u_FixedAt[i] - v_place;
+                vec3 toTorch = u_FixedAt[i] - place;
                 float span = length(toTorch);
                 vec3 direction = toTorch / max(span, 0.0001);
                 // Roughly this torch's share of the light here: nearer and brighter count for more.
@@ -314,7 +343,7 @@ void main() {
         fromTorches = c_torchRelief * fromTorches / max(total, 0.02);
         // The code half can't tell what a wall hides; the baked light can, so these only show where
         // the game has lit the place.
-        float lit = min(dot(v_color.rgb, vec3(0.3333)) * 2.5, 1.0) * v_lightMask;
+        float lit = min(dot(baked, vec3(0.3333)) * 2.5, 1.0) * v_lightMask;
         shine *= c_torchShine * lit;
         // Surfaces turned away from the torches lose up to half their light; none gain any.
         float towards = turned / max(reach, 0.02);
@@ -337,7 +366,7 @@ void main() {
             float range = u_LightColors[i].a;
             if (range != 0.0) {
                 vec3 given = u_LightPositions[i] - shift.xyz;
-                vec3 toLight = (given.x * cross12 + given.y * cross20 + given.z * cross01) / scale - v_place;
+                vec3 toLight = (given.x * cross12 + given.y * cross20 + given.z * cross01) / scale - place;
                 // The game measures a light's reach in its own stretched space; keep its ranges.
                 float reach = length(vec3(dot(row0, toLight), dot(row1, toLight), dot(row2, toLight))) / range;
                 float falloff = v_lightMask / (1.0 + reach * reach);

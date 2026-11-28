@@ -133,6 +133,11 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   (`c_texSmooth`; 0 is the game's hard pixels). And the outlines of things (pillars, ledges, monsters,
   items) and the creases where walls meet floors are smoothed in the HD filter, found by where the depth of
   the picture jumps or bends, so the detail inside textures is left as it is (`c_smooth`).
+- **Light by texture pixel.** Walls, floors and ceilings are lit one texture pixel at a time, from each pixel's
+  middle: the game's own light, the torches' and moving lights' fall in the art's own blocky steps and don't
+  crawl across it as you move. Where a texture is drawn with depth, the pixel seen is the one lit. Off where a
+  texture's pixels are smaller than a few of the screen's (`c_texelLight`, needs the code half; 0 lights
+  smoothly). Shading the HD filter adds afterwards (shadows, shade in corners) is still smooth.
 - **Shadows in torchlight.** Things on screen that stand between a surface and a nearby torch shade it:
   pillars, ledges, props, plants, monsters. Part of the HD filter; needs the code half.
   A flame is not a point, so a shadow is sharp where it touches what casts it and softens as it reaches
@@ -208,7 +213,7 @@ Every strength is a named number at the top of its file:
 | File | Numbers |
 |---|---|
 | `shaders/post_filter_hd.frag` | `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
-| `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. |
+| `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. |
 | `shaders/sprite-fullbrite.frag` | `c_flames` |
 | `shaders/water-edges.frag` | `c_shore` (needs the code half) |
 | `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_spriteSmooth`, `c_highlights`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
