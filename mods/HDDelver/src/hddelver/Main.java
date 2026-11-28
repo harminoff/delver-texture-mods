@@ -1303,12 +1303,15 @@ public final class Main implements Runnable {
         return mistLies;
     }
 
-    private static final int FIGURES = 12;
+    private static final int FIGURES = 16;
     /** Beyond this many tiles from the eye a figure casts no shadow of its own. */
     private static final float FIGURE_REACH = 9f;
     private final float[] figureAt = new float[FIGURES * 4];
     private final float[] figureTall = new float[FIGURES * 2];
     private final float[] figureDistance = new float[FIGURES];
+    private final float[] figureSolid = new float[FIGURES];
+    /** How near the nearest figure left out was, as ranked: those kept fade out before they reach it. */
+    private float figureLeftOut;
     private final Vector3 figureWork = new Vector3();
     private boolean figuresFailed;
     private final float[] flameWorld = new float[8 * 4];
@@ -1346,9 +1349,16 @@ public final class Main implements Runnable {
         try {
             if (level != null) {
                 java.util.Arrays.fill(figureDistance, Float.MAX_VALUE);
+                figureLeftOut = FIGURE_REACH;
                 count = gatherFigures(level.entities, camera, count);
                 count = gatherFigures(level.non_collidable_entities, camera, count);
                 count = gatherFigures(level.static_entities, camera, count);
+                // Which are kept changes as you walk: rather than a shadow coming or going at a stroke, the
+                // furthest kept fade out over the last tile and a half before they would be left out.
+                for (int k = 0; k < count; k++) {
+                    float fade = Math.max(0f, Math.min((figureLeftOut - figureDistance[k]) / 1.5f, 1f));
+                    figureTall[k * 2 + 1] = figureSolid[k] * fade;
+                }
             }
             if (count > 0) {
                 shader.setUniform4fv("u_FigureAt", figureAt, 0, FIGURES * 4);
@@ -1380,7 +1390,9 @@ public final class Main implements Runnable {
             if (scale <= 0.05f) continue;
             float middle = entity.z + entity.yOffset;
             float foot = middle - 0.5f * scale;
-            float distance = eye.dst(entity.x, middle, entity.y);
+            // Ranked by how far off it is; a plant or other thing with no body, which casts only a faint
+            // shadow, as though further, so that a monster or a pot is not left out for the grass round it.
+            float distance = eye.dst(entity.x, middle, entity.y) * (glowing || entity.isSolid ? 1f : 1.5f);
             if (distance > FIGURE_REACH) continue;
             // Keep the nearest: take an empty place, or the furthest kept if this is nearer.
             int slot = count < FIGURES ? count : -1;
@@ -1392,6 +1404,8 @@ public final class Main implements Runnable {
                         slot = k;
                     }
                 }
+                // Whichever is left out, this or the one it takes the place of.
+                figureLeftOut = Math.min(figureLeftOut, furthest);
                 if (slot < 0) continue;
             } else {
                 count++;
@@ -1408,7 +1422,7 @@ public final class Main implements Runnable {
             // Told apart by a width below 0.
             figureAt[slot * 4 + 3] = glowing ? -0.12f : Math.min(wide, 0.6f);
             figureTall[slot * 2] = scale * (solid ? 0.85f : 0.6f);
-            figureTall[slot * 2 + 1] = glowing ? 0f : solid ? 1f : 0.8f;
+            figureSolid[slot] = glowing ? 0f : solid ? 1f : 0.8f;
             figureDistance[slot] = distance;
         }
         return count;

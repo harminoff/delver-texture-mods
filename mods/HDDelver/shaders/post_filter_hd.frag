@@ -36,8 +36,8 @@ uniform float u_TorchCount;
 // From the code half: the nearest figures (monsters, plants, items), as the eye sees them: the middle of
 // each one's foot (across, up, away) and how wide it is; and how tall, and how solid (1 a body, less a
 // plant). Without the code half the count stays 0.
-uniform vec4 u_FigureAt[12];
-uniform vec2 u_FigureTall[12];
+uniform vec4 u_FigureAt[16];
+uniform vec2 u_FigureTall[16];
 uniform float u_FigureCount;
 // From the code half: the tops of the nearest solid torches' sticks, as the eye sees them, and how big
 // each one's flame is. Without the code half the count stays 0.
@@ -215,7 +215,7 @@ vec3 levelUp() {
 // eye, cast no shadow from what is on screen: that would be their outline seen from the eye, stretched
 // and ragged. They cast one from their shape instead (figureShade).
 bool onFigure(vec3 place, vec3 up) {
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < 16; i++) {
         if (float(i) < u_FigureCount) {
             vec3 d = place - u_FigureAt[i].xyz;
             float along = dot(d, up);
@@ -241,7 +241,7 @@ float openness(vec2 at, vec3 here, vec3 normal) {
     // blocky ghosts of it on what is behind. Each gives a little shade at its foot instead.
     // Only where one is near, so most of the picture pays nothing for them.
     bool figures = false;
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < 16; i++) {
         // Near on screen, at this point's distance: what is looked at round it may be in front of it.
         vec3 middle = u_FigureAt[i].xyz + levelUp() * u_FigureTall[i].x * 0.6;
         if (float(i) < u_FigureCount && middle.z > 0.05
@@ -261,7 +261,7 @@ float openness(vec2 at, vec3 here, vec3 normal) {
     }
     float open = clamp(1.0 - c_occlusion * closed / 20.0, 0.0, 1.0);
     if (figures) {
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < 16; i++) {
             if (float(i) < u_FigureCount) {
                 vec3 d = here - u_FigureAt[i].xyz;
                 float along = dot(d, up);
@@ -499,7 +499,7 @@ vec3 torchFlames(vec2 at, float behind) {
 // and tall as it is. As with everything, the shadow softens the further it falls from what casts it.
 float figureShade(vec3 from, vec3 direction, float span, vec3 up) {
     float most = 0.0;
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < 16; i++) {
         if (float(i) < u_FigureCount) {
             vec3 foot = u_FigureAt[i].xyz;
             float wide = abs(u_FigureAt[i].w), tall = u_FigureTall[i].x;
@@ -535,7 +535,7 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
     vec3 from = here + normal * (0.03 + 0.01 * here.z);
     float slack = 0.02 + 0.012 * here.z;
     vec3 up = levelUp();
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 8; i++) {
         if (float(i) < u_TorchCount) {
             vec3 toTorch = u_TorchAt[i] - from;
             float span = max(length(toTorch), 0.0001);
