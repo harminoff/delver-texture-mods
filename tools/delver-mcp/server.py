@@ -76,7 +76,7 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"slot": {"type": "integer", "description": "0, 1 or 2"}}}},
     {"name": "resume", "description": "Close the pause menu (or whatever menu is over the game).",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "log", "description": "The last lines of the game's mod log (HD Delver lines and errors).",
+    {"name": "log", "description": "The game's recent messages (HD Delver lines, shader errors); the mod loader's log if the game is not reachable.",
      "inputSchema": {"type": "object", "properties": {
          "lines": {"type": "integer", "description": "How many (default 40)"},
          "contains": {"type": "string", "description": "Only lines containing this"}}}},
@@ -206,9 +206,12 @@ def call(name, args):
     if name == "debug_view":
         return [text(json.loads(ask("/debug", {"view": args["view"]})[1]))]
     if name == "log":
-        path = os.path.join(GAME, "modloader-log.txt")
-        with open(path, encoding="utf-8", errors="replace") as f:
-            lines = f.read().splitlines()
+        try:
+            lines = ask("/log")[1].decode("utf-8", "replace").splitlines()
+        except RuntimeError:
+            # The game is not reachable (or predates /log): the mod loader's own file instead.
+            with open(os.path.join(GAME, "modloader-log.txt"), encoding="utf-8", errors="replace") as f:
+                lines = f.read().splitlines()
         if args.get("contains"):
             lines = [l for l in lines if args["contains"] in l]
         return [text("\n".join(lines[-int(args.get("lines", 40)):]))]

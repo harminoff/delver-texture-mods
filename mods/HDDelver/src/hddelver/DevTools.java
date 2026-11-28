@@ -57,6 +57,7 @@ final class DevTools {
         if (!wanted) return null;
         try {
             final DevTools tools = new DevTools(main);
+            keepMessages();
             HttpServer server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), PORT), 0);
             server.createContext("/", new HttpHandler() {
                 @Override
@@ -71,6 +72,53 @@ final class DevTools {
             System.out.println("[HD Delver] dev tools could not start: " + problem);
             return null;
         }
+    }
+
+    /** The game's recent messages (what it prints, errors included), which go nowhere when Steam starts it. */
+    private static final java.util.ArrayDeque<String> messages = new java.util.ArrayDeque<String>();
+
+    private static void keepMessages() {
+        final java.io.PrintStream out = System.out, err = System.err;
+        System.setOut(new java.io.PrintStream(new Kept(out), true));
+        System.setErr(new java.io.PrintStream(new Kept(err), true));
+    }
+
+    /** Passes everything on as before, and keeps the last few hundred lines. */
+    private static final class Kept extends java.io.OutputStream {
+        private final java.io.OutputStream on;
+        private final StringBuilder line = new StringBuilder();
+
+        Kept(java.io.OutputStream on) {
+            this.on = on;
+        }
+
+        @Override
+        public void write(int b) throws java.io.IOException {
+            on.write(b);
+            synchronized (messages) {
+                if (b == '\n') {
+                    messages.addLast(line.toString());
+                    line.setLength(0);
+                    while (messages.size() > 400) messages.removeFirst();
+                } else if (b != '\r') {
+                    line.append((char) b);
+                }
+            }
+        }
+
+        @Override
+        public void flush() throws java.io.IOException {
+            on.flush();
+        }
+    }
+
+    /** Answered straight away, off the game's thread: the game may be what is stuck. */
+    private static byte[] recentMessages() throws Exception {
+        StringBuilder out = new StringBuilder();
+        synchronized (messages) {
+            for (String m : messages) out.append(m).append('\n');
+        }
+        return out.toString().getBytes("UTF-8");
     }
 
     /** One request: worked on over as many frames as it needs, then answered. */
@@ -108,6 +156,10 @@ final class DevTools {
     private void answer(HttpExchange exchange) {
         try {
             String path = exchange.getRequestURI().getPath();
+            if (path.equals("/log")) {
+                send(exchange, 200, "text/plain; charset=utf-8", recentMessages());
+                return;
+            }
             Map<String, String> ask = query(exchange.getRequestURI().getRawQuery());
             Job job = jobFor(path, ask);
             if (job == null) {
