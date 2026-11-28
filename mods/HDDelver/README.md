@@ -71,6 +71,11 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   the crust is drawn by where it lies across the level, once for runs along each axis and blended where a
   run turns, so it never shears at a bend. The plates stand in relief, domed and rough, shaded by the
   light and catching a dull sheen on their tops (`c_lavaRelief`; 0 leaves them flat).
+- **Solid plants.** Grass, weeds and hanging plants (the game's Foliage: one flat picture turned to the
+  eye) near you are two layers of their picture crossed at right angles, each solid pixel a little block,
+  so a tuft is the same from every side and stands where it grows as you go round it. Each is turned its
+  own way and sways a little from its root. Beyond 14 tiles the picture is kept. Nothing of it is saved
+  with a game (`c_solidPlants`, needs the code half; 0 leaves them flat).
 - **Living fires.** Fires burning on the floor (the game's flat picture of flames, played over and over)
   get the living flames torches have: a cluster of tongues rooted on the floor, a tall one and two smaller
   beside it, licking and flickering each in its own time, as big as the fire is now, so it dies down as it
@@ -267,7 +272,7 @@ Every strength is a named number at the top of its file:
 
 | File | Numbers |
 |---|---|
-| `shaders/post_filter_hd.frag` | `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_fireFlames`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
+| `shaders/post_filter_hd.frag` | `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
 | `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. |
 | `shaders/sprite-fullbrite.frag` | `c_flames` |
 | `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |

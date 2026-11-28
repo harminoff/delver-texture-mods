@@ -284,6 +284,19 @@ final class TestRoom {
         flying.add(pot(7.3f, 11.5f, "cave_sprite", 4, -0.125f));
         flying.add(pot(7.9f, 11.7f, "cave_sprite", 5, -0.125f));
         flying.add(pot(6.9f, 11.0f, "cave_sprite", 8, -0.375f));
+        // Tufts of the game's own grass (Foliage) in front of the pots.
+        float[][] tufts = {{5.7f, 10.7f}, {6.25f, 10.45f}, {7.5f, 10.9f}, {8.1f, 10.55f}, {6.9f, 10.2f}};
+        for (float[] t : tufts) {
+            com.interrupt.dungeoneer.entities.Foliage tuft = new StillFoliage();
+            tuft.x = t[0];
+            tuft.y = t[1];
+            tuft.z = 0.0f;
+            tuft.spriteAtlas = "sprite";
+            tuft.tex = 1;
+            tuft.artType = com.interrupt.dungeoneer.entities.Entity.ArtType.sprite;
+            tuft.updateDrawable();
+            flying.add(tuft);
+        }
         // Items lying about between the west torch and the pool.
         for (int i = 0; i < 3; i++) {
             com.interrupt.dungeoneer.entities.Item item = new com.interrupt.dungeoneer.entities.Item(
@@ -342,6 +355,13 @@ final class TestRoom {
         pot.artType = com.interrupt.dungeoneer.entities.Entity.ArtType.sprite;
         pot.updateDrawable();
         return pot;
+    }
+
+    /** A tuft of grass that doesn't rustle: the menu's level runs its things. */
+    private static final class StillFoliage extends com.interrupt.dungeoneer.entities.Foliage {
+        @Override
+        public void tick(Level level, float delta) {
+        }
     }
 
     private static final class StillPot extends com.interrupt.dungeoneer.entities.Breakable {

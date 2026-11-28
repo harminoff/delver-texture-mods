@@ -1,0 +1,220 @@
+package hddelver;
+
+import com.badlogic.gdx.graphics.Mesh;
+import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.VertexAttribute;
+import com.badlogic.gdx.math.Vector3;
+import com.badlogic.gdx.utils.Array;
+import com.badlogic.gdx.utils.FloatArray;
+import com.badlogic.gdx.utils.ShortArray;
+import com.interrupt.dungeoneer.Art;
+import com.interrupt.dungeoneer.entities.Entity;
+import com.interrupt.dungeoneer.entities.Foliage;
+import com.interrupt.dungeoneer.game.Level;
+import com.interrupt.dungeoneer.gfx.TextureAtlas;
+import com.interrupt.dungeoneer.gfx.drawables.Drawable;
+import com.interrupt.dungeoneer.gfx.drawables.DrawableMesh;
+
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.Map;
+
+/**
+ * Grass, weeds and hanging plants (the game's Foliage: one flat picture turned to the eye) made solid: two
+ * layers of the picture crossed at right angles, each solid pixel a little block, so that a tuft is the same
+ * from every side and stands where it grows as the eye goes round it. Each is turned its own way and sways a
+ * little from its root. Only those near enough to tell are made solid; further off the picture is as good.
+ *
+ * As with items, nothing of it is saved: the models go in as a frame starts to be drawn and the game's own
+ * drawings are back before the game next runs.
+ */
+final class GrassModels {
+    /** Beyond this many tiles from the eye a tuft keeps its picture. */
+    private static final float NEAR = 14f;
+
+    private static final class Made {
+        Mesh mesh;
+        String name, texture;
+    }
+
+    private static final class Swap {
+        DrawableMesh mesh;
+        int tex;
+        Drawable drawable;
+        String shader;
+        float turn, seed;
+        boolean in;
+    }
+
+    private final Map<String, Made> made = new HashMap<String, Made>();
+    private final Map<Foliage, Swap> tufts = new IdentityHashMap<Foliage, Swap>();
+    private Level level;
+    private int age;
+    private boolean failed, announced;
+
+    /** Called once a frame with the game's own drawings back in place: finds the plants. */
+    void tick(Level now, boolean on) {
+        if (failed || now == null) return;
+        try {
+            if (now != level) {
+                level = now;
+                made.clear();
+                tufts.clear();
+                age = 0;
+            }
+            if (!on) {
+                tufts.clear();
+                return;
+            }
+            if (age-- <= 0) {
+                age = 60;
+                take(now.entities);
+                take(now.non_collidable_entities);
+                take(now.static_entities);
+            }
+        } catch (Throwable problem) {
+            failed = true;
+            System.out.println("[HD Delver] plants stay flat: " + problem);
+        }
+    }
+
+    private void take(Array<Entity> list) {
+        if (list == null) return;
+        for (int i = 0; i < list.size; i++) {
+            Entity entity = list.get(i);
+            if (!(entity instanceof Foliage) || tufts.containsKey(entity) || !entity.isActive) continue;
+            Foliage plant = (Foliage) entity;
+            Made model = modelFor(TextureAtlas.getCachedRegion(plant.spriteAtlas != null ? plant.spriteAtlas : "sprite"), plant.tex, plant.scale);
+            if (model == null) continue;
+            Swap swap = new Swap();
+            swap.tex = plant.tex;
+            swap.mesh = new DrawableMesh(model.name, model.texture);
+            swap.mesh.loadedMesh = model.mesh;
+            swap.mesh.bbox = model.mesh.calculateBoundingBox();
+            swap.seed = plant.x * 12.9f + plant.y * 78.2f;
+            swap.turn = (float) ((Math.sin(swap.seed) * 43758.5453) % 1.0) * 180f;
+            tufts.put(plant, swap);
+        }
+    }
+
+    /** Called as a frame starts to be drawn: puts the models in for the plants near the eye. */
+    void drawStarts(boolean on, float time) {
+        if (failed || !on) return;
+        try {
+            Vector3 eye = com.interrupt.dungeoneer.GameManager.renderer.camera.position;
+            int count = 0;
+            for (Map.Entry<Foliage, Swap> entry : tufts.entrySet()) {
+                Foliage plant = entry.getKey();
+                Swap swap = entry.getValue();
+                if (!plant.isActive || plant.tex != swap.tex || plant.drawable == null) continue;
+                if (eye.dst(plant.x, eye.y, plant.y) > NEAR) continue;
+                swap.drawable = plant.drawable;
+                swap.shader = plant.shader;
+                plant.shader = null;   // the picture's swaying shader is for pictures, not models
+                swap.mesh.update(plant);
+                swap.mesh.rotZ = swap.turn;
+                // A little sway from the root, each in its own time.
+                swap.mesh.rotX = 2.5f * (float) Math.sin(time * 1.3f + swap.seed);
+                swap.mesh.rotY = 2.5f * (float) Math.cos(time * 1.1f + swap.seed * 1.7f);
+                swap.mesh.update();
+                plant.drawable = swap.mesh;
+                swap.in = true;
+                count++;
+            }
+            if (!announced && count > 0) {
+                announced = true;
+                System.out.println("[HD Delver] plants are solid");
+            }
+        } catch (Throwable problem) {
+            failed = true;
+            drawEnds();
+            System.out.println("[HD Delver] plants stay flat: " + problem);
+        }
+    }
+
+    /** Called before the game runs again (and so before it can save): puts its own drawings back. */
+    void drawEnds() {
+        for (Map.Entry<Foliage, Swap> each : tufts.entrySet()) {
+            Swap swap = each.getValue();
+            if (!swap.in) continue;
+            Foliage plant = each.getKey();
+            plant.drawable = swap.drawable;
+            plant.shader = swap.shader;
+            swap.in = false;
+        }
+    }
+
+    /** A plant's picture as two crossed solid layers, placed and sized as the game draws the picture. */
+    private Made modelFor(TextureAtlas atlas, int tex, float scale) {
+        if (atlas == null || atlas.filename == null || atlas.filename.isEmpty()) return null;
+        String key = atlas.name + "/" + tex + "/" + scale;
+        if (made.containsKey(key)) return made.get(key);
+        Made model = null;
+        Pixmap sheet = Art.loadPixmap(atlas.filename);
+        try {
+            Voxels.Picture picture = Voxels.read(sheet, atlas.columns, tex);
+            if (picture != null && tex < atlas.getClippedSizeMod().length) {
+                int n = picture.size, top = -1, bottom = -1, left = n, right = -1;
+                for (int y = 0; y < n; y++) {
+                    for (int x = 0; x < n; x++) {
+                        if (!picture.solid[y * n + x]) continue;
+                        if (top < 0) top = y;
+                        bottom = y;
+                        left = Math.min(left, x);
+                        right = Math.max(right, x);
+                    }
+                }
+                String textureName = "hd-item/plant/" + atlas.name + "/" + tex;
+                if (!Art.cachedTextures.containsKey(textureName)) Voxels.texture(picture, textureName);
+                // As RoundModels: the cropped picture as tall as the atlas says, its middle at the atlas's
+                // offset (not scaled) below the thing's height.
+                float tall = atlas.getClippedSizeMod()[tex].y * atlas.scale;
+                float unit = tall * n / (bottom - top + 1);
+                float middle = (0.5f - atlas.getSpriteOffsets()[tex].y - atlas.y_offset) / Math.max(scale, 0.01f);
+                float originY = (top + bottom + 1) * 0.5f + middle * n / unit;
+                Mesh mesh = crossed(picture, unit, (left + right + 1) * 0.5f, originY);
+                if (mesh != null) {
+                    model = new Made();
+                    model.mesh = mesh;
+                    model.name = "hd-item/plant/" + key;
+                    model.texture = textureName;
+                    Voxels.remember(model.name, mesh);
+                }
+            }
+        } finally {
+            sheet.dispose();
+        }
+        made.put(key, model);
+        return model;
+    }
+
+    /** Two layers of the picture, a pixel deep, crossed at right angles about the upright through originX. */
+    private static Mesh crossed(Voxels.Picture picture, float unit, float originX, float originY) {
+        int n = picture.size;
+        float pixel = unit / n, half = pixel * 0.5f;
+        FloatArray vertices = new FloatArray();
+        ShortArray indices = new ShortArray();
+        for (int layer = 0; layer < 2; layer++) {
+            for (int y = 0; y < n; y++) {
+                for (int x = 0; x < n; x++) {
+                    if (!solid(picture, x, y)) continue;
+                    float a0 = (x - originX) * pixel, a1 = a0 + pixel;
+                    float y0 = (originY - y - 1) * pixel, y1 = y0 + pixel;
+                    float u = (x + 0.5f) / n, v = (y + 0.5f) / n;
+                    TorchModels.box(vertices, indices, layer, a0, a1, y0, y1, -half, half, u, v,
+                            !solid(picture, x - 1, y), !solid(picture, x + 1, y), !solid(picture, x, y - 1), !solid(picture, x, y + 1));
+                }
+            }
+        }
+        if (vertices.size == 0 || vertices.size / 8 > 32000) return null;
+        Mesh mesh = new Mesh(true, vertices.size / 8, indices.size,
+                VertexAttribute.Position(), VertexAttribute.Normal(), VertexAttribute.TexCoords(0));
+        mesh.setVertices(vertices.toArray());
+        mesh.setIndices(indices.toArray());
+        return mesh;
+    }
+
+    private static boolean solid(Voxels.Picture picture, int x, int y) {
+        return x >= 0 && y >= 0 && x < picture.size && y < picture.size && picture.solid[y * picture.size + x];
+    }
+}

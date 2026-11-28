@@ -112,6 +112,7 @@ public final class Main implements Runnable {
             projectileModels.drawEnds();
             roundModels.drawEnds();
             fireFlames.drawEnds();
+            grassModels.drawEnds();
         } catch (Throwable problem) {
             System.out.println("[HD Delver] putting drawings back: " + problem);
         }
@@ -130,6 +131,7 @@ public final class Main implements Runnable {
                 projectileModels.tick(GameManager.renderer.loadedLevel, tuned("c_projectiles", 1f) > 0.5f);
                 roundModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidPots", 1f) > 0.5f);
                 fireFlames.tick(GameManager.renderer.loadedLevel, tuned("c_fireFlames", 1f) > 0f && tuned("c_torchFlames", 1f) > 0f);
+                grassModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidPlants", 1f) > 0.5f);
             }
             reloadChangedShaders();
             if (testRoom != null) testRoom.everyFrame();
@@ -398,6 +400,7 @@ public final class Main implements Runnable {
             projectileModels.drawStarts(tuned("c_projectiles", 1f) > 0.5f);
             roundModels.drawStarts(tuned("c_solidPots", 1f) > 0.5f);
             fireFlames.drawStarts(tuned("c_fireFlames", 1f) > 0f && tuned("c_torchFlames", 1f) > 0f);
+            grassModels.drawStarts(tuned("c_solidPlants", 1f) > 0.5f, GlRenderer.time);
         }
         addLavaLights();
         shareSheet(shader);
@@ -1914,6 +1917,7 @@ public final class Main implements Runnable {
     private final ProjectileModels projectileModels = new ProjectileModels();
     private final RoundModels roundModels = new RoundModels();
     private final FireFlames fireFlames = new FireFlames();
+    private final GrassModels grassModels = new GrassModels();
     private final float[] boltWorld = new float[ProjectileModels.BOLTS * 4];
     private final float[] boltWay = new float[ProjectileModels.BOLTS * 3];
     private final float[] boltColour = new float[ProjectileModels.BOLTS * 3];
@@ -2208,6 +2212,7 @@ public final class Main implements Runnable {
             projectileModels.drawEnds();
             roundModels.drawEnds();
             fireFlames.drawEnds();
+            grassModels.drawEnds();
         } catch (Throwable problem) {
             System.out.println("[HD Delver] putting drawings back: " + problem);
         }
