@@ -348,7 +348,7 @@ public final class Main implements Runnable {
 
     // ---- Normal and shine maps from texture mods ------------------------------------------------------
 
-    private static final int NORMAL_UNIT = 7, SHINE_UNIT = 8, ICE_UNIT = 9, GRID_UNIT = 10;
+    private static final int NORMAL_UNIT = 7, SHINE_UNIT = 8, ICE_UNIT = 9, GRID_UNIT = 10, LAVA_UNIT = 13;
     /** For each sheet of wall textures the game has loaded: its two maps, or an empty pair if it has none. */
     private final java.util.Map<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture[]> sheetMaps =
             new java.util.IdentityHashMap<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture[]>();
@@ -1317,6 +1317,190 @@ public final class Main implements Runnable {
         }
     }
 
+    // ---- How lava flows ------------------------------------------------------------------------------
+
+    private static final int LAVA_SIZE = 64;
+    private com.badlogic.gdx.graphics.Texture lavaMap;
+    private Pixmap lavaPixels;
+    private Level flowLevel;
+    private int lavaX, lavaY, flowAge;
+    private boolean lavaAny, lavaMapFailed, lavaMapAnnounced;
+
+    /**
+     * Hands the water shader a map of the lava round the eye, one pixel to a tile: which way the lava on
+     * each tile flows (red and green, across and along), how hot it runs (blue: hottest where a fall lands,
+     * cooling the further it spreads from there) and how far it is from the lip it flows over (alpha, a
+     * sixteenth of a tile to a step; full where it flows to none). Read smoothly, between tile middles.
+     */
+    private void shareLava(ShaderProgram shader) {
+        if (lavaMapFailed || !shader.hasUniform("u_lavaOrigin")) return;
+        try {
+            Level level = GameManager.renderer.loadedLevel;
+            Vector3 eye = GameManager.renderer.camera.position;
+            int x = (int) Math.floor(eye.x) - LAVA_SIZE / 2, y = (int) Math.floor(eye.z) - LAVA_SIZE / 2;
+            if (level != flowLevel || ++flowAge > 240 || Math.abs(x - lavaX) > 12 || Math.abs(y - lavaY) > 12) {
+                flowLevel = level;
+                flowAge = 0;
+                lavaX = x;
+                lavaY = y;
+                makeLavaMap(level);
+            }
+            if (!lavaAny || lavaMap == null) {
+                shader.setUniformf("u_lavaOrigin", 0f, 0f, 0f);
+                return;
+            }
+            lavaMap.bind(LAVA_UNIT);
+            Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0);
+            shader.setUniformi("u_lavaMap", LAVA_UNIT);
+            shader.setUniformf("u_lavaOrigin", (float) lavaX, (float) lavaY, 1f);
+        } catch (Throwable problem) {
+            lavaMapFailed = true;
+            System.out.println("[HD Delver] lava doesn't follow the level: " + problem);
+        }
+    }
+
+    private void makeLavaMap(Level level) {
+        int n = LAVA_SIZE;
+        boolean[] lava = new boolean[n * n];
+        float[] floor = new float[n * n];
+        int[] toLip = new int[n * n], toLanding = new int[n * n];
+        float[] wayX = new float[n * n], wayY = new float[n * n];
+        java.util.Arrays.fill(toLip, Integer.MAX_VALUE);
+        java.util.Arrays.fill(toLanding, Integer.MAX_VALUE);
+        int[] queue = new int[n * n];
+        int head = 0, tail = 0;
+        int count = 0;
+        lavaAny = false;
+        if (level != null) {
+            for (int j = 0; j < n; j++) {
+                for (int i = 0; i < n; i++) {
+                    Tile tile = level.getTileOrNull(lavaX + i, lavaY + j);
+                    if (!isLava(tile)) continue;
+                    lava[j * n + i] = true;
+                    floor[j * n + i] = tile.floorHeight;
+                    count++;
+                }
+            }
+            // Lips: lava beside a drop. They flow over it.
+            for (int j = 0; j < n; j++) {
+                for (int i = 0; i < n; i++) {
+                    int c = j * n + i;
+                    if (!lava[c]) continue;
+                    for (int way = 0; way < 4; way++) {
+                        int dx = way == 0 ? 1 : way == 1 ? -1 : 0, dy = way == 2 ? 1 : way == 3 ? -1 : 0;
+                        Tile below = level.getTileOrNull(lavaX + i + dx, lavaY + j + dy);
+                        if (below == null || below.blockMotion || below.floorHeight > floor[c] - 0.15f) continue;
+                        if (toLip[c] != 0) queue[tail++] = c;
+                        toLip[c] = 0;
+                        wayX[c] += dx;
+                        wayY[c] += dy;
+                    }
+                }
+            }
+            // Out from the lips through the lava at the same level: how far each tile is from one.
+            while (head < tail) {
+                int c = queue[head++];
+                int i = c % n, j = c / n;
+                for (int way = 0; way < 4; way++) {
+                    int a = i + (way == 0 ? 1 : way == 1 ? -1 : 0), b = j + (way == 2 ? 1 : way == 3 ? -1 : 0);
+                    if (a < 0 || b < 0 || a >= n || b >= n) continue;
+                    int d = b * n + a;
+                    if (!lava[d] || toLip[d] != Integer.MAX_VALUE || Math.abs(floor[d] - floor[c]) > 0.1f) continue;
+                    toLip[d] = toLip[c] + 1;
+                    queue[tail++] = d;
+                }
+            }
+            // Each tile flows towards its neighbours nearer a lip.
+            for (int c = 0; c < n * n; c++) {
+                if (!lava[c] || toLip[c] == 0 || toLip[c] == Integer.MAX_VALUE) continue;
+                int i = c % n, j = c / n;
+                for (int way = 0; way < 4; way++) {
+                    int dx = way == 0 ? 1 : way == 1 ? -1 : 0, dy = way == 2 ? 1 : way == 3 ? -1 : 0;
+                    int a = i + dx, b = j + dy;
+                    if (a < 0 || b < 0 || a >= n || b >= n) continue;
+                    int d = b * n + a;
+                    if (lava[d] && toLip[d] < toLip[c] && Math.abs(floor[d] - floor[c]) <= 0.1f) {
+                        wayX[c] += dx;
+                        wayY[c] += dy;
+                    }
+                }
+            }
+            // Where falls land: lava with lava above it beside it. Out from there: how far it has spread.
+            head = 0;
+            tail = 0;
+            for (int j = 0; j < n; j++) {
+                for (int i = 0; i < n; i++) {
+                    int c = j * n + i;
+                    if (!lava[c]) continue;
+                    for (int way = 0; way < 4; way++) {
+                        int a = i + (way == 0 ? 1 : way == 1 ? -1 : 0), b = j + (way == 2 ? 1 : way == 3 ? -1 : 0);
+                        if (a < 0 || b < 0 || a >= n || b >= n) continue;
+                        int d = b * n + a;
+                        if (lava[d] && floor[d] > floor[c] + 0.15f && toLanding[c] != 0) {
+                            toLanding[c] = 0;
+                            queue[tail++] = c;
+                        }
+                    }
+                }
+            }
+            while (head < tail) {
+                int c = queue[head++];
+                int i = c % n, j = c / n;
+                for (int way = 0; way < 4; way++) {
+                    int a = i + (way == 0 ? 1 : way == 1 ? -1 : 0), b = j + (way == 2 ? 1 : way == 3 ? -1 : 0);
+                    if (a < 0 || b < 0 || a >= n || b >= n) continue;
+                    int d = b * n + a;
+                    if (!lava[d] || toLanding[d] != Integer.MAX_VALUE || Math.abs(floor[d] - floor[c]) > 0.1f) continue;
+                    toLanding[d] = toLanding[c] + 1;
+                    queue[tail++] = d;
+                }
+            }
+        }
+        lavaAny = count > 0;
+        if (lavaPixels == null) {
+            lavaPixels = new Pixmap(n, n, Pixmap.Format.RGBA8888);
+            lavaPixels.setBlending(Pixmap.Blending.None);
+        }
+        int[] colour = new int[n * n];
+        boolean[] set = new boolean[n * n];
+        for (int c = 0; c < n * n; c++) {
+            if (!lava[c]) continue;
+            float wx = wayX[c], wy = wayY[c];
+            float length = (float) Math.sqrt(wx * wx + wy * wy);
+            if (length > 0f) { wx /= length; wy /= length; }
+            int r = Math.round((wx * 0.5f + 0.5f) * 255f), g = Math.round((wy * 0.5f + 0.5f) * 255f);
+            int heat = toLanding[c] == Integer.MAX_VALUE ? 0 : Math.round((float) Math.exp(-toLanding[c] / 2.5) * 255f);
+            int lip = toLip[c] == Integer.MAX_VALUE ? 255 : Math.min(toLip[c] * 16, 254);
+            colour[c] = r << 24 | g << 16 | heat << 8 | lip;
+            set[c] = true;
+        }
+        // Tiles beside lava take a lava neighbour's, so reading between tile middles stays on the lava's.
+        int[] grown = colour.clone();
+        for (int c = 0; c < n * n; c++) {
+            if (set[c]) continue;
+            int i = c % n, j = c / n;
+            grown[c] = 0x80800000 | 255;
+            for (int way = 0; way < 8; way++) {
+                int a = i + (way == 0 || way == 4 || way == 5 ? 1 : way == 1 || way == 6 || way == 7 ? -1 : 0);
+                int b = j + (way == 2 || way == 4 || way == 6 ? 1 : way == 3 || way == 5 || way == 7 ? -1 : 0);
+                if (a < 0 || b < 0 || a >= n || b >= n) continue;
+                if (set[b * n + a]) { grown[c] = colour[b * n + a]; break; }
+            }
+        }
+        for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) lavaPixels.drawPixel(i, j, grown[j * n + i]);
+        if (lavaMap == null) {
+            lavaMap = new com.badlogic.gdx.graphics.Texture(lavaPixels);
+            lavaMap.setFilter(com.badlogic.gdx.graphics.Texture.TextureFilter.Linear, com.badlogic.gdx.graphics.Texture.TextureFilter.Linear);
+            lavaMap.setWrap(com.badlogic.gdx.graphics.Texture.TextureWrap.ClampToEdge, com.badlogic.gdx.graphics.Texture.TextureWrap.ClampToEdge);
+        } else {
+            lavaMap.draw(lavaPixels, 0, 0);
+        }
+        if (lavaAny && !lavaMapAnnounced) {
+            lavaMapAnnounced = true;
+            System.out.println("[HD Delver] lava flows to its lips (" + count + " tiles of lava near by)");
+        }
+    }
+
     private static boolean isLava(Tile tile) {
         if (tile == null || tile.blockMotion || tile.data == null) return false;
         return tile.data.isLava || (tile.data.isWater && tile.data.hurts > 0
@@ -2003,6 +2187,7 @@ public final class Main implements Runnable {
             if (fallCount > 0 && shader.hasUniform("u_FallFace[0]")) shader.setUniform4fv("u_FallFace", fallFace, 0, FALLS * 4);
         }
         shareGlints(shader);
+        shareLava(shader);
         boolean on = false;
         if (waterFailures < 3) {
             try {

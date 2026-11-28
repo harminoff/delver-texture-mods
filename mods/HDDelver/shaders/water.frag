@@ -72,6 +72,11 @@ uniform vec4 u_RippleAt[16];
 uniform float u_RippleSize[16];
 uniform float u_RippleCount;
 uniform float u_rippleClock;
+// Also from the code half: the lava round the eye, a pixel to a tile (which way it flows in red and green,
+// how hot it runs in blue, how far from the lip it flows over in alpha, a sixteenth of a tile to a step),
+// and where the map starts (z 1 when there is one).
+uniform sampler2D u_lavaMap;
+uniform vec3 u_lavaOrigin;
 
 //
 // Description : Array and textureless GLSL 2D simplex noise function.
@@ -322,17 +327,35 @@ vec3 heatColour(float hot) {
 // breaks the crust up and heats it.
 vec3 lavaPool(vec2 place, float seconds, float stir, vec3 lightHere) {
   vec2 at = place * 1.5 * c_lavaScale;
-  // The whole crust creeps one way, slowly, without ever being set back.
-  vec2 drift = vec2(0.031, 0.019) * seconds;
+  // Where nothing carries it, the whole crust creeps one way, slowly, without ever being set back.
+  vec2 moved = at - vec2(0.031, 0.019) * seconds;
+  // Where the lava runs to a lip (the code half's map says), the crust is drawn along and across the run
+  // and carried along it towards the lip, quickening and drawn out as it nears it. Only how far along is
+  // moved, so nothing ever has to be set back, wherever the run turns.
+  if (u_lavaOrigin.z > 0.5) {
+    vec4 flow = texture2D(u_lavaMap, (place - u_lavaOrigin.xy) / 64.0);
+    vec2 way = flow.rg * 2.0 - 1.0;
+    float runs = (1.0 - smoothstep(0.96, 0.99, flow.a)) * smoothstep(0.25, 0.5, length(way));
+    if (runs > 0.0) {
+      way = normalize(way);
+      float toLip = flow.a * 16.0;
+      float along = toLip + 0.55 * exp(-toLip / 0.7);
+      vec2 carried = vec2(dot(place, vec2(-way.y, way.x)), along + 0.12 * seconds) * 1.5 * c_lavaScale;
+      moved = mix(moved, carried, runs);
+      // Sheared near the lip, the crust thins and tears.
+      stir += 0.6 * exp(-toLip / 0.8) * runs;
+    }
+    // Hot where a fall lands, cooling as it spreads.
+    stir += flow.b * 0.9;
+  }
   // Plate edges are ragged, not straight: bent a little by noise that moves with the crust.
-  vec2 moved = at - drift;
   vec2 ragged = moved + 0.22 * vec2(snoise(moved * 1.3), snoise(moved * 1.3 + 9.1));
   vec2 plate = plateEdge(ragged);
   // Where plates pull apart the seams are wide, where they press together thin; that changes slowly. Each
   // plate's seam also swells and settles a little in its own time.
   float apart = snoise(moved * 0.45 + vec2(seconds * 0.02, -seconds * 0.015)) * 0.5 + 0.5;
   float breathe = 0.5 + 0.5 * sin(seconds * 0.6 + plate.y * 40.0);
-  float wide = mix(0.025, 0.13, apart * apart) * (0.8 + 0.4 * breathe) + stir * 0.12;
+  float wide = mix(0.025, 0.13, apart * apart) * (0.8 + 0.4 * breathe) + min(stir, 1.2) * 0.12;
   float seam = 1.0 - smoothstep(0.0, wide, plate.x);
   // The liquid in a seam is hottest in its middle, and its heat wavers.
   float flicker = snoise(moved * 3.0 + vec2(0.0, seconds * 0.3)) * 0.5 + 0.5;
@@ -341,7 +364,7 @@ vec3 lavaPool(vec2 place, float seconds, float stir, vec3 lightHere) {
   // it is thin, with fine hairline cracks, each plate a little different.
   float hairline = plateEdge(ragged * 3.1 + 5.0).x;
   float cracks = (1.0 - smoothstep(0.0, 0.03, hairline)) * smoothstep(0.08, 0.3, plate.x);
-  float crustHeat = 0.12 + 0.18 * exp(-plate.x / 0.08) + 0.06 * plate.y + 0.28 * cracks + stir * 0.25;
+  float crustHeat = 0.12 + 0.18 * exp(-plate.x / 0.08) + 0.06 * plate.y + 0.28 * cracks + min(stir, 1.2) * 0.2;
   float hot = mix(crustHeat, liquid, seam);
   vec3 colour = heatColour(clamp(hot, 0.0, 1.0));
   // The crust is rock: rough, a little lit by what lights the room.

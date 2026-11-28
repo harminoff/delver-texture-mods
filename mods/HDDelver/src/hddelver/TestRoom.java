@@ -18,7 +18,7 @@ import java.lang.reflect.Field;
  *
  *   HDDELVER_ROOM=1                 make the room
  *   HDDELVER_VIEW=name              where to look from: hall (default), torch, pool, pillar, ledge, lamp,
- *                                   figures, backlit, lava, fire, waterfall, lavafall, ice
+ *                                   figures, backlit, lava, fire, waterfall, lavafall, ice, channel
  *   HDDELVER_VIEW=all               each view in turn, one to a picture (with HDDELVER_SHOT)
  *   HDDELVER_VIEW=x,y,h,x,y,h       or the eye's place and the place it looks at, in tiles (h is height)
  *
@@ -28,7 +28,8 @@ import java.lang.reflect.Field;
  *   on the floor to the north-east, torches on
  *   the west and north walls and a white one on the south, a blue lamp over the ledge, and a few
  *   monsters and items standing about as pictures (they do nothing). North of the pool a raised pool
- *   spills into it, and north of the lava raised lava spills into that: a waterfall and a lava fall. A
+ *   spills into it, and north of the lava a raised channel of lava, three tiles long, runs to its lip and
+ *   spills into that: a waterfall and a lava fall. A
  *   slime wades round the pool, leaving ripples. The ledge is ice from the Cold area, with its walls.
  */
 final class TestRoom {
@@ -45,13 +46,14 @@ final class TestRoom {
         {15.5f, 4.0f, 0.9f, 15.5f, 11.0f, 0.3f},     // lamp: along the ledge towards the lamp
         {4.6f, 8.6f, 0.0f, 3.2f, 6.4f, -0.1f},       // figures: a monster beside the west torch
         {8.5f, 5.6f, 0.0f, 8.5f, 2.2f, 0.0f},        // backlit: a monster with the north torch behind it
-        {5.2f, 9.0f, 0.5f, 2.0f, 12.0f, -0.6f},      // lava: the lava pool in its corner
+        {6.2f, 12.3f, 0.6f, 2.0f, 11.4f, -0.6f},     // lava: the lava pool in its corner
         {12.5f, 6.2f, 0.0f, 12.5f, 3.5f, -0.1f},     // fire: the fire burning on the floor
         {8.5f, 10.4f, 0.3f, 8.5f, 5.6f, 0.0f},       // waterfall: the fall into the pool
-        {4.6f, 12.3f, 0.4f, 1.5f, 10.4f, -0.1f},     // lavafall: the fall into the lava
+        {5.6f, 12.3f, 0.4f, 1.5f, 10.4f, -0.1f},     // lavafall: the fall into the lava
         {15.2f, 2.6f, 0.45f, 15.5f, 10.0f, 0.2f},    // ice: along the icy ledge towards the lamp
+        {1.5f, 8.1f, 1.0f, 1.6f, 11.6f, -0.4f},      // channel: down the lava channel to its lip and the pool below
     };
-    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice"};
+    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice", "channel"};
 
     private boolean built;
     /** A figure that wades round the pool, for ripples. */
@@ -175,7 +177,8 @@ final class TestRoom {
         for (int y = 1; y <= 12; y++) {
             for (int x = 1; x <= 16; x++) {
                 boolean pillar = (x == 5 || x == 11) && (y == 4 || y == 9);
-                if (pillar) continue;   // a tile left out is solid wall
+                boolean channelWall = (x == 3 && y >= 7 && y <= 10) || (x <= 2 && y == 7);   // round the lava channel
+                if (pillar || channelWall) continue;   // a tile left out is solid wall
                 Tile tile = new Tile();
                 tile.floorHeight = -0.5f;
                 tile.ceilHeight = 1.5f;
@@ -191,12 +194,12 @@ final class TestRoom {
                     tile.wallTex = 2;
                 }
                 if (x <= 3 && y <= 3) tile.ceilHeight = 0.6f; // the low beam
-                if (x <= 2 && y >= 11) tile.floorTex = 24;    // a pool of lava
+                if (x <= 4 && y >= 11) tile.floorTex = 24;    // a pool of lava
                 if (x == 8 && y == 5) {                       // a raised pool spilling into the pool: a waterfall
                     tile.floorTex = 3;
                     tile.floorHeight = 0.55f;
                 }
-                if (x <= 2 && y == 10) {                      // and lava spilling into the lava
+                if (x <= 2 && y >= 8 && y <= 10) {            // and a channel of lava spilling into the lava
                     tile.floorTex = 24;
                     tile.floorHeight = 0.25f;
                 }

@@ -62,8 +62,12 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   the seams open wide where plates pull apart and close where they press together, the crust glows faintly
   where it thins towards a seam, and fine hairline cracks run through it. Heat sets the colour as it does for
   hot iron, from dark red through orange and yellow to nearly white, and the brightness climbs steeply with
-  it, so the crust stays dark and only the liquid glows. Now and then a bubble swells and bursts. Where a
-  fall lands, the crust breaks up and runs hotter.
+  it, so the crust stays dark and only the liquid glows. Now and then a bubble swells and bursts. With the
+  code half the lava follows the level: it maps the lava round you tile by tile, finds each lip it spills
+  over and how far every tile is from one, and the crust is carried along the run towards its lip, quicker
+  and torn wider as it nears the edge (only how far along it is moves, so it is never set back, however
+  the run turns). Where a fall lands the crust breaks up and runs hottest, and it cools and closes over
+  again the further it spreads from there. Lava that flows to no lip creeps slowly as before.
 - **Lava falls** pour. Each part of the fall is carried straight down at the speed it has reached, a slow
   pour over the lip that quickens as it falls (worked out from how long each part has been falling, so it
   never has to be set back), which draws it out into long hot ropes with cooler, darker sheet between them
