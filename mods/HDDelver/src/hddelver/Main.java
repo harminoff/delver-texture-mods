@@ -1482,20 +1482,39 @@ public final class Main implements Runnable {
             colour[c] = r << 24 | g << 16 | heat << 8 | lip;
             set[c] = true;
         }
-        // Tiles beside lava take a lava neighbour's, so reading between tile middles stays on the lava's.
+        // Tiles beside lava take a lava neighbour's, so reading between tile middles stays on the lava's: the
+        // one furthest from a lip, which is the run the wall lies along (beside the lip itself the wall would
+        // otherwise take the lip's, and how far along the run is would jump across its width); lava that flows
+        // to no lip only where none beside it does.
         int[] grown = colour.clone();
         for (int c = 0; c < n * n; c++) {
             if (set[c]) continue;
             int i = c % n, j = c / n;
             grown[c] = 0x80800000 | 255;
+            int furthest = -2;
             for (int way = 0; way < 8; way++) {
                 int a = i + (way == 0 || way == 4 || way == 5 ? 1 : way == 1 || way == 6 || way == 7 ? -1 : 0);
                 int b = j + (way == 2 || way == 4 || way == 6 ? 1 : way == 3 || way == 5 || way == 7 ? -1 : 0);
-                if (a < 0 || b < 0 || a >= n || b >= n) continue;
-                if (set[b * n + a]) { grown[c] = colour[b * n + a]; break; }
+                if (a < 0 || b < 0 || a >= n || b >= n || !set[b * n + a]) continue;
+                int lip = colour[b * n + a] & 0xFF;
+                if (lip == 255) lip = -1;   // lava that flows to no lip: only if nothing beside it flows
+                if (way >= 4 && furthest > -2) continue;   // corners only where no side touches lava
+                if (lip > furthest) { furthest = lip; grown[c] = colour[b * n + a]; }
             }
         }
         for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) lavaPixels.drawPixel(i, j, grown[j * n + i]);
+        String dump = System.getenv("HDDELVER_LAVAMAP");
+        if (dump != null) {
+            StringBuilder text = new StringBuilder("origin " + lavaX + " " + lavaY + "\n");
+            for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) {
+                int v = grown[j * n + i];
+                if ((v & 0xFF) == 255 && !lava[j * n + i]) continue;
+                text.append(lavaX + i).append(',').append(lavaY + j).append(lava[j * n + i] ? " lava" : " edge")
+                    .append(" way ").append(((v >>> 24) & 0xFF)).append(',').append(((v >>> 16) & 0xFF))
+                    .append(" heat ").append((v >>> 8) & 0xFF).append(" lip ").append(v & 0xFF).append('\n');
+            }
+            try { java.nio.file.Files.write(java.nio.file.Paths.get(dump), text.toString().getBytes("UTF-8")); } catch (Exception ignored) { }
+        }
         if (lavaMap == null) {
             lavaMap = new com.badlogic.gdx.graphics.Texture(lavaPixels);
             lavaMap.setFilter(com.badlogic.gdx.graphics.Texture.TextureFilter.Linear, com.badlogic.gdx.graphics.Texture.TextureFilter.Linear);

@@ -67,7 +67,10 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   over and how far every tile is from one, and the crust is carried along the run towards its lip, quicker
   and torn wider as it nears the edge (only how far along it is moves, so it is never set back, however
   the run turns). Where a fall lands the crust breaks up and runs hottest, and it cools and closes over
-  again the further it spreads from there. Lava that flows to no lip creeps slowly as before.
+  again the further it spreads from there. Lava that flows to no lip creeps slowly as before. Across a run
+  the crust is drawn by where it lies across the level, once for runs along each axis and blended where a
+  run turns, so it never shears at a bend. The plates stand in relief, domed and rough, shaded by the
+  light and catching a dull sheen on their tops (`c_lavaRelief`; 0 leaves them flat).
 - **Lava falls** pour. Each part of the fall is carried straight down at the speed it has reached, a slow
   pour over the lip that quickens as it falls (worked out from how long each part has been falling, so it
   never has to be set back), which draws it out into long hot ropes with cooler, darker sheet between them
@@ -245,7 +248,7 @@ Every strength is a named number at the top of its file:
 | `shaders/sprite-fullbrite.frag` | `c_flames` |
 | `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |
 | `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_spriteSmooth`, `c_highlights`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
-| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_lava`, `c_lavaScale`, `c_lavaFlow`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_offScreen`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
+| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_lava`, `c_lavaScale`, `c_lavaFlow`, `c_lavaRelief`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_offScreen`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
 
 After a change, run `tools\check-shaders.ps1` from the repo: a shader with a mistake in it makes the game draw
 plain magenta, and the check finds the mistake first.

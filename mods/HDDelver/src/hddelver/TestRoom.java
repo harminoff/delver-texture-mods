@@ -18,7 +18,7 @@ import java.lang.reflect.Field;
  *
  *   HDDELVER_ROOM=1                 make the room
  *   HDDELVER_VIEW=name              where to look from: hall (default), torch, pool, pillar, ledge, lamp,
- *                                   figures, backlit, lava, fire, waterfall, lavafall, ice, channel
+ *                                   figures, backlit, lava, fire, waterfall, lavafall, ice, channel, bend
  *   HDDELVER_VIEW=all               each view in turn, one to a picture (with HDDELVER_SHOT)
  *   HDDELVER_VIEW=x,y,h,x,y,h       or the eye's place and the place it looks at, in tiles (h is height)
  *
@@ -29,7 +29,7 @@ import java.lang.reflect.Field;
  *   the west and north walls and a white one on the south, a blue lamp over the ledge, and a few
  *   monsters and items standing about as pictures (they do nothing). North of the pool a raised pool
  *   spills into it, and north of the lava a raised channel of lava, three tiles long, runs to its lip and
- *   spills into that: a waterfall and a lava fall. A
+ *   spills into that, an arm of it joining from the east and turning into it: a waterfall and a lava fall. A
  *   slime wades round the pool, leaving ripples. The ledge is ice from the Cold area, with its walls.
  */
 final class TestRoom {
@@ -44,7 +44,7 @@ final class TestRoom {
         {3.0f, 4.5f, 0.2f, 11.5f, 4.5f, -0.3f},      // pillar: past two pillars, torch behind the eye
         {10.5f, 10.5f, 0.4f, 15.5f, 9.5f, 0.2f},     // ledge: the step up and the blue lamp
         {15.5f, 4.0f, 0.9f, 15.5f, 11.0f, 0.3f},     // lamp: along the ledge towards the lamp
-        {4.6f, 8.6f, 0.0f, 3.2f, 6.4f, -0.1f},       // figures: a monster beside the west torch
+        {4.6f, 7.6f, 0.0f, 3.2f, 6.4f, -0.1f},       // figures: a monster beside the west torch
         {8.5f, 5.6f, 0.0f, 8.5f, 2.2f, 0.0f},        // backlit: a monster with the north torch behind it
         {6.2f, 12.3f, 0.6f, 2.0f, 11.4f, -0.6f},     // lava: the lava pool in its corner
         {12.5f, 6.2f, 0.0f, 12.5f, 3.5f, -0.1f},     // fire: the fire burning on the floor
@@ -52,8 +52,9 @@ final class TestRoom {
         {5.6f, 12.3f, 0.4f, 1.5f, 10.4f, -0.1f},     // lavafall: the fall into the lava
         {15.2f, 2.6f, 0.45f, 15.5f, 10.0f, 0.2f},    // ice: along the icy ledge towards the lamp
         {1.5f, 8.1f, 1.0f, 1.6f, 11.6f, -0.4f},      // channel: down the lava channel to its lip and the pool below
+        {4.6f, 9.5f, 1.05f, 1.2f, 10.4f, -0.3f},     // bend: along the arm where it turns into the channel
     };
-    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice", "channel"};
+    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice", "channel", "bend"};
 
     private boolean built;
     /** A figure that wades round the pool, for ripples. */
@@ -177,7 +178,9 @@ final class TestRoom {
         for (int y = 1; y <= 12; y++) {
             for (int x = 1; x <= 16; x++) {
                 boolean pillar = (x == 5 || x == 11) && (y == 4 || y == 9);
-                boolean channelWall = (x == 3 && y >= 7 && y <= 10) || (x <= 2 && y == 7);   // round the lava channel
+                // Round the lava channel and the arm that joins it from the east, turning into it.
+                boolean channelWall = (x == 3 && y >= 7 && y <= 10 && y != 9) || (x <= 2 && y == 7)
+                        || (x == 4 && (y == 8 || y == 10));
                 if (pillar || channelWall) continue;   // a tile left out is solid wall
                 Tile tile = new Tile();
                 tile.floorHeight = -0.5f;
@@ -199,7 +202,7 @@ final class TestRoom {
                     tile.floorTex = 3;
                     tile.floorHeight = 0.55f;
                 }
-                if (x <= 2 && y >= 8 && y <= 10) {            // and a channel of lava spilling into the lava
+                if ((x <= 2 && y >= 8 && y <= 10) || ((x == 3 || x == 4) && y == 9)) {   // and a channel of lava spilling into the lava
                     tile.floorTex = 24;
                     tile.floorHeight = 0.25f;
                 }
@@ -230,7 +233,7 @@ final class TestRoom {
         level.entities.add(fire);
         figure(level, 3.0f, 6.5f, "entities_dungeon", 0);
         // Tufts of grass between the west torch and the eye, for the long thin shadows they cast.
-        figure(level, 2.3f, 7.3f, "sprite", 1);
+        figure(level, 2.4f, 6.3f, "sprite", 1);
         figure(level, 2.6f, 5.7f, "sprite", 1);
         // And in front of the north torch, lit from behind.
         figure(level, 7.9f, 2.7f, "sprite", 1);

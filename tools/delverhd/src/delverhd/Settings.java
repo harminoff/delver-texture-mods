@@ -105,6 +105,7 @@ final class Settings {
         add("Water", "Molten lava", "c_lava", 0, 1, false, "Lava as glowing liquid under drifting plates of dark crust, pouring down its falls.", WATER, "shaders/water.vert");
         add("Water", "Size of lava's crust", "c_lavaScale", 0.4, 3, false, "How big the plates of lava's crust and the ropes of its falls are: more makes them smaller.", WATER);
         add("Water", "Lava flow speed", "c_lavaFlow", 0.2, 3, false, "How fast lava pours down falls and its crust drifts: 1 as thick lava does, more is runnier.", WATER);
+        add("Water", "Relief on lava's crust", "c_lavaRelief", 0, 2, false, "How much the plates of lava's crust stand out, shaded by the light and catching a dull sheen; 0 leaves them flat.", WATER);
         add("Water", "Bubbles in lava", "c_bubbles", 0, 2, false, "How often bubbles swell and burst in lava.", WATER);
         add("Water", "Ripples where things move", "c_rings", 0, 3, true, "Rings spread across water where you, monsters or things thrown go in or wade.", WATER);
         add("Water", "Waterfalls", "c_falls", 0, 1, false, "Falling water as a rushing sheet of white streaks.", WATER);

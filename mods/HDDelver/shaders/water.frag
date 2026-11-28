@@ -31,6 +31,7 @@ const float c_glint = 0.5;     // how bright the glints are
 const float c_graze = 0.22;    // how much brighter the surface is far away
 const float c_lava = 1.0;      // how molten lava looks: a flowing, glowing liquid with a dark skin; 0 leaves it as it was
 const float c_lavaScale = 1.0; // how fine its swirls and patches of skin are: more makes them smaller
+const float c_lavaRelief = 1.0; // how much the plates of lava's crust stand out, shaded by the light and catching a dull sheen; 0 leaves them flat
 const float c_lavaFlow = 1.0;  // how fast lava pours down falls and its crust drifts: 1 as thick lava does, more is runnier
 const float c_bubbles = 1.0;   // how often bubbles swell and burst in lava; 0 switches them off
 const float c_falls = 1.0;     // how much falling water looks like a rushing, foaming sheet; 0 leaves it as it was
@@ -323,31 +324,10 @@ vec3 heatColour(float hot) {
   return c * (0.25 + 2.2 * hot * hot * hot);
 }
 
-// A pool or channel of lava. seconds: the game's clock in seconds. stir: how much a fall landing here
-// breaks the crust up and heats it.
-vec3 lavaPool(vec2 place, float seconds, float stir, vec3 lightHere) {
-  vec2 at = place * 1.5 * c_lavaScale;
-  // Where nothing carries it, the whole crust creeps one way, slowly, without ever being set back.
-  vec2 moved = at - vec2(0.031, 0.019) * seconds;
-  // Where the lava runs to a lip (the code half's map says), the crust is drawn along and across the run
-  // and carried along it towards the lip, quickening and drawn out as it nears it. Only how far along is
-  // moved, so nothing ever has to be set back, wherever the run turns.
-  if (u_lavaOrigin.z > 0.5) {
-    vec4 flow = texture2D(u_lavaMap, (place - u_lavaOrigin.xy) / 64.0);
-    vec2 way = flow.rg * 2.0 - 1.0;
-    float runs = (1.0 - smoothstep(0.96, 0.99, flow.a)) * smoothstep(0.25, 0.5, length(way));
-    if (runs > 0.0) {
-      way = normalize(way);
-      float toLip = flow.a * 16.0;
-      float along = toLip + 0.55 * exp(-toLip / 0.7);
-      vec2 carried = vec2(dot(place, vec2(-way.y, way.x)), along + 0.12 * seconds) * 1.5 * c_lavaScale;
-      moved = mix(moved, carried, runs);
-      // Sheared near the lip, the crust thins and tears.
-      stir += 0.6 * exp(-toLip / 0.8) * runs;
-    }
-    // Hot where a fall lands, cooling as it spreads.
-    stir += flow.b * 0.9;
-  }
+// The crust at a place in its own pattern (moved: where the crust is drawn from, carried as it flows).
+// Gives the colour of liquid and crust as lit by their own heat, how high the crust stands there (for its
+// relief), and how much of it is crust rather than liquid.
+vec3 lavaCrust(vec2 moved, float seconds, float stir, out float height, out float rock) {
   // Plate edges are ragged, not straight: bent a little by noise that moves with the crust.
   vec2 ragged = moved + 0.22 * vec2(snoise(moved * 1.3), snoise(moved * 1.3 + 9.1));
   vec2 plate = plateEdge(ragged);
@@ -366,10 +346,67 @@ vec3 lavaPool(vec2 place, float seconds, float stir, vec3 lightHere) {
   float cracks = (1.0 - smoothstep(0.0, 0.03, hairline)) * smoothstep(0.08, 0.3, plate.x);
   float crustHeat = 0.12 + 0.18 * exp(-plate.x / 0.08) + 0.06 * plate.y + 0.28 * cracks + min(stir, 1.2) * 0.2;
   float hot = mix(crustHeat, liquid, seam);
-  vec3 colour = heatColour(clamp(hot, 0.0, 1.0));
-  // The crust is rock: rough, a little lit by what lights the room.
+  // Each plate is domed, standing highest in its middle, sunk at its cracks, and rough.
   float rough = snoise(moved * 9.0) * 0.5 + 0.5;
-  colour += (1.0 - seam) * lightHere * vec3(0.10, 0.075, 0.065) * (0.5 + rough);
+  height = smoothstep(0.0, 0.22, plate.x) * 0.75 + rough * 0.25 - cracks * 0.3;
+  rock = 1.0 - seam;
+  return heatColour(clamp(hot, 0.0, 1.0));
+}
+
+// A pool or channel of lava. seconds: the game's clock in seconds. stir: how much a fall landing here
+// breaks the crust up and heats it.
+vec3 lavaPool(vec2 place, float seconds, float stir, vec3 lightHere) {
+  vec2 at = place * 1.5 * c_lavaScale;
+  // Where nothing carries it, the whole crust creeps one way, slowly, without ever being set back.
+  vec2 moved = at - vec2(0.031, 0.019) * seconds;
+  vec2 runsX = moved, runsZ = moved;   // drawn for a run along x, and for one along z
+  float turning = 0.0;                 // how far it runs along z rather than x
+  // Where the lava runs to a lip (the code half's map says), the crust is carried along the run towards
+  // the lip, quickening and drawn out as it nears it: how far along is the distance to the lip, and only it
+  // moves, so nothing is ever set back. Across the run is simply where it is across the level: runs follow
+  // the tiles, and the crust is drawn once for a run along x and once for one along z, and blended by how
+  // much it runs each way, so where a run turns nothing shears (only there are both drawn).
+  if (u_lavaOrigin.z > 0.5) {
+    vec4 flow = texture2D(u_lavaMap, (place - u_lavaOrigin.xy) / 64.0);
+    vec2 way = flow.rg * 2.0 - 1.0;
+    float runs = (1.0 - smoothstep(0.96, 0.99, flow.a)) * smoothstep(0.25, 0.5, length(way));
+    if (runs > 0.0) {
+      float toLip = flow.a * 16.0;
+      float along = (toLip + 0.55 * exp(-toLip / 0.7) + 0.12 * seconds) * 1.5 * c_lavaScale;
+      runsX = mix(moved, vec2(place.y * 1.5 * c_lavaScale, along), runs);
+      runsZ = mix(moved, vec2(place.x * 1.5 * c_lavaScale, along), runs);
+      turning = smoothstep(0.3, 0.7, way.y * way.y / max(dot(way, way), 0.0001));
+      // Sheared near the lip, the crust thins and tears.
+      stir += 0.6 * exp(-toLip / 0.8) * runs;
+    }
+    // Hot where a fall lands, cooling as it spreads.
+    stir += flow.b * 0.9;
+  }
+  float height = 0.0, rock = 0.0;
+  vec3 colour;
+  if (turning < 0.01) {
+    colour = lavaCrust(runsX, seconds, stir, height, rock);
+  } else if (turning > 0.99) {
+    colour = lavaCrust(runsZ, seconds, stir, height, rock);
+  } else {
+    float heightZ, rockZ;
+    colour = mix(lavaCrust(runsX, seconds, stir, height, rock), lavaCrust(runsZ, seconds, stir, heightZ, rockZ), turning);
+    height = mix(height, heightZ, turning);
+    rock = mix(rock, rockZ, turning);
+  }
+  // The crust is rock, lit by what lights the room: its relief, from how its height changes across the
+  // screen, turns it towards or away from the light, and its smooth tops catch a dull sheen.
+  vec3 dx = dFdx(v_position.xyz), dy = dFdy(v_position.xyz);
+  vec3 up = vec3(0.0, 1.0, 0.0);
+  vec3 r1 = cross(dy, up), r2 = cross(up, dx);
+  float det = dot(dx, r1);
+  vec3 tilt = abs(det) > 1e-8 ? (dFdx(height) * r1 + dFdy(height) * r2) / det : vec3(0.0);
+  vec3 facing = normalize(up - tilt * 0.035 * c_lavaRelief);
+  float lit = clamp(dot(facing, normalize(vec3(0.35, 1.0, 0.25))) * 1.15, 0.3, 1.2);
+  vec3 toEye = normalize(u_eyeAt - v_position.xyz);
+  float sheen = pow(max(dot(facing, normalize(toEye + up)), 0.0), 28.0) * smoothstep(0.4, 0.8, height);
+  colour += rock * lightHere * vec3(0.10, 0.075, 0.065) * (0.4 + 0.8 * height) * lit;
+  colour += rock * (lightHere * 0.5 + vec3(0.35, 0.12, 0.04)) * sheen * 0.22 * c_lavaRelief;
   return colour;
 }
 
