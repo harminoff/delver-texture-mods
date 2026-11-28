@@ -111,6 +111,7 @@ public final class Main implements Runnable {
             itemModels.drawEnds();
             projectileModels.drawEnds();
             roundModels.drawEnds();
+            fireFlames.drawEnds();
         } catch (Throwable problem) {
             System.out.println("[HD Delver] putting drawings back: " + problem);
         }
@@ -128,6 +129,7 @@ public final class Main implements Runnable {
                 itemModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidItems", 1f) > 0.5f);
                 projectileModels.tick(GameManager.renderer.loadedLevel, tuned("c_projectiles", 1f) > 0.5f);
                 roundModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidPots", 1f) > 0.5f);
+                fireFlames.tick(GameManager.renderer.loadedLevel, tuned("c_fireFlames", 1f) > 0f && tuned("c_torchFlames", 1f) > 0f);
             }
             reloadChangedShaders();
             if (testRoom != null) testRoom.everyFrame();
@@ -395,6 +397,7 @@ public final class Main implements Runnable {
             itemModels.drawStarts(tuned("c_solidItems", 1f) > 0.5f, tuned("c_solidHeld", 1f) > 0.5f, GlRenderer.time);
             projectileModels.drawStarts(tuned("c_projectiles", 1f) > 0.5f);
             roundModels.drawStarts(tuned("c_solidPots", 1f) > 0.5f);
+            fireFlames.drawStarts(tuned("c_fireFlames", 1f) > 0f && tuned("c_torchFlames", 1f) > 0f);
         }
         addLavaLights();
         shareSheet(shader);
@@ -1883,14 +1886,17 @@ public final class Main implements Runnable {
     private final Vector3 figureWork = new Vector3();
     private float itemWide;
     private boolean figuresFailed;
-    private final float[] flameWorld = new float[8 * 4];
-    private final float[] flameSeen = new float[8 * 4];
-    private final float[] flameBeat = new float[8 * 2];
+    /** How many flames the filter is told of: torches' first, then fires' (three tongues to a fire). */
+    private static final int FLAMES = 16;
+    private final float[] flameWorld = new float[FLAMES * 4];
+    private final float[] flameSeen = new float[FLAMES * 4];
+    private final float[] flameBeat = new float[FLAMES * 2];
 
     /** The tops of the nearest solid torches' sticks, as the eye sees them, for the filter's living flames. */
     private void shareFlames(ShaderProgram shader, PerspectiveCamera camera) {
         if (!shader.hasUniform("u_FlameCount")) return;
         int count = torchModels.flames(flameWorld, flameBeat, camera.position, 14f);
+        count = fireFlames.flames(flameWorld, flameBeat, count, camera.position, 14f, GameManager.renderer.loadedLevel, GlRenderer.time);
         for (int i = 0; i < count; i++) {
             figureWork.set(flameWorld[i * 4], flameWorld[i * 4 + 1], flameWorld[i * 4 + 2]).sub(camera.position);
             flameSeen[i * 4] = figureWork.dot(across);
@@ -1899,14 +1905,15 @@ public final class Main implements Runnable {
             flameSeen[i * 4 + 3] = flameWorld[i * 4 + 3];
         }
         if (count > 0) {
-            shader.setUniform4fv("u_FlameAt", flameSeen, 0, 8 * 4);
-            if (shader.hasUniform("u_FlameBeat")) shader.setUniform2fv("u_FlameBeat", flameBeat, 0, 8 * 2);
+            shader.setUniform4fv("u_FlameAt", flameSeen, 0, FLAMES * 4);
+            if (shader.hasUniform("u_FlameBeat")) shader.setUniform2fv("u_FlameBeat", flameBeat, 0, FLAMES * 2);
         }
         shader.setUniformf("u_FlameCount", (float) count);
     }
     private final TorchModels torchModels = new TorchModels();
     private final ProjectileModels projectileModels = new ProjectileModels();
     private final RoundModels roundModels = new RoundModels();
+    private final FireFlames fireFlames = new FireFlames();
     private final float[] boltWorld = new float[ProjectileModels.BOLTS * 4];
     private final float[] boltWay = new float[ProjectileModels.BOLTS * 3];
     private final float[] boltColour = new float[ProjectileModels.BOLTS * 3];
@@ -2200,6 +2207,7 @@ public final class Main implements Runnable {
             itemModels.drawEnds();
             projectileModels.drawEnds();
             roundModels.drawEnds();
+            fireFlames.drawEnds();
         } catch (Throwable problem) {
             System.out.println("[HD Delver] putting drawings back: " + problem);
         }

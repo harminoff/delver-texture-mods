@@ -41,7 +41,7 @@ uniform vec3 u_FigureTall[16];   // how tall; how solid (faded); how far it is o
 uniform float u_FigureCount;
 // From the code half: the tops of the nearest solid torches' sticks, as the eye sees them, and how big
 // each one's flame is. Without the code half the count stays 0.
-uniform vec4 u_FlameAt[8];
+uniform vec4 u_FlameAt[16];
 uniform float u_FlameCount;
 // From the code half: the nearest glowing bolts of magic, whose flat pictures it hides while the frame is
 // drawn: where each is as the eye sees it (w: how big), the way it flies (as far as a few frames take it),
@@ -60,7 +60,7 @@ uniform float u_SparkCount;
 uniform vec4 u_BurstAt[4];
 uniform vec3 u_BurstColour[4];
 uniform float u_BurstCount;
-uniform vec2 u_FlameBeat[8];   // how the game's halo round each flame is swelling (about -1 to 1); its own time
+uniform vec2 u_FlameBeat[16];   // how the game's halo round each flame is swelling (about -1 to 1); its own time
 // Which way is up in the level, as the eye sees it; all zero without the code half.
 uniform vec3 u_up;
 // From the code half: how rough the floors are, when a texture mod's maps say (1 for rough stone, which
@@ -138,6 +138,7 @@ const float c_torchFlames = 1.0;  // living flames on solid torches: licking, fl
 const float c_solidItems = 1.0;   // 1 makes items lying about small solid models, turning slowly; 0 leaves them flat pictures; read by the code half
 const float c_solidHeld = 0.0;    // 1 makes what is held in the hand a solid model; 0 leaves it a flat picture; read by the code half
 const float c_solidPots = 1.0;    // 1 makes pots, urns and eggs round solid shapes wrapped in their own picture; 0 leaves them flat pictures; read by the code half
+const float c_fireFlames = 1.0;   // fires burning on the floor get the living flames of torches (a tall tongue and two smaller) in place of their flat picture; 0 leaves the picture; read by the code half
 const float c_projectiles = 1.0;   // 1 makes arrows and thrown things solid, pointing the way they fly, and bolts of magic glowing cores with streaks behind them; 0 leaves them flat pictures; read by the code half too
 const float c_solidTorches = 1.0; // 1 makes torches solid little models with depth, lit like the walls; 0 leaves them flat pictures; read by the code half
 const float c_slide = 0.8;        // how slippery ice is to walk on, 0 not at all; read by the code half, which sets it
@@ -572,7 +573,7 @@ vec3 torchFlames(vec2 at, float behind) {
     vec3 ray = normalize(vec3((at * 2.0 - 1.0) * u_lens.zw, 1.0));
     vec3 up = levelUp();
     vec3 sum = vec3(0.0);
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 16; i++) {
         if (float(i) < u_FlameCount) {
             vec3 base = u_FlameAt[i].xyz;
             float size = u_FlameAt[i].w;
