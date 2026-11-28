@@ -23,7 +23,11 @@ Write-Host "Built $out"
 
 if ($Install) {
     $target = Join-Path $GameDir 'mods\HDDelver'
+    # What was chosen in the DelverHD app is kept, as the app's own install keeps it.
+    $settings = Join-Path $target 'hd-settings.txt'
+    $kept = if (Test-Path $settings) { Get-Content -Raw $settings } else { $null }
     if (Test-Path $target) { Remove-Item -Recurse -Force $target }
     Copy-Item -Recurse $mod $target
+    if ($null -ne $kept) { [IO.File]::WriteAllText($settings, $kept) }
     Write-Host "Installed to $target"
 }

@@ -43,6 +43,7 @@ uniform float u_FigureCount;
 // each one's flame is. Without the code half the count stays 0.
 uniform vec4 u_FlameAt[8];
 uniform float u_FlameCount;
+uniform vec2 u_FlameBeat[8];   // how the game's halo round each flame is swelling (about -1 to 1); its own time
 // Which way is up in the level, as the eye sees it; all zero without the code half.
 uniform vec3 u_up;
 // From the code half: how rough the floors are, when a texture mod's maps say (1 for rough stone, which
@@ -489,11 +490,13 @@ vec3 torchFlames(vec2 at, float behind) {
                 float x = dot(off, side) / size, y = dot(off, rise) / size;
                 if (abs(x) < 1.5 && y > -0.8 && y < 1.8) {
                     float seen = 1.0 - smoothstep(-0.03, 0.06, t * ray.z - behind);
-                    float clock = u_clock + float(i) * 1.37;
+                    float clock = u_clock + u_FlameBeat[i].y;
+                    float beat = u_FlameBeat[i].x;
                     float sway = (sin(y * 6.0 - clock * 7.0) * 0.6 + sin(y * 11.0 - clock * 11.3 + 1.7) * 0.4)
                                * 0.09 * clamp(y, 0.0, 1.2);
                     float across = abs(x - sway);
-                    float tall = 1.0 + 0.12 * sin(clock * 9.1) + 0.08 * sin(clock * 15.7 + 2.0);
+                    // It rises and sinks with the halo the game swells round it, so flame, ring and light keep time.
+                    float tall = 1.0 + 0.45 * beat + 0.04 * sin(clock * 15.7 + 2.0);
                     float h = y / tall;
                     float width = 0.3 * pow(clamp(1.0 - h, 0.0, 1.0), 0.75) * smoothstep(-0.25, 0.12, h);
                     float body = (1.0 - smoothstep(width * 0.55, width + 0.02, across)) * smoothstep(-0.25, -0.1, h)
@@ -502,7 +505,7 @@ vec3 torchFlames(vec2 at, float behind) {
                                 * smoothstep(-0.2, 0.05, h);
                     vec3 fire = mix(vec3(1.0, 0.62, 0.16), vec3(0.9, 0.22, 0.03), smoothstep(0.2, 0.75, h));
                     fire = mix(fire, vec3(1.0, 0.93, 0.72), heart);
-                    float halo = exp(-(x * x * 3.0 + (y - 0.35) * (y - 0.35) * 2.0)) * 0.22;
+                    float halo = exp(-(x * x * 3.0 + (y - 0.35) * (y - 0.35) * 2.0)) * 0.22 * (1.0 + 0.4 * beat);
                     sum += (fire * body * 1.3 + vec3(1.0, 0.45, 0.12) * halo) * seen;
                 }
             }

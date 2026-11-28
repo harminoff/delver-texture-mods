@@ -1391,12 +1391,11 @@ public final class Main implements Runnable {
             fixedAt[i * 3] = light.x;
             fixedAt[i * 3 + 1] = light.z;
             fixedAt[i * 3 + 2] = light.y;
-            // A flame's light wavers, each flame in its own time. Only what the mod adds to the light
-            // wavers; the level's own baked light under it is steady.
+            // A flame's light wavers in step with the glowing ring the game draws round it, which swells and
+            // shrinks by the game's own noise. Only what the mod adds to the light wavers; the level's own
+            // baked light under it is steady.
             if (light instanceof com.interrupt.dungeoneer.entities.Torch) {
-                float seed = light.x * 12.9f + light.y * 78.2f, t = GlRenderer.time;
-                fade *= 1f + tuned("c_flicker", 0.18f) * (0.55f * (float) Math.sin(t * 9.1f + seed)
-                        + 0.3f * (float) Math.sin(t * 17.3f + seed * 1.7f) + 0.15f * (float) Math.sin(t * 31f + seed * 2.3f));
+                fade *= 1f + tuned("c_flicker", 0.18f) * 2f * haloBeat(light);
             }
             fixedColour[i * 4] = colour.r * fade;
             fixedColour[i * 4 + 1] = colour.g * fade;
@@ -1415,6 +1414,18 @@ public final class Main implements Runnable {
             lightsAnnounced = true;
             System.out.println("[HD Delver] relief and shine follow the level's fixed lights (" + levelLights.size + " in this level)");
         }
+    }
+
+    /** The same noise, made the same way, as the game swells a light's halo with (GlRenderer.addHaloForEntity). */
+    private static final com.noise.PerlinNoise HALO_NOISE = new com.noise.PerlinNoise(1, 1.0, 2.0, 1.0, 1);
+
+    /**
+     * How far a light's halo is swollen (above 0) or shrunk (below) just now, about -1 to 1: the game scales
+     * the ring by 1 + 0.4 times this. 0 for a light whose halo the game leaves still.
+     */
+    static float haloBeat(Light light) {
+        if (!light.animateHalo) return 0f;
+        return (float) HALO_NOISE.getHeight(light.x + light.hashCode() * 0.1F, GlRenderer.time * 2.5F);
     }
 
     private void collectLights(com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Entity> entities) {
@@ -1609,11 +1620,12 @@ public final class Main implements Runnable {
     private boolean figuresFailed;
     private final float[] flameWorld = new float[8 * 4];
     private final float[] flameSeen = new float[8 * 4];
+    private final float[] flameBeat = new float[8 * 2];
 
     /** The tops of the nearest solid torches' sticks, as the eye sees them, for the filter's living flames. */
     private void shareFlames(ShaderProgram shader, PerspectiveCamera camera) {
         if (!shader.hasUniform("u_FlameCount")) return;
-        int count = torchModels.flames(flameWorld, camera.position, 14f);
+        int count = torchModels.flames(flameWorld, flameBeat, camera.position, 14f);
         for (int i = 0; i < count; i++) {
             figureWork.set(flameWorld[i * 4], flameWorld[i * 4 + 1], flameWorld[i * 4 + 2]).sub(camera.position);
             flameSeen[i * 4] = figureWork.dot(across);
@@ -1621,7 +1633,10 @@ public final class Main implements Runnable {
             flameSeen[i * 4 + 2] = figureWork.dot(camera.direction);
             flameSeen[i * 4 + 3] = flameWorld[i * 4 + 3];
         }
-        if (count > 0) shader.setUniform4fv("u_FlameAt", flameSeen, 0, 8 * 4);
+        if (count > 0) {
+            shader.setUniform4fv("u_FlameAt", flameSeen, 0, 8 * 4);
+            if (shader.hasUniform("u_FlameBeat")) shader.setUniform2fv("u_FlameBeat", flameBeat, 0, 8 * 2);
+        }
         shader.setUniformf("u_FlameCount", (float) count);
     }
     private final TorchModels torchModels = new TorchModels();

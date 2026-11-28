@@ -138,7 +138,7 @@ final class TorchModels {
      * The nearest torches' flames, for the filter: where the top of each stick is (across, up, along in
      * the level) and how big its flame is, into out four to a torch. Returns how many.
      */
-    int flames(float[] out, Vector3 eye, float reach) {
+    int flames(float[] out, float[] beat, Vector3 eye, float reach) {
         int count = 0, most = out.length / 4;
         float[] distances = new float[most];
         for (Map.Entry<Torch, Placed> each : torches.entrySet()) {
@@ -169,6 +169,9 @@ final class TorchModels {
             out[slot * 4 + 1] = height;
             out[slot * 4 + 2] = y;
             out[slot * 4 + 3] = placed.model.flameSize;
+            // How the game's halo round this torch is swelling, and a time of its own for its swaying.
+            beat[slot * 2] = Main.haloBeat(torch);
+            beat[slot * 2 + 1] = (torch.x * 12.9f + torch.y * 78.2f) % 100f;
         }
         return count;
     }
