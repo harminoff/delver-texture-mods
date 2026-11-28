@@ -345,6 +345,11 @@ final class DevTools {
 
     /** Loads a save slot, as the title screen does (the most recently saved one if none is given). */
     private static String carryOn(int slot) {
+        // Delver only loads a game from its title screen: loading over one being played breaks its drawing.
+        com.interrupt.dungeoneer.GameApplication app = com.interrupt.dungeoneer.GameApplication.instance;
+        if (app != null && app.getScreen() instanceof com.interrupt.dungeoneer.screens.GameScreen) {
+            return "{\"loaded\":false,\"why\":\"a game is being played: Delver only loads one from its title screen\"}";
+        }
         if (slot < 0) {
             long newest = -1;
             for (int i = 0; i < 3; i++) {

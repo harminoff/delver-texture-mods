@@ -72,7 +72,7 @@ TOOLS = [
                      "required": ["name", "value"]}},
     {"name": "debug_view", "description": "Leave one part of the HD filter shown alone (or 'none' for the normal picture).",
      "inputSchema": {"type": "object", "properties": {"view": PICTURE["debug"]}, "required": ["view"]}},
-    {"name": "continue_game", "description": "Load a save slot as the title screen does (default: the most recently saved).",
+    {"name": "continue_game", "description": "From the title screen, load a save slot as the title screen does (default: the most recently saved). Refused while a game is being played.",
      "inputSchema": {"type": "object", "properties": {"slot": {"type": "integer", "description": "0, 1 or 2"}}}},
     {"name": "save_check", "description": "From the menu-drawing step (where quitting to the title saves), count this mod's "
                                          "models still in the level's things (should be 0), and optionally save the game there.",
