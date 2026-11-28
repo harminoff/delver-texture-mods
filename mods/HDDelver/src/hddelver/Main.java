@@ -348,7 +348,7 @@ public final class Main implements Runnable {
 
     // ---- Normal and shine maps from texture mods ------------------------------------------------------
 
-    private static final int NORMAL_UNIT = 7, SHINE_UNIT = 8, ICE_UNIT = 9;
+    private static final int NORMAL_UNIT = 7, SHINE_UNIT = 8, ICE_UNIT = 9, GRID_UNIT = 10;
     /** For each sheet of wall textures the game has loaded: its two maps, or an empty pair if it has none. */
     private final java.util.Map<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture[]> sheetMaps =
             new java.util.IdentityHashMap<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture[]>();
@@ -959,6 +959,94 @@ public final class Main implements Runnable {
         }
     }
 
+    // ---- The level's tiles, for shadows ------------------------------------------------------------
+
+    private static final int GRID_SIZE = 64;
+    private com.badlogic.gdx.graphics.Texture gridMap;
+    private Pixmap gridPixels;
+    private int gridX = Integer.MIN_VALUE, gridY, gridAge;
+    private Level gridLevel;
+    private boolean gridFailed, gridAnnounced;
+
+    /**
+     * The tiles round the eye for the HD filter, one texel a tile: how low its floor goes (red and green,
+     * as a 16-bit number) and how high its ceiling goes (blue and alpha), or a solid wall. With it the
+     * filter can follow the line from a surface to a torch across the level itself, tile by tile, and
+     * find the walls, floors and ceilings in the way wherever they are, on screen or not: shadows that
+     * depend only on where things are, not on where they are seen from. Made again as the eye moves on,
+     * and now and then (doors open, floors move).
+     */
+    private void shareGrid(ShaderProgram shader, Vector3 eye) {
+        if (gridFailed || !shader.hasUniform("u_gridOrigin")) return;
+        try {
+            Level level = GameManager.renderer.loadedLevel;
+            if (level == null || tuned("c_gridShadows", 1f) <= 0f) {
+                shader.setUniformf("u_gridOrigin", 0f, 0f, 0f);
+                return;
+            }
+            int x = (int) Math.floor(eye.x) - GRID_SIZE / 2, y = (int) Math.floor(eye.z) - GRID_SIZE / 2;
+            if (level != gridLevel || ++gridAge > 60 || Math.abs(x - gridX) > 8 || Math.abs(y - gridY) > 8) {
+                gridLevel = level;
+                gridAge = 0;
+                gridX = x;
+                gridY = y;
+                makeGridMap(level);
+            }
+            gridMap.bind(GRID_UNIT);
+            Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0);
+            shader.setUniformi("u_gridMap", GRID_UNIT);
+            shader.setUniformf("u_gridOrigin", (float) gridX, (float) gridY, 1f);
+        } catch (Throwable problem) {
+            gridFailed = true;
+            System.out.println("[HD Delver] shadows come from the screen alone: " + problem);
+        }
+    }
+
+    /** A height as two bytes: 1/512 of a tile apart, from 64 tiles down to 64 up. */
+    private static int gridHeight(float h) {
+        return Math.max(0, Math.min(65535, Math.round((h + 64f) * 512f)));
+    }
+
+    private void makeGridMap(Level level) {
+        if (gridPixels == null) {
+            gridPixels = new Pixmap(GRID_SIZE, GRID_SIZE, Pixmap.Format.RGBA8888);
+            gridPixels.setBlending(Pixmap.Blending.None);
+        }
+        int open = 0;
+        for (int j = 0; j < GRID_SIZE; j++) {
+            for (int i = 0; i < GRID_SIZE; i++) {
+                Tile tile = level.getTileOrNull(gridX + i, gridY + j);
+                int floor, ceiling;
+                if (tile == null || tile.renderSolid) {
+                    floor = 65535;   // nothing passes: the floor above the ceiling
+                    ceiling = 0;
+                } else {
+                    // How low the floor goes and how high the ceiling: light passing over a slope or under a
+                    // sloped ceiling is let by where any part of it would be.
+                    float low = tile.getMinFloorHeight();
+                    if (tile.data != null && tile.data.isWater) low -= 0.4f;
+                    if (tile.data != null && tile.data.darkenFloor) low -= 30f;
+                    float high = tile.ceilHeight + Math.max(Math.max(tile.ceilSlopeNE, tile.ceilSlopeNW), Math.max(tile.ceilSlopeSE, tile.ceilSlopeSW));
+                    floor = gridHeight(low);
+                    ceiling = gridHeight(high);
+                    open++;
+                }
+                gridPixels.drawPixel(i, j, (floor >> 8) << 24 | (floor & 255) << 16 | (ceiling >> 8) << 8 | (ceiling & 255));
+            }
+        }
+        if (gridMap == null) {
+            gridMap = new com.badlogic.gdx.graphics.Texture(gridPixels);
+            gridMap.setFilter(com.badlogic.gdx.graphics.Texture.TextureFilter.Nearest, com.badlogic.gdx.graphics.Texture.TextureFilter.Nearest);
+            gridMap.setWrap(com.badlogic.gdx.graphics.Texture.TextureWrap.ClampToEdge, com.badlogic.gdx.graphics.Texture.TextureWrap.ClampToEdge);
+        } else {
+            gridMap.draw(gridPixels, 0, 0);
+        }
+        if (!gridAnnounced) {
+            gridAnnounced = true;
+            System.out.println("[HD Delver] torch shadows follow the level's tiles (" + open + " open tiles round the eye)");
+        }
+    }
+
     private void makeIceMap(Level level) {
         if (icePixels == null) {
             icePixels = new Pixmap(ICE_SIZE, ICE_SIZE, Pixmap.Format.RGBA8888);
@@ -1471,6 +1559,7 @@ public final class Main implements Runnable {
                 Vector3 up = camera.up, away = camera.direction;
                 across.set(away).crs(up).nor();
                 shareIce(shader, camera.position);
+                shareGrid(shader, camera.position);
                 count = chosen.size;
                 for (int i = 0; i < count; i++) {
                     seen.set(fixedAt[i * 3], fixedAt[i * 3 + 1], fixedAt[i * 3 + 2]).sub(camera.position);

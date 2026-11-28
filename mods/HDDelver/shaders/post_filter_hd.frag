@@ -60,6 +60,11 @@ uniform vec3 u_eyeAt;
 uniform sampler2D u_iceMap;
 uniform vec3 u_iceOrigin;
 uniform mat3 u_toWorld;
+// From the code half: the tiles round the eye, one texel a tile, 64 across: how low its floor goes (red and
+// green, a 16-bit number) and how high its ceiling (blue and alpha), in 1/512 tiles from 64 down; a solid
+// wall has its floor above its ceiling. u_gridOrigin is the level place of its corner, and 1 when there is one.
+uniform sampler2D u_gridMap;
+uniform vec3 u_gridOrigin;
 uniform float u_clock;
 // How far away the middle of the view is, eased over time: where the eye is taken to be focused.
 uniform float u_focus;
@@ -109,6 +114,7 @@ const float c_embers = 1.0;       // how bright the sparks rising from flames an
 const float c_lavaLight = 1.0;    // how brightly lava lights what is round it; read by the code half, which gives the light
 const float c_flicker = 0.18;     // how much torchlight wavers; read by the code half, which does the wavering
 const float c_shadowReach = 2.5;
+const float c_gridShadows = 1.0;  // torch shadows from the level's own walls, floors and ceilings, followed tile by tile: they stay put wherever you look from; 0 works them out from the screen alone
 const float c_keepsLit = 0.9;     // how bright a pixel is (0 to 1) before it starts to keep its light against shade and shadow: flames should, torchlit walls should not
 const float c_thick = 0.45;      // how thick a thing on screen is taken to be when it is in the way of torchlight, in tiles
 const float c_flame = 0.12;      // how wide a torch's flame is, in tiles: wider makes shadows softer the further they fall from what casts them
@@ -532,6 +538,73 @@ float figureShade(vec3 from, vec3 direction, float span, vec3 up) {
     return most;
 }
 
+// ---- Shadows from the level's tiles ----
+
+// A tile's floor (how low it goes) and ceiling (how high), in the level's heights; a solid wall has its
+// floor above its ceiling. Beyond the map, nothing is in the way.
+vec2 gridHeights(vec2 cell) {
+    vec2 at = (cell - u_gridOrigin.xy + 0.5) / 64.0;
+    if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) return vec2(-64.0, 64.0);
+    vec4 t = texture2D(u_gridMap, at) * 255.0;
+    return vec2(t.r * 256.0 + t.g, t.b * 256.0 + t.a) / 512.0 - 64.0;
+}
+
+// How much of a torch's flame can be seen from a place in the level (across, height, along), past the
+// level's walls, floors and ceilings: the line between them is followed tile by tile, and in each tile it
+// crosses its height is held against the tile's floor and ceiling. Where it only just clears or only just
+// clips an edge, part of the flame (c_flame wide) shows: shadows are sharp where they start and soften
+// further out. 1 all of it, 0 none.
+float gridSeen(vec3 from, vec3 light) {
+    vec2 p = from.xz;
+    vec2 d = light.xz - from.xz;
+    float flat_ = length(d);
+    float span = length(light - from);
+    // Stop short of the torch, which hangs at a wall and may be in it.
+    float end = 1.0 - 0.3 / max(span, 0.3);
+    vec2 cell = floor(p);
+    vec2 way = vec2(d.x >= 0.0 ? 1.0 : -1.0, d.y >= 0.0 ? 1.0 : -1.0);
+    vec2 across = 1.0 / max(abs(d), vec2(0.00001));
+    vec2 next = (way * (cell - p) + max(way, 0.0)) * across;   // when the line leaves this tile, each way
+    float t0 = 0.0;
+    float seen = 1.0;
+    for (int i = 0; i < 32; i++) {
+        float t1 = min(min(next.x, next.y), end);
+        vec2 h = gridHeights(cell);
+        float lowest = min(mix(from.y, light.y, t0), mix(from.y, light.y, t1));
+        float highest = max(mix(from.y, light.y, t0), mix(from.y, light.y, t1));
+        // How far the line clears this tile's floor and ceiling; in a wall, how deep it cuts through it.
+        float room = h.x > h.y ? -0.5 * (t1 - t0) * flat_ : min(lowest - h.x, h.y - highest);
+        // The flame, seen from here past this tile, is as wide as its own width scaled to the distance.
+        float gone = 0.5 * (t0 + t1) * span;
+        float wide = max(c_flame * gone / max(span - gone, 0.15), 0.015);
+        seen = min(seen, smoothstep(-wide, wide, room));
+        if (seen <= 0.0 || t1 >= end) break;
+        t0 = t1;
+        if (next.x < next.y) { cell.x += way.x; next.x += across.x; }
+        else { cell.y += way.y; next.y += across.y; }
+    }
+    return seen;
+}
+
+// Whether a place seen on screen is part of the level's own walls, floors or ceilings (which the tiles
+// account for), rather than something standing in it: a model, a figure, an item.
+bool levelSurface(vec3 place) {
+    vec3 w = u_eyeAt + u_toWorld * place;
+    vec2 cell = floor(w.xz);
+    vec2 h = gridHeights(cell);
+    if (h.x > h.y || w.y < h.x + 0.04 || w.y > h.y - 0.04) return true;
+    vec2 f = w.xz - cell;
+    // At a tile's edge, the face of the next: a wall, or the step up or down to its floor or ceiling.
+    vec2 n = vec2(0.0);
+    if (f.x < 0.04) n = gridHeights(cell + vec2(-1.0, 0.0));
+    else if (f.x > 0.96) n = gridHeights(cell + vec2(1.0, 0.0));
+    if ((f.x < 0.04 || f.x > 0.96) && (n.x > n.y || n.x > w.y - 0.04 || n.y < w.y + 0.04)) return true;
+    if (f.y < 0.04) n = gridHeights(cell + vec2(0.0, -1.0));
+    else if (f.y > 0.96) n = gridHeights(cell + vec2(0.0, 1.0));
+    if ((f.y < 0.04 || f.y > 0.96) && (n.x > n.y || n.x > w.y - 0.04 || n.y < w.y + 0.04)) return true;
+    return false;
+}
+
 // How much of the torchlight falling on a surface is blocked by something on screen between it and
 // the torch: 0 none, 1 all. A line is walked from the surface towards each of the nearest torches and
 // counts as blocked where it passes behind what the eye sees there.
@@ -542,6 +615,9 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
     vec3 from = here + normal * (0.03 + 0.01 * here.z);
     float slack = 0.02 + 0.012 * here.z;
     vec3 up = levelUp();
+    // With the level's tiles to hand, its walls, floors and ceilings shade from them, wherever they are;
+    // what is seen on screen then only adds the shadows of things standing in the level.
+    bool byGrid = c_gridShadows > 0.0 && u_gridOrigin.z > 0.5;
     for (int i = 0; i < 8; i++) {
         if (float(i) < u_TorchCount) {
             vec3 toTorch = u_TorchAt[i] - from;
@@ -570,7 +646,7 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
                     float behind = place.z - there;
                     // Far behind means the line passed at the back of something, not through it. Flat
                     // pictures such as grass have no thickness, so little is allowed.
-                    if (behind > slack && behind < c_thick) {
+                    if (behind > slack && behind < c_thick && !(byGrid && levelSurface(placeAt(on)))) {
                         float figure = onFigure(place, up);
                         if (figure < 0.99) {
                             blockedAt = gone;
@@ -588,7 +664,7 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
                             float mid = (near_ + far_) * 0.5;
                             vec3 between = from + direction * mid;
                             float midBehind = between.z - distanceAt(screenOf(between));
-                            if (midBehind > slack && midBehind < c_thick) {
+                            if (midBehind > slack && midBehind < c_thick && !(byGrid && levelSurface(placeAt(screenOf(between))))) {
                                 float figure = onFigure(between, up);
                                 if (figure < 0.99) {
                                     blockedAt = mid;
@@ -614,6 +690,7 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
                     blocked = counts / (1.0 + soft / 0.09);
                 }
                 if (u_FigureCount > 0.5) blocked = max(blocked, figureShade(from, direction, span, up));
+                if (byGrid) blocked = max(blocked, 1.0 - gridSeen(u_eyeAt + u_toWorld * from, u_eyeAt + u_toWorld * u_TorchAt[i]));
                 dark += share * blocked;
             }
         }
