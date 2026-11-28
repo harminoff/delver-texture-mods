@@ -62,7 +62,7 @@ final class Settings {
         add("Shade and air", "Soft shadow ends", "c_flame", 0, 0.4, true, "How wide a torch's flame is: shadows are sharp where they touch and soften as they reach out, so grass casts no long spikes.", FILTER);
         add("Shade and air", "Shadows in torchlight", "c_keepsLit", 0.6, 1, true, "How bright a place can be and still take shade and shadow: higher lets the walls round a torch show shadows; only flames keep all their light at 1.", FILTER);
         add("Shade and air", "Shadows from the level", "c_gridShadows", 0, 1, true, "Walls, floors and ceilings cast torch shadows worked out from the level itself, tile by tile, so they stay put however you move; 0 works all shadows out from the screen.", FILTER);
-        add("Shade and air", "Models in level shadows (try it)", "c_gridModels", 0, 1, true, "Columns, arches and other fixed models join the level's own shadows: torches set in niches light only what is in front of them. Darker and more dramatic; can show a bright patch round a torch.", FILTER);
+        add("Shade and air", "Models in level shadows", "c_gridModels", 0, 1, true, "Columns, arches and other fixed models join the level's own shadows: torches set in niches light only what is in front of them. Models set right against a wall are left to the screen's shadows.", FILTER);
         add("Shade and air", "Light passed between surfaces", "c_bounce", 0, 3, true, "A surface picks up light and colour from lit ones beside it.", FILTER);
         add("Shade and air", "Haze round torches", "c_haze", 0, 0.06, true, "A glow in the air near each torch.", FILTER);
         add("Shade and air", "Shafts in the haze", "c_shafts", 0, 1, true, "Things in front of a torch cut into its haze.", FILTER);

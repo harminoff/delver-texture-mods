@@ -967,6 +967,7 @@ public final class Main implements Runnable {
     private static final int GRID_CELLS = GRID_SIZE * GRID_SUB;
     private final float[] gridFloor = new float[GRID_CELLS * GRID_CELLS], gridCeiling = new float[GRID_CELLS * GRID_CELLS];
     private final float[] modelLow = new float[GRID_CELLS * GRID_CELLS], modelHigh = new float[GRID_CELLS * GRID_CELLS];
+    private final float[] tileFloor = new float[GRID_CELLS * GRID_CELLS], tileCeiling = new float[GRID_CELLS * GRID_CELLS];
     private java.lang.reflect.Field meshPlacing;
     private com.badlogic.gdx.graphics.Texture gridMap;
     private Pixmap gridPixels;
@@ -1044,7 +1045,7 @@ public final class Main implements Runnable {
                 }
             }
         }
-        int models = tuned("c_gridModels", 0f) > 0.5f ? addModels(level) : 0;
+        int models = tuned("c_gridModels", 1f) > 0.5f ? addModels(level) : 0;
         for (int c = 0; c < GRID_CELLS * GRID_CELLS; c++) {
             int floor = gridHeight(gridFloor[c]), ceiling = gridHeight(gridCeiling[c]);
             gridPixels.drawPixel(c % GRID_CELLS, c / GRID_CELLS, (floor >> 8) << 24 | (floor & 255) << 16 | (ceiling >> 8) << 8 | (ceiling & 255));
@@ -1070,6 +1071,8 @@ public final class Main implements Runnable {
      * and would shade the wall above. Returns how many models were put in.
      */
     private int addModels(Level level) {
+        System.arraycopy(gridFloor, 0, tileFloor, 0, gridFloor.length);
+        System.arraycopy(gridCeiling, 0, tileCeiling, 0, gridCeiling.length);
         java.util.Arrays.fill(modelLow, Float.MAX_VALUE);
         java.util.Arrays.fill(modelHigh, -Float.MAX_VALUE);
         int count = 0;
@@ -1089,6 +1092,10 @@ public final class Main implements Runnable {
             if (lo > hi) continue;
             float floor = gridFloor[c], ceiling = gridCeiling[c];
             if (floor > ceiling) continue;   // already a wall
+            // Right against a wall, models are what is set on it (an arch round a doorway, a trim, the pillar a
+            // torch hangs on): the map is too coarse to keep the wall's face open past them, and light running
+            // along the wall would be cut off. They are left to the shadows worked out from the screen.
+            if (againstWall(c % GRID_CELLS, c / GRID_CELLS)) continue;
             boolean standing = lo <= floor + 0.15f, hanging = hi >= ceiling - 0.15f;
             if (standing && hanging) {
                 gridFloor[c] = 63f;          // floor to ceiling: as good as a wall
@@ -1103,7 +1110,50 @@ public final class Main implements Runnable {
                 else gridFloor[c] = Math.max(floor, hi);
             }
         }
+        clearRoundLights(level);
         return count;
+    }
+
+    /**
+     * A torch hangs on a model (a pillar, the back of a niche) and is set a little into it, which the map,
+     * a quarter of a tile fine, can't show: the torch would be inside solid stone and light none of the
+     * level. Round each of the level's lights its own parts of tiles are given back what the tiles alone
+     * had, so its light leaves the way it does in the game, by the open side; the niche's walls still stand.
+     */
+    private void clearRoundLights(Level level) {
+        if (levelLights.size == 0) {
+            collectLights(level.entities);
+            collectLights(level.non_collidable_entities);
+            collectLights(level.static_entities);
+        }
+        float reach = 0.3f;
+        for (int n = 0; n < levelLights.size; n++) {
+            Light light = levelLights.get(n);
+            int i0 = (int) Math.floor((light.x - reach - gridX) * GRID_SUB), i1 = (int) Math.floor((light.x + reach - gridX) * GRID_SUB);
+            int j0 = (int) Math.floor((light.y - reach - gridY) * GRID_SUB), j1 = (int) Math.floor((light.y + reach - gridY) * GRID_SUB);
+            for (int j = Math.max(j0, 0); j <= Math.min(j1, GRID_CELLS - 1); j++) {
+                for (int i = Math.max(i0, 0); i <= Math.min(i1, GRID_CELLS - 1); i++) {
+                    float cx = gridX + (i + 0.5f) / GRID_SUB - light.x, cz = gridY + (j + 0.5f) / GRID_SUB - light.y;
+                    if (cx * cx + cz * cz > reach * reach) continue;
+                    int c = j * GRID_CELLS + i;
+                    gridFloor[c] = tileFloor[c];
+                    gridCeiling[c] = tileCeiling[c];
+                }
+            }
+        }
+    }
+
+    /** Whether a part of a tile is beside a solid wall's part (in the tiles alone). */
+    private boolean againstWall(int i, int j) {
+        for (int dj = -1; dj <= 1; dj++) {
+            for (int di = -1; di <= 1; di++) {
+                int x = i + di, y = j + dj;
+                if (x < 0 || y < 0 || x >= GRID_CELLS || y >= GRID_CELLS) continue;
+                int c = y * GRID_CELLS + x;
+                if (tileFloor[c] > tileCeiling[c]) return true;
+            }
+        }
+        return false;
     }
 
     private final Vector3 cornerA = new Vector3(), cornerB = new Vector3(), cornerC = new Vector3();
@@ -1172,10 +1222,9 @@ public final class Main implements Runnable {
                 }
             }
         }
-        // Its edges, a few times a part of a tile: upright faces have no face seen from above.
-        edge(a, b);
-        edge(b, c);
-        edge(c, a);
+        // Upright faces are left out: seen from above they are only lines, and marking every part of a tile a
+        // line touches would make each model a part of a tile fatter all round, closing gaps light goes by.
+        // A model's top and underside give its shape.
     }
 
     private void edge(Vector3 a, Vector3 b) {

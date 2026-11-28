@@ -243,3 +243,18 @@ filter was given (the figures casting shaped shadows, the torches it shades with
   the installed shaders. `log` shows the game's own recent messages (shader errors included).
   `continue_game` loads the most recent save, from the title screen only. `save_check` looks, from where
   menus are drawn, for any of this mod's models left in the level, which a save made then would keep.
+
+## Shadows from the level itself
+
+Torch shadows from walls, floors and ceilings are worked out from the level, not the screen: the code half
+hands the filter a map of the tiles round you (four parts to a tile each way: how low each floor goes, how
+high each ceiling), and the filter follows the line from each surface to each torch across it. They don't
+depend on where you stand or what is on screen, so they don't come and go as you walk.
+
+- Fixed models (columns, arches across a way, beams) are put into the map too: what stands on the floor raises
+  it, what hangs from the ceiling lowers it. Models set right against a wall (an arch round a doorway, trims,
+  the pillar a torch hangs on) are left out, as the map is too coarse to keep the wall's face open past them;
+  each torch's own spot is kept clear, so its light leaves its niche by the open side.
+- What stands in the level (monsters, items, plants) still shades from the screen and from its shape.
+- App: "Shadows from the level" (`c_gridShadows`) and "Models in level shadows" (`c_gridModels`).
+  `c_surfaceGap` and `c_torchGap` set how near a surface and a torch the map stops shading.
