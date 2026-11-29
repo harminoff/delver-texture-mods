@@ -211,6 +211,7 @@ public final class Main implements Runnable {
                 grassModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidPlants", 1f) > 0.5f);
                 Prof.mark("grassModels.tick");
                 smokePuffs.tick(GameManager.renderer.loadedLevel, tuned("c_puffs", 1f) > 0.5f);
+                haloSwitch.everyFrame(tuned("c_gameHalos", 1f) > 0.5f);
                 Prof.mark("smokePuffs.tick");
             }
             reloadChangedShaders();
@@ -2023,6 +2024,7 @@ public final class Main implements Runnable {
     private final FireFlames fireFlames = new FireFlames();
     private final GrassModels grassModels = new GrassModels();
     private final SmokePuffs smokePuffs = new SmokePuffs();
+    private final HaloSwitch haloSwitch = new HaloSwitch();
     private final float[] puffWorld = new float[SmokePuffs.PUFFS * 4];
     private final float[] puffSeen = new float[SmokePuffs.PUFFS * 4];
     private final float[] puffColour = new float[SmokePuffs.PUFFS * 4];

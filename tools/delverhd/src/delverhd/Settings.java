@@ -73,6 +73,7 @@ final class Settings {
         add("Shade and air", "Models in level shadows", "c_gridModels", 0, 1, true, "Columns, arches and other fixed models join the level's own shadows: torches set in niches light only what is in front of them. Models set right against a wall are left to the screen's shadows.", FILTER);
         add("Shade and air", "Contact shadows", "c_contact", 0, 1, true, "Short, soft shadows where things touch, from what is on screen: shelves, trims and what lies on them, without jagged teeth. Off brings back the older, longer screen shadows.", FILTER);
         add("Shade and air", "Light passed between surfaces", "c_bounce", 0, 3, true, "A surface picks up light and colour from lit ones beside it.", FILTER);
+        add("Shade and air", "The game's halos round lights", "c_gameHalos", 0, 1, true, "The round glow with a hard edge the game lays round each torch and lamp. Off hides them; the game's own Shadows option stays as it is.", FILTER);
         add("Shade and air", "Haze round torches", "c_haze", 0, 0.06, true, "A glow in the air near each torch.", FILTER);
         add("Shade and air", "Shafts in the haze", "c_shafts", 0, 1, true, "Things in front of a torch cut into its haze.", FILTER);
         add("Shade and air", "Dust in torchlight", "c_dust", 0, 4, true, "Specks drifting in the air near torches.", FILTER);
@@ -145,7 +146,7 @@ final class Settings {
      */
     static final String[] TABS = {"Lighting and shadows", "Things", "Water and lava", "Surfaces", "Air", "Picture"};
     private static final String[] LAYOUT = {
-        "*c_shadows *c_occlusion *c_lightContrast *c_gridShadows *c_bounce c_lightColour c_torchFacing c_torchGlow c_flicker"
+        "*c_shadows *c_occlusion *c_lightContrast *c_gridShadows *c_bounce *c_gameHalos c_lightColour c_torchFacing c_torchGlow c_flicker"
             + " c_highlights c_keepsLit c_flame c_contact c_gridModels c_horizonAO c_temporal c_texelLight",
         "*c_solidTorches *c_torchFlames *c_solidItems *c_solidPlants *c_solidPots *c_projectiles *c_fireFlames *c_puffs c_spriteSmooth"
             + " c_side c_rim c_soft c_flames c_solidHeld",
@@ -158,7 +159,7 @@ final class Settings {
     };
 
     /** The settings the mod only switches on or off (at their highest, on; at their lowest, off). */
-    private static final String TOGGLES = "c_solidPlants c_fireFlames c_solidPots c_projectiles c_puffs c_solidItems c_solidHeld"
+    private static final String TOGGLES = "c_solidPlants c_fireFlames c_solidPots c_projectiles c_puffs c_gameHalos c_solidItems c_solidHeld"
             + " c_solidTorches c_gridShadows c_gridModels c_contact c_horizonAO c_temporal"
             // These two blend the new look with the game's half and half in between: no use but on or off.
             + " c_lava c_falls";
