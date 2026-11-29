@@ -242,7 +242,7 @@ public final class App {
     /** A flat button with rounded corners: the accent colour for the main action, grey for the rest. */
     private static final class Flat extends JButton {
         private final boolean primary;
-        private boolean hot, chosen;
+        private boolean hot, chosen, tab;
 
         Flat(String text, boolean primary) {
             super(text);
@@ -272,25 +272,122 @@ public final class App {
         /** For a button that is one of a set of choices: marks it as the one chosen. */
         void setChosen(boolean chosen) {
             this.chosen = chosen;
+            if (tab) setFont(font(chosen ? Font.BOLD : Font.PLAIN, getFont().getSize2D()));
             repaint();
+        }
+
+        /** Drawn as a tab: words only, the chosen one bright and underlined, on a bar with a line under it. */
+        Flat asTab(float size) {
+            tab = true;
+            setFont(font(Font.PLAIN, size));
+            setBorder(BorderFactory.createEmptyBorder(7, 12, 9, 12));
+            return this;
         }
 
         @Override
         protected void paintComponent(Graphics g0) {
             Graphics2D g = smooth(g0);
+            if (tab) {
+                // A tab: no box; the chosen one is underlined in the accent colour, on the bar's line.
+                if (chosen) {
+                    g.setColor(ACCENT);
+                    g.fillRect(4, getHeight() - 3, getWidth() - 8, 3);
+                } else if (hot) {
+                    g.setColor(LINE.brighter());
+                    g.fillRect(4, getHeight() - 2, getWidth() - 8, 2);
+                }
+                g.dispose();
+                setForeground(chosen ? TEXT : hot ? TEXT : DIM);
+                super.paintComponent(g0);
+                return;
+            }
             Color fill = primary ? (hot ? ACCENT_HOT : ACCENT) : chosen ? CHOSEN : (hot ? BUTTON_HOT : BUTTON);
             if (!isEnabled()) fill = new Color(0x2c3038);
             else if (getModel().isPressed()) fill = fill.darker();
             g.setColor(fill);
             g.fillRoundRect(0, 0, getWidth(), getHeight(), 10, 10);
             if (chosen && isEnabled()) {
+                // One of a set of choices, chosen: outlined in the accent colour.
                 g.setColor(ACCENT);
-                g.fillRoundRect(8, getHeight() - 3, getWidth() - 16, 3, 3, 3);
+                g.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 10, 10);
             }
             g.dispose();
             setForeground(!isEnabled() ? new Color(0x6c727d) : primary ? Color.WHITE : chosen ? ACCENT_HOT : TEXT);
             super.paintComponent(g0);
         }
+    }
+
+    /** A row of tabs, on a thin line that runs the width of the row. */
+    private static JPanel tabBar() {
+        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0)) {
+            @Override
+            protected void paintComponent(Graphics g) {
+                g.setColor(LINE);
+                g.fillRect(0, getHeight() - 1, getWidth(), 1);
+            }
+        };
+        bar.setOpaque(false);
+        return bar;
+    }
+
+    /** A drop-down list in the app's colours: a dark field with a thin border, a small arrow, a dark list. */
+    private static <T> JComboBox<T> styled(final JComboBox<T> box) {
+        box.setUI(new javax.swing.plaf.basic.BasicComboBoxUI() {
+            @Override
+            protected JButton createArrowButton() {
+                JButton arrow = new JButton() {
+                    @Override
+                    protected void paintComponent(Graphics g0) {
+                        Graphics2D g = smooth(g0);
+                        int cx = getWidth() / 2, cy = getHeight() / 2;
+                        g.setColor(DIM);
+                        g.setStroke(new java.awt.BasicStroke(1.6f));
+                        g.drawLine(cx - 4, cy - 2, cx, cy + 2);
+                        g.drawLine(cx, cy + 2, cx + 4, cy - 2);
+                        g.dispose();
+                    }
+                };
+                arrow.setBorder(BorderFactory.createEmptyBorder());
+                arrow.setContentAreaFilled(false);
+                arrow.setFocusable(false);
+                arrow.setPreferredSize(new Dimension(26, 26));
+                return arrow;
+            }
+
+            @Override
+            public void paintCurrentValueBackground(Graphics g, java.awt.Rectangle bounds, boolean hasFocus) {
+                g.setColor(FIELD);
+                g.fillRect(bounds.x, bounds.y, bounds.width, bounds.height);
+            }
+
+            @Override
+            protected javax.swing.plaf.basic.ComboPopup createPopup() {
+                javax.swing.plaf.basic.BasicComboPopup popup = new javax.swing.plaf.basic.BasicComboPopup(comboBox);
+                popup.setBorder(BorderFactory.createLineBorder(LINE));
+                popup.getList().setBackground(FIELD);
+                popup.getList().setForeground(TEXT);
+                popup.getList().setSelectionBackground(CHOSEN);
+                popup.getList().setSelectionForeground(TEXT);
+                return popup;
+            }
+        });
+        box.setBackground(FIELD);
+        box.setForeground(TEXT);
+        box.setFont(font(Font.PLAIN, 13f));
+        box.setBorder(BorderFactory.createLineBorder(LINE));
+        box.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        box.setRenderer(new javax.swing.DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(javax.swing.JList<?> list, Object value, int index, boolean selected, boolean focus) {
+                JLabel made = (JLabel) super.getListCellRendererComponent(list, value, index, selected, false);
+                made.setBorder(BorderFactory.createEmptyBorder(5, 9, 5, 9));
+                made.setBackground(selected && index >= 0 ? CHOSEN : FIELD);
+                made.setForeground(TEXT);
+                made.setFont(font(Font.PLAIN, 13f));
+                return made;
+            }
+        });
+        return box;
     }
 
     /** A scroll pane with no border and a thin flat scroll bar. */
@@ -513,17 +610,17 @@ public final class App {
         head.add(label("DelverHD", TEXT, Font.BOLD, 22f), BorderLayout.NORTH);
         head.add(label("Plays Delver with HD Delver, tunes its effects, turns Minecraft resource packs into Delver textures, and sets the game up.",
                 DIM, Font.PLAIN, 12.5f), BorderLayout.CENTER);
-        JPanel bar = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        JPanel bar = tabBar();
         for (int i = 0; i < PAGES.length; i++) {
             final int page = i;
-            Flat tab = new Flat(PAGES[i], false);
-            tab.setFont(font(Font.BOLD, 13f));
+            Flat tab = new Flat(PAGES[i], false).asTab(14.5f);
             tab.addActionListener(e -> select(page));
             pageButtons.add(tab);
             bar.add(tab);
         }
         working = label(" ", ACCENT_HOT, Font.PLAIN, 12.5f);
-        JPanel barRow = clear(new BorderLayout());
+        JPanel barRow = tabBar();
+        barRow.setLayout(new BorderLayout());
         barRow.add(bar, BorderLayout.WEST);
         barRow.add(working, BorderLayout.EAST);
 
@@ -651,6 +748,7 @@ public final class App {
         Game.Running game;
         List<String> reasons;
         String by;
+        Map<String, Mods.GetsAlong> along;
     }
 
     private Component playPage() {
@@ -675,7 +773,7 @@ public final class App {
         others.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         JPanel choices = clear(new java.awt.GridLayout(1, 2, 12, 0));
         choices.add(titled("Look", looks));
-        choices.add(titled("Other mods", others));
+        choices.add(titled("Other mods, in the order the game loads them", others));
 
         playButton = new Flat("Play", true);
         playButton.setFont(font(Font.BOLD, 15f));
@@ -740,6 +838,7 @@ public final class App {
                 state.reasons = state.game == null ? new ArrayList<String>()
                         : Mods.restartReasons(asked, state.mods, state.game.started, !waiting.isEmpty());
                 state.by = asked.launchedBy();
+                state.along = Mods.getsAlong(state.mods);
                 return state;
             }
 
@@ -800,7 +899,7 @@ public final class App {
         for (Mods.Mod mod : state.mods) sign.append(mod.key).append(mod.on).append(mod.missing()).append('|');
         if (!sign.toString().equals(shownMods)) {
             shownMods = sign.toString();
-            showChoices(state.mods);
+            showChoices(state.mods, state.along);
         }
 
         if (state.game == null) {
@@ -836,59 +935,125 @@ public final class App {
         return row;
     }
 
-    private void showChoices(List<Mods.Mod> mods) {
+    private boolean buildingLook;
+
+    private void showChoices(List<Mods.Mod> mods, Map<String, Mods.GetsAlong> along) {
         lookList.removeAll();
         modList.removeAll();
+        buildingLook = true;
         Mods.Mod look = Mods.look(mods);
         Mods.Mod maps = Mods.find(mods, Mods.MAPS);
-        Mods.Mod hd = Mods.find(mods, Game.HD_MOD);
-        final JCheckBox effects = tick("HD Delver effects", hd == null || hd.on);
-        effects.setFont(font(Font.BOLD, 13f));
-        effects.addActionListener(e -> {
-            switchMod(Game.HD_MOD, effects.isSelected());
-            refresh();
-        });
-        lookList.add(left(effects));
-        lookList.add(left(hint("Lighting, water, lava, solid things and the rest. Tune them, and tie a setup to each look, on HD settings.")));
-        JLabel textures = label("TEXTURES (ONE AT A TIME)", DIM, Font.BOLD, 11f);
-        textures.setBorder(BorderFactory.createEmptyBorder(10, 0, 4, 0));
-        lookList.add(left(textures));
 
-        javax.swing.ButtonGroup group = new javax.swing.ButtonGroup();
-        lookList.add(choice(group, "Delver's own textures", look == null, maps != null
-                ? "With relief and shine from HD-Maps." : "Make maps for them on the texture packs page for relief and shine.", null));
+        // The textures: one at a time, so one list to choose from.
+        final List<String> keys = new ArrayList<String>();
+        final JComboBox<String> textures = styled(new JComboBox<String>());
+        keys.add(null);
+        textures.addItem("Delver's own textures");
         java.text.SimpleDateFormat day = new java.text.SimpleDateFormat("d MMM yyyy");
+        String says = maps != null ? "With relief and shine from HD-Maps." : "Make maps for them on Texture packs for relief and shine.";
         for (Mods.Mod mod : Mods.sorted(mods)) {
             if (!mod.pack || mod.missing()) continue;
-            String when = day.format(new java.util.Date(new File(mod.folder, "mcpack2delver-report.txt").lastModified()));
-            lookList.add(choice(group, mod.name, mod == look, "Minecraft pack, converted " + when + ".", mod.key));
+            keys.add(mod.key);
+            textures.addItem(mod.name);
+            if (mod == look) {
+                textures.setSelectedIndex(keys.size() - 1);
+                says = "Minecraft pack, converted " + day.format(new java.util.Date(new File(mod.folder, "mcpack2delver-report.txt").lastModified())) + ".";
+            }
         }
+        if (look == null) textures.setSelectedIndex(0);
+        textures.addActionListener(e -> {
+            if (buildingLook || textures.getSelectedIndex() < 0) return;
+            chooseLook(keys.get(textures.getSelectedIndex()));
+        });
+        lookList.add(left(heading("Textures")));
+        lookList.add(left(sized(textures)));
+        lookList.add(left(flush(small(says, DIM))));
+
+        // The HD config that comes with these textures, if any.
+        final String lookKey = look == null ? LOOK_OWN : look.key;
+        final JComboBox<String> config = styled(new JComboBox<String>());
+        config.addItem(KEEP_CONFIG);
+        for (String own : Settings.PRESETS) config.addItem(own);
+        for (String saved : Settings.savedNames()) config.addItem(saved);
+        String tied = REMEMBERED.get(lookPreference(lookKey), null);
+        config.setSelectedItem(tied != null ? tied : KEEP_CONFIG);
+        if (config.getSelectedItem() == null) config.setSelectedIndex(0);
+        config.addActionListener(e -> {
+            if (buildingLook || config.getSelectedItem() == null) return;
+            String chosen = (String) config.getSelectedItem();
+            if (KEEP_CONFIG.equals(chosen)) REMEMBERED.remove(lookPreference(lookKey));
+            else {
+                REMEMBERED.put(lookPreference(lookKey), chosen);
+                bringSetupFor(lookKey.equals(LOOK_OWN) ? null : lookKey);
+            }
+        });
+        lookList.add(Box.createVerticalStrut(10));
+        lookList.add(left(heading("HD config with these textures")));
+        lookList.add(left(sized(config)));
+        lookList.add(left(flush(small("Chosen with these textures each time you pick them. Make and tune configs on HD settings.", DIM))));
+
         Flat more = new Flat("Convert a Minecraft pack...", false);
         more.addActionListener(e -> select(2));
-        JPanel moreRow = clear(new FlowLayout(FlowLayout.LEFT, 0, 8));
+        JPanel moreRow = clear(new FlowLayout(FlowLayout.LEFT, 0, 10));
         moreRow.add(more);
         lookList.add(left(moreRow));
+        buildingLook = false;
 
+        // The other mods, as the game loads them: top to bottom, a lower one winning where two change the same picture.
         int shown = 0;
-        for (final Mods.Mod mod : Mods.sorted(mods)) {
+        for (final Mods.Mod mod : mods) {
             if (mod.isLook() || mod.isHd()) continue;
-            String tags = (mod.workshop ? "Workshop" : "mods\\" + mod.folder.getName()) + (mod.code ? ", runs code" : "")
-                    + (mod.missing() ? ", folder gone" : "");
-            final JCheckBox box = tick(mod.name, mod.on);
+            shown++;
+            final JCheckBox box = tick(shown + ".  " + mod.name, mod.on);
             box.setToolTipText(mod.folder.getPath());
             box.addActionListener(e -> {
                 switchMod(mod.key, box.isSelected());
                 refresh();
             });
             modList.add(left(box));
-            modList.add(left(hint(tags)));
-            shown++;
+            Mods.GetsAlong how = along == null ? null : along.get(mod.key);
+            String where = mod.workshop ? "Workshop" : "mods\\" + mod.folder.getName();
+            if (how == null) modList.add(left(small(where, DIM)));
+            else modList.add(left(small(where + "  \u00b7  " + how.text,
+                    how.kind == Mods.GetsAlong.Kind.GOOD ? GOOD : how.kind == Mods.GetsAlong.Kind.CLASH ? WANTING : DIM)));
         }
-        if (shown == 0) modList.add(left(hint("No other mods. Mods from the Steam Workshop show here once you subscribe.")));
+        if (shown == 0) modList.add(left(small("No other mods. Mods from the Steam Workshop show here once you subscribe.", DIM)));
+        else modList.add(left(small("Delver loads them top to bottom (its own folder in name order, then the Workshop); where two change "
+                + "the same picture, the lower one shows.", DIM)));
         lookList.revalidate();
         lookList.repaint();
         modList.revalidate();
         modList.repaint();
+    }
+
+    private static JLabel flush(JLabel made) {
+        made.setBorder(BorderFactory.createEmptyBorder(4, 0, 6, 0));
+        return made;
+    }
+
+    private static final String KEEP_CONFIG = "None: keep the config that is set";
+
+    private static JLabel heading(String text) {
+        JLabel made = label(text.toUpperCase(), DIM, Font.BOLD, 11f);
+        made.setBorder(BorderFactory.createEmptyBorder(4, 0, 5, 0));
+        return made;
+    }
+
+    /** A drop-down as wide as the card allows, up to a point. */
+    private static JComponent sized(JComboBox<String> box) {
+        JPanel holder = clear(new BorderLayout());
+        holder.add(box, BorderLayout.CENTER);
+        holder.setPreferredSize(new Dimension(360, 32));
+        holder.setMaximumSize(new Dimension(380, 32));
+        return holder;
+    }
+
+    /** A line of small words under a choice, wrapped to the card's width, in the colour given. */
+    private static JLabel small(String text, Color colour) {
+        JLabel made = label("<html><div style='width:330px'>" + text.replace("&", "&amp;").replace("<", "&lt;") + "</div></html>",
+                colour, Font.PLAIN, 11.5f);
+        made.setBorder(BorderFactory.createEmptyBorder(3, 24, 6, 0));
+        return made;
     }
 
     private static void styleChoice(javax.swing.JRadioButton made) {
@@ -1327,8 +1492,7 @@ public final class App {
     private JComboBox<String> setupBox;
     private boolean choosingSetup;
     private Flat saveSetup, deleteSetup, simpleButton, expertButton;
-    private JLabel lookNow;
-    private JCheckBox tieToLook;
+    private Switch effectsSwitch;
     private String lookKey = LOOK_OWN, lookName = "Delver's own textures";
     private JPanel tabCards;
     private final List<Flat> tabButtons = new ArrayList<Flat>();
@@ -1337,9 +1501,8 @@ public final class App {
 
     private Component settingsPage() {
         // The setup.
-        setupBox = new JComboBox<String>();
-        setupBox.setFont(font(Font.PLAIN, 13f));
-        setupBox.setPreferredSize(new Dimension(230, 30));
+        setupBox = styled(new JComboBox<String>());
+        setupBox.setPreferredSize(new Dimension(230, 32));
         setupBox.addActionListener(e -> {
             if (choosingSetup || setupBox.getSelectedItem() == null) return;
             chooseSetup((String) setupBox.getSelectedItem());
@@ -1350,40 +1513,34 @@ public final class App {
         final JButton share = button("Share...", false, () -> { });
         share.addActionListener(e -> shareMenu().show(share, 0, share.getHeight()));
         JPanel setupRow = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        setupRow.add(label("Setup", TEXT, Font.BOLD, 13f));
+        setupRow.add(label("Config", TEXT, Font.BOLD, 13f));
         setupRow.add(setupBox);
         setupRow.add(saveSetup);
         setupRow.add(saveNew);
         setupRow.add(deleteSetup);
         setupRow.add(share);
 
-        // The look it goes with.
-        lookNow = label(" ", DIM, Font.PLAIN, 12.5f);
-        tieToLook = tick("Use this setup whenever this look is chosen", false);
-        tieToLook.addActionListener(e -> {
-            String setup = (String) setupBox.getSelectedItem();
-            if (tieToLook.isSelected() && setup != null) {
-                REMEMBERED.put(lookPreference(lookKey), setup);
-                note(setup + " now comes with " + lookName + ".", GOOD);
-            } else {
-                REMEMBERED.remove(lookPreference(lookKey));
-                note(lookName + " no longer brings a setup with it.", DIM);
-            }
+        // HD Delver's effects, on or off: the mod stays installed either way.
+        effectsSwitch = new Switch();
+        effectsSwitch.addActionListener(e -> {
+            switchMod(Game.HD_MOD, effectsSwitch.isSelected());
+            refresh();
         });
-        JPanel lookRow = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        lookRow.add(lookNow);
-        lookRow.add(tieToLook);
+        JPanel effectsRow = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        effectsRow.add(effectsSwitch);
+        effectsRow.add(label("HD Delver effects", TEXT, Font.BOLD, 13f));
+        effectsRow.add(label("   Off shows Delver as it comes; the mod stays installed.", DIM, Font.PLAIN, 12.5f));
 
-        // Simple or Expert.
-        simpleButton = new Flat("Simple", false);
-        expertButton = new Flat("Expert", false);
+        // Simple or Expert: tabs beside the strengths' tabs.
+        simpleButton = new Flat("Simple", false).asTab(12.5f);
+        expertButton = new Flat("Expert", false).asTab(12.5f);
+        simpleButton.setToolTipText("What changes the picture most");
+        expertButton.setToolTipText("Every strength");
         simpleButton.addActionListener(e -> setExpert(false));
         expertButton.addActionListener(e -> setExpert(true));
-        JPanel modeRow = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        modeRow.add(label("Show", TEXT, Font.BOLD, 13f));
-        modeRow.add(simpleButton);
-        modeRow.add(expertButton);
-        modeRow.add(label("  Simple shows what changes the picture most; Expert shows every strength.", DIM, Font.PLAIN, 12.5f));
+        JPanel modeBar = tabBar();
+        modeBar.add(simpleButton);
+        modeBar.add(expertButton);
 
         settingsNote = label(" ", WANTING, Font.PLAIN, 12.5f);
         updateHere = button("Update HD Delver", true, this::updateHd);
@@ -1393,7 +1550,7 @@ public final class App {
         noteRow.add(updateHere, BorderLayout.EAST);
         JPanel rows = clear(null);
         rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
-        for (JPanel row : new JPanel[] {setupRow, lookRow, modeRow}) {
+        for (JPanel row : new JPanel[] {effectsRow, setupRow}) {
             row.setAlignmentX(Component.LEFT_ALIGNMENT);
             rows.add(row);
             rows.add(Box.createVerticalStrut(8));
@@ -1403,18 +1560,22 @@ public final class App {
         upper.add(noteRow, BorderLayout.SOUTH);
 
         // The tabs.
-        JPanel tabBar = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        JPanel tabBar = tabBar();
         tabCards = clear(new CardLayout());
         for (int t = 0; t < Settings.TABS.length; t++) {
             final String tab = Settings.TABS[t];
-            final Flat button = new Flat(tab, false);
+            final Flat button = new Flat(tab, false).asTab(13f);
             button.addActionListener(e -> showTab(tab));
             tabButtons.add(button);
             tabBar.add(button);
             tabCards.add(scroll(tabList(tab), CARD), tab);
         }
+        JPanel strengthsHead = tabBar();
+        strengthsHead.setLayout(new BorderLayout(18, 0));
+        strengthsHead.add(tabBar, BorderLayout.CENTER);
+        strengthsHead.add(modeBar, BorderLayout.EAST);
         JPanel strengths = clear(new BorderLayout(0, 10));
-        strengths.add(tabBar, BorderLayout.NORTH);
+        strengths.add(strengthsHead, BorderLayout.NORTH);
         strengths.add(tabCards, BorderLayout.CENTER);
 
         JPanel foot = clear(new FlowLayout(FlowLayout.LEFT, 8, 0));
@@ -1429,7 +1590,7 @@ public final class App {
                 DIM, Font.PLAIN, 12f));
 
         JPanel page = clear(new BorderLayout(0, 12));
-        page.add(titled("Setup", upper), BorderLayout.NORTH);
+        page.add(titled("HD Delver", upper), BorderLayout.NORTH);
         page.add(titled("Strengths", strengths), BorderLayout.CENTER);
         page.add(foot, BorderLayout.SOUTH);
 
@@ -1551,8 +1712,7 @@ public final class App {
         boolean ours = setup != null && !Settings.builtIn(setup);
         saveSetup.setEnabled(ours);
         deleteSetup.setEnabled(ours);
-        saveSetup.setToolTipText(ours ? "Keep what the sliders say now as " + setup : "The app's own setups can't be changed: Save as new keeps them as yours");
-        tieToLook.setSelected(setup != null && setup.equals(REMEMBERED.get(lookPreference(lookKey), null)));
+        saveSetup.setToolTipText(ours ? "Keep what the sliders say now as " + setup : "The app's own configs can't be changed: Save as new keeps them as yours");
     }
 
     private void chooseSetup(String name) {
@@ -1577,14 +1737,14 @@ public final class App {
     }
 
     private void saveNewSetup() {
-        String name = JOptionPane.showInputDialog(frame, "A name for this setup:", "DelverHD", JOptionPane.PLAIN_MESSAGE);
+        String name = JOptionPane.showInputDialog(frame, "A name for this config:", "DelverHD", JOptionPane.PLAIN_MESSAGE);
         if (name == null || name.trim().isEmpty()) return;
         name = name.trim();
         if (Settings.builtIn(name)) {
-            say(name + " is one of the app's own setups; choose another name.", JOptionPane.WARNING_MESSAGE);
+            say(name + " is one of the app's own configs; choose another name.", JOptionPane.WARNING_MESSAGE);
             return;
         }
-        if (Settings.savedFile(name).isFile() && JOptionPane.showConfirmDialog(frame, "There is already a setup called " + name + ". Replace it?",
+        if (Settings.savedFile(name).isFile() && JOptionPane.showConfirmDialog(frame, "There is already a config called " + name + ". Replace it?",
                 "DelverHD", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
         try {
             File file = Settings.save(name, shown());
@@ -1600,7 +1760,7 @@ public final class App {
     private void deleteSetup() {
         String setup = (String) setupBox.getSelectedItem();
         if (setup == null || Settings.builtIn(setup)) return;
-        if (JOptionPane.showConfirmDialog(frame, "Delete the setup " + setup + "? The strengths shown now stay as they are.",
+        if (JOptionPane.showConfirmDialog(frame, "Delete the config " + setup + "? The strengths shown now stay as they are.",
                 "DelverHD", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
         if (!Settings.savedFile(setup).delete()) {
             say("Couldn't delete " + Settings.savedFile(setup), JOptionPane.ERROR_MESSAGE);
@@ -1631,8 +1791,8 @@ public final class App {
                 String text = (String) java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
                         .getData(java.awt.datatransfer.DataFlavor.stringFlavor);
                 Map<String, Double> values = Settings.fromText(text);
-                if (values.isEmpty()) note("What is on the clipboard isn't a DelverHD setup.", WANTING);
-                else use(values, "the pasted setup");
+                if (values.isEmpty()) note("What is on the clipboard isn't a DelverHD config.", WANTING);
+                else use(values, "the pasted config");
             } catch (Exception none) {
                 note("There is no text on the clipboard.", WANTING);
             }
@@ -1652,7 +1812,7 @@ public final class App {
     private void exportSetup() {
         JFileChooser chooser = new JFileChooser(new File(System.getProperty("user.home")));
         String setup = (String) setupBox.getSelectedItem();
-        chooser.setSelectedFile(new File(System.getProperty("user.home"), (setup == null ? "setup" : setup) + Settings.EXTENSION));
+        chooser.setSelectedFile(new File(System.getProperty("user.home"), (setup == null ? "config" : setup) + Settings.EXTENSION));
         if (chooser.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
         try {
             Game.write(chooser.getSelectedFile(), Settings.toText(shown(), false));
@@ -1664,7 +1824,7 @@ public final class App {
 
     private void openPreset() {
         JFileChooser chooser = new JFileChooser(new File(System.getProperty("user.home")));
-        chooser.setDialogTitle("A DelverHD setup (" + Settings.EXTENSION + ")");
+        chooser.setDialogTitle("A DelverHD config (" + Settings.EXTENSION + ")");
         if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
         try {
             Map<String, Double> values = Settings.read(chooser.getSelectedFile());
@@ -1687,12 +1847,14 @@ public final class App {
 
     /** The look the game has now (Delver's own textures, or a converted pack), for the setup to go with. */
     private void refreshLook() {
-        if (lookNow == null) return;
-        Mods.Mod look = game.found() ? Mods.look(Mods.all(game, waiting)) : null;
+        if (effectsSwitch == null) return;
+        List<Mods.Mod> mods = game.found() ? Mods.all(game, waiting) : new ArrayList<Mods.Mod>();
+        Mods.Mod look = Mods.look(mods);
         lookKey = look == null ? LOOK_OWN : look.key;
         lookName = look == null ? "Delver's own textures" : look.name;
-        String tied = REMEMBERED.get(lookPreference(lookKey), null);
-        lookNow.setText("Look now: " + lookName + (tied != null ? "  (comes with " + tied + ")" : "") + ".   ");
+        Mods.Mod hd = Mods.find(mods, Game.HD_MOD);
+        effectsSwitch.setSelected(hd == null || hd.on);
+        effectsSwitch.setEnabled(game.found());
         setupButtons();
     }
 
@@ -1701,7 +1863,7 @@ public final class App {
         String tied = REMEMBERED.get(lookPreference(key == null ? LOOK_OWN : key), null);
         if (tied == null || setupBox == null) return;
         if (!Settings.builtIn(tied) && !Settings.savedFile(tied).isFile()) {
-            note("The look's setup " + tied + " is gone; choose another and tie it again.", WANTING);
+            note("The look's config " + tied + " is gone; choose another and tie it again.", WANTING);
             return;
         }
         fillSetups(tied);
@@ -1753,7 +1915,7 @@ public final class App {
             settingsNote.setForeground(GOOD);
             settingsNote.setText(setting.label + " set to " + readings.get(setting.name).getText() + "."
                     + (setupBox.getSelectedItem() != null && !Settings.builtIn((String) setupBox.getSelectedItem())
-                    ? " Save keeps it in " + setupBox.getSelectedItem() + "." : " Save as new keeps it as a setup of yours."));
+                    ? " Save keeps it in " + setupBox.getSelectedItem() + "." : " Save as new keeps it as a config of yours."));
         } catch (IOException problem) {
             settingsNote.setForeground(WANTING);
             settingsNote.setText("Not applied: " + problem.getMessage());

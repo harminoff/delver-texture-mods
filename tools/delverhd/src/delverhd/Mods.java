@@ -256,6 +256,79 @@ final class Mods {
         return reasons;
     }
 
+    /** How one mod gets along with the others: in a few words, and whether that is good, worth knowing, or a clash. */
+    static final class GetsAlong {
+        enum Kind { GOOD, NOTE, CLASH }
+
+        final Kind kind;
+        final String text;
+
+        GetsAlong(Kind kind, String text) {
+            this.kind = kind;
+            this.text = text;
+        }
+    }
+
+    /** The pictures in each mod's folder, kept while the folder is unchanged: looking through them takes a while. */
+    private static final Map<String, Object[]> PICTURES = new java.util.concurrent.ConcurrentHashMap<String, Object[]>();
+
+    @SuppressWarnings("unchecked")
+    private static Set<String> picturesKept(Mod mod) {
+        long changed = mod.folder.lastModified();
+        Object[] kept = PICTURES.get(mod.folder.getPath());
+        if (kept != null && (Long) kept[0] == changed) return (Set<String>) kept[1];
+        Set<String> found = pictures(mod.folder);
+        PICTURES.put(mod.folder.getPath(), new Object[] {changed, found});
+        return found;
+    }
+
+    /**
+     * For each mod (by key) other than HD Delver and the look: how it gets along with the mods that are on,
+     * as the game loads them (in the order of the list, a later one showing where two change the same
+     * picture). A mod that is off is judged as it would be if it were switched on.
+     */
+    static Map<String, GetsAlong> getsAlong(List<Mod> mods) {
+        Map<String, GetsAlong> along = new LinkedHashMap<String, GetsAlong>();
+        Mod look = look(mods);
+        List<Mod> active = new ArrayList<Mod>();
+        for (Mod mod : mods) {
+            if (!mod.on || mod.missing() || mod.isHd()) continue;
+            if (mod.pack && mod != look) continue;        // switched off by Play
+            if (mod.isMaps() && look != null) continue;   // switched off by Play
+            active.add(mod);
+        }
+        for (int i = 0; i < mods.size(); i++) {
+            Mod mod = mods.get(i);
+            if (mod.isLook() || mod.isHd()) continue;
+            if (mod.missing()) {
+                along.put(mod.key, new GetsAlong(GetsAlong.Kind.CLASH, "its folder is gone"));
+                continue;
+            }
+            Set<String> mine = picturesKept(mod);
+            List<String> beats = new ArrayList<String>(), beatenBy = new ArrayList<String>();
+            for (Mod other : active) {
+                if (other == mod) continue;
+                Set<String> both = new TreeSet<String>(mine);
+                both.retainAll(picturesKept(other));
+                if (both.isEmpty()) continue;
+                if (mods.indexOf(other) < i) beats.add(other.name);
+                else beatenBy.add(other.name);
+            }
+            String code = mod.code ? "; runs its own code" : "";
+            if (!beatenBy.isEmpty()) {
+                along.put(mod.key, new GetsAlong(GetsAlong.Kind.CLASH, (mod.on ? "partly hidden by " : "would be partly hidden by ")
+                        + join(beatenBy) + ", which changes the same pictures" + code));
+            } else if (!beats.isEmpty()) {
+                along.put(mod.key, new GetsAlong(GetsAlong.Kind.NOTE, (mod.on ? "shows over " : "would show over ") + join(beats)
+                        + " where both change the same pictures" + code));
+            } else {
+                along.put(mod.key, new GetsAlong(mod.code ? GetsAlong.Kind.NOTE : GetsAlong.Kind.GOOD,
+                        (mod.on ? "works with the others" : "would work with the others") + code));
+            }
+        }
+        return along;
+    }
+
     static Mod find(List<Mod> mods, String key) {
         for (Mod mod : mods) if (mod.key.equalsIgnoreCase(key)) return mod;
         return null;

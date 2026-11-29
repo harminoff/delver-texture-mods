@@ -122,9 +122,13 @@ One window that does what the scripts here do, for people who don't have a devel
 thing is done in one place: the look is chosen on Play, the effects tuned on HD settings, packs made on Texture
 packs, and the game found and set up on Setup.
 
-- **Play**: the page it opens on. Choose the look (HD Delver's effects on or off, and Delver's own textures or
-  one converted pack; only one pack can show, so choosing one puts the others away, and HD-Maps goes on only
-  with Delver's own textures, which its maps are made for) and tick the other mods, the Workshop's included.
+- **Play**: the page it opens on. Choose the look: the textures from a drop-down (Delver's own or one converted
+  pack; only one pack can show, so choosing one puts the others away, and HD-Maps goes on only with Delver's
+  own textures, which its maps are made for), and the HD config that comes with them each time they are
+  chosen ("None" keeps whatever is set). Tick the other mods, the Workshop's included; they are listed in the
+  order the game loads them (its own mods folder in name order, then the Workshop), numbered, each with how it
+  gets along with the rest: works with the others, shows over an earlier one where both change the same
+  pictures, partly hidden by a later one, runs its own code, or its folder is gone.
   It checks the set: two mods that replace the same pictures, a mod in the game's list whose folder is gone,
   mods that run their own code, an HD Delver or loader older than the app's, the HD filter not chosen. What it
   can put right, Play puts right before starting the game (through Steam when the game came from Steam).
@@ -136,16 +140,15 @@ packs, and the game found and set up on Setup.
 - **HD settings**: HD Delver's strengths, in six tabs with the most telling first: Lighting and shadows,
   Things (solid torches, items, plants, pots, arrows and bolts, fires), Water and lava, Surfaces, Air, and
   Picture. Within a tab the strengths that change the picture most come first. **Simple** shows only those;
-  **Expert** shows every strength (the app remembers which you chose).
-  At the top is the **setup**: a named set of every strength. The app comes with eight (Off, Performance,
+  **Expert** shows every strength (tabs beside the strengths' tabs; the app remembers which you chose).
+  At the top is the **HD Delver effects** switch (off shows Delver as it comes; the mod stays installed) and
+  the **config**: a named set of every strength. The app comes with eight (Off, Performance,
   Balanced, Full, Natural, Cinematic, Moody, Subtle; Full is the mod as it comes, Off every effect the sliders
   reach switched off to compare with the game's own look). Change the sliders and **Save as new...** keeps
-  them as a setup of yours, by name, in the app; **Save** keeps further changes in it, **Delete** removes it.
-  **Share...** copies a setup as one line to paste to someone (or pastes one), and exports or imports a file.
-  Your setups are small text files in a "DelverHD presets" folder in your user folder.
-  A setup can be **tied to a look**: under the setup is the look the game has now (Delver's own textures or
-  a converted pack) and "Use this setup whenever this look is chosen". Tick it, and choosing that look on
-  the Play page brings its setup with it. If HD Delver isn't installed, is older than the app, or the loader is
+  them as a config of yours, by name, in the app; **Save** keeps further changes in it, **Delete** removes it.
+  **Share...** copies a config as one line to paste to someone (or pastes one), and exports or imports a file.
+  Your configs are small text files in a "DelverHD presets" folder in your user folder. Which config comes
+  with which textures is chosen on the Play page. If HD Delver isn't installed, is older than the app, or the loader is
   missing, the page says so with a button to put it right (restarting the game first if it is running).
   Settings are written into the installed mod's shader files, so they work with or without the loader. With
   the loader, a game that is running picks a change up within a second: keep the app beside the game
