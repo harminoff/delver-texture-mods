@@ -893,6 +893,13 @@ public final class App {
         modList.repaint();
     }
 
+    private static void styleChoice(javax.swing.JRadioButton made) {
+        made.setOpaque(false);
+        made.setForeground(TEXT);
+        made.setFont(font(Font.PLAIN, 13f));
+        made.setFocusPainted(false);
+    }
+
     private Component choice(javax.swing.ButtonGroup group, String name, boolean chosen, String says, final String key) {
         javax.swing.JRadioButton made = new javax.swing.JRadioButton(name, chosen);
         made.setOpaque(false);
@@ -1151,7 +1158,7 @@ public final class App {
         JPanel page = clear(new BorderLayout(0, 12));
         page.add(upper, BorderLayout.NORTH);
         page.add(titled("Progress", scroll(packLog, FIELD)), BorderLayout.CENTER);
-        page.add(titled("Converted packs in the game (tick to switch on)", list), BorderLayout.SOUTH);
+        page.add(titled("Converted packs in the game (one shows at a time)", list), BorderLayout.SOUTH);
         return page;
     }
 
@@ -1220,23 +1227,39 @@ public final class App {
         });
     }
 
+    private javax.swing.ButtonGroup packGroup;
+
     private void refreshPacks() {
         packList.removeAll();
+        packGroup = new javax.swing.ButtonGroup();
+        // Delver's own textures is a choice too: it is how no pack is shown.
+        javax.swing.JRadioButton own = new javax.swing.JRadioButton("Delver's own textures");
+        styleChoice(own);
+        own.addActionListener(e -> chooseLook(null));
+        packGroup.add(own);
+        packList.add(own);
         File[] mods = new File(game.folder, "mods").listFiles();
         int shown = 0;
+        boolean anyOn = false;
         if (mods != null) {
             for (final File mod : mods) {
                 // The converter leaves a report in each mod it writes.
                 if (!mod.isDirectory() || !new File(mod, "mcpack2delver-report.txt").isFile()) continue;
                 final String key = "mods/" + mod.getName();
-                final JCheckBox box = tick(mod.getName(), Boolean.TRUE.equals(isOn(key)));
-                // One pack at a time, as on the Play page: ticking one puts the others away.
-                box.addActionListener(e -> chooseLook(box.isSelected() ? key : null));
-                packList.add(box);
+                // One pack at a time, as on the Play page: choosing one puts the others away.
+                javax.swing.JRadioButton one = new javax.swing.JRadioButton(mod.getName(), Boolean.TRUE.equals(isOn(key)));
+                styleChoice(one);
+                one.addActionListener(e -> chooseLook(key));
+                packGroup.add(one);
+                packList.add(one);
                 shown++;
             }
         }
-        if (shown == 0) packList.add(label("None yet.", DIM, Font.PLAIN, 12.5f));
+        for (java.util.Enumeration<javax.swing.AbstractButton> each = packGroup.getElements(); each.hasMoreElements(); ) {
+            if (each.nextElement().isSelected()) anyOn = true;
+        }
+        if (!anyOn) own.setSelected(true);
+        if (shown == 0) packList.add(label("No converted packs yet.", DIM, Font.PLAIN, 12.5f));
         packList.revalidate();
         packList.repaint();
     }

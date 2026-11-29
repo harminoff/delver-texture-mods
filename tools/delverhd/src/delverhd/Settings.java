@@ -158,7 +158,9 @@ final class Settings {
 
     /** The settings the mod only switches on or off (at their highest, on; at their lowest, off). */
     private static final String TOGGLES = "c_solidPlants c_fireFlames c_solidPots c_projectiles c_solidItems c_solidHeld"
-            + " c_solidTorches c_gridShadows c_gridModels c_contact c_horizonAO c_temporal";
+            + " c_solidTorches c_gridShadows c_gridModels c_contact c_horizonAO c_temporal"
+            // These two blend the new look with the game's half and half in between: no use but on or off.
+            + " c_lava c_falls";
 
     static {
         for (String name : TOGGLES.split(" ")) {
