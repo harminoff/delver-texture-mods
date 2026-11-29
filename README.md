@@ -130,22 +130,30 @@ One window that does what the scripts here do, for people who don't have a devel
   again, mods switched while it ran) and offers Restart Delver, which closes the game as its own close button
   would, puts the changes in and starts it again. Mods switched while the game runs wait until then, because
   the game writes its own list back as it plays.
-- **Setup**: installs the code mod loader into Delver (keeping the untouched jar as `delver.jar.original`), installs
-  the HD Delver mod, switches it on in the game's Mods list, and chooses the HD filter with post processing on. It
-  says what is and isn't in place, including when a game update has removed the loader.
-- **Minecraft texture packs**: pick a resource pack (and optionally a second one to fill its gaps), and it is
-  converted and written into the game's `mods` folder. Converted packs can be switched on and off from a list.
-- **HD settings**: a slider for each of HD Delver's strengths, and eight presets (Off, Performance, Balanced, Full,
-  Natural, Cinematic, Moody, Subtle). Off switches every effect the sliders reach off, to compare with
-  the game's own look; moving lights are still lit pixel by pixel and water still ripples smoothly. Your own can be saved (as small text files in a "DelverHD presets" folder in your
-  user folder), opened from a file, or copied and pasted as one line of text to share. Performance keeps only
-  the effects that cost little; Medium drops light passed between surfaces; High is what the mod comes with.
+- **HD settings**: HD Delver's strengths, in six tabs with the most telling first: Lighting and shadows,
+  Things (solid torches, items, plants, pots, arrows and bolts, fires), Water and lava, Surfaces, Air, and
+  Picture. Within a tab the strengths that change the picture most come first. **Simple** shows only those;
+  **Expert** shows every strength (the app remembers which you chose).
+  At the top is the **setup**: a named set of every strength. The app comes with eight (Off, Performance,
+  Balanced, Full, Natural, Cinematic, Moody, Subtle; Full is the mod as it comes, Off every effect the sliders
+  reach switched off to compare with the game's own look). Change the sliders and **Save as new...** keeps
+  them as a setup of yours, by name, in the app; **Save** keeps further changes in it, **Delete** removes it.
+  **Share...** copies a setup as one line to paste to someone (or pastes one), and exports or imports a file.
+  Your setups are small text files in a "DelverHD presets" folder in your user folder.
+  A setup can be **tied to a look**: under the setup is the look the game has now (Delver's own textures or
+  a converted pack) and "Use this setup whenever this look is chosen". Tick it, and choosing that look on
+  the Play page (or Texture packs) brings its setup with it.
   Settings are written into the installed mod's shader files, so they work with or without the loader. With
-  the loader, a game that is running picks a change up within a second: keep the app beside the game (windowed)
-  and move a slider. Without the loader a change shows the next time the game starts. They are also kept in `mods\HDDelver\hd-settings.txt`, so installing
-  the mod again doesn't lose them.
+  the loader, a game that is running picks a change up within a second: keep the app beside the game
+  (windowed) and move a slider. Without the loader a change shows the next time the game starts. They are
+  also kept in `mods\HDDelver\hd-settings.txt`, so installing the mod again doesn't lose them.
+- **Texture packs**: pick a Minecraft resource pack (and optionally a second one to fill its gaps), and it is
+  converted and written into the game's `mods` folder. Converted packs can be switched on and off from a list.
+- **Setup**: installs the code mod loader into Delver (keeping the untouched jar as `delver.jar.original`),
+  installs the HD Delver mod, switches it on in the game's Mods list, and chooses the HD filter with post
+  processing on. It says what is and isn't in place, including when a game update has removed the loader.
 
-Build it with `toolsuild-app.ps1`; that makes `dist\DelverHD\DelverHD.jar` and `DelverHD.bat`. Those two
+Build it with `tools\build-app.ps1`; that makes `dist\DelverHD\DelverHD.jar` and `DelverHD.bat`. Those two
 files are all a player needs: the jar carries the loader, the mod and the converter, and runs on the Java that
 comes with Delver, which the .bat looks for where Steam usually puts the game. None of the game's code or art
 is in it.

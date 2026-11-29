@@ -26,6 +26,10 @@ final class Settings {
         final String[] files;
         final double low, high;
         final boolean needsLoader;
+        /** Where the app shows it: which tab, in what order (most telling first), and whether in Simple too. */
+        String tab;
+        int rank;
+        boolean simple;
 
         Setting(String group, String label, String name, double low, double high, boolean needsLoader, String hint, String... files) {
             this.group = group;
@@ -62,7 +66,7 @@ final class Settings {
         add("Shade and air", "Steady shade", "c_temporal", 0, 1, true, "Shade and shadows are kept from frame to frame and blended, so they are smoother and steadier; also faster. Off works them out afresh every frame.", FILTER);
         add("Shade and air", "Shadows in torchlight", "c_shadows", 0, 1, true, "Things between a surface and a torch shade it.", FILTER);
         add("Shade and air", "Soft shadow ends", "c_flame", 0, 0.4, true, "How wide a torch's flame is: shadows are sharp where they touch and soften as they reach out, so grass casts no long spikes.", FILTER);
-        add("Shade and air", "Shadows in torchlight", "c_keepsLit", 0.6, 1, true, "How bright a place can be and still take shade and shadow: higher lets the walls round a torch show shadows; only flames keep all their light at 1.", FILTER);
+        add("Shade and air", "Shadows on bright stone", "c_keepsLit", 0.6, 1, true, "How bright a place can be and still take shade and shadow: higher lets the walls round a torch show shadows; only flames keep all their light at 1.", FILTER);
         add("Shade and air", "Shadows from the level", "c_gridShadows", 0, 1, true, "Walls, floors and ceilings cast torch shadows worked out from the level itself, tile by tile, so they stay put however you move; 0 works all shadows out from the screen.", FILTER);
         add("Shade and air", "Models in level shadows", "c_gridModels", 0, 1, true, "Columns, arches and other fixed models join the level's own shadows: torches set in niches light only what is in front of them. Models set right against a wall are left to the screen's shadows.", FILTER);
         add("Shade and air", "Contact shadows", "c_contact", 0, 1, true, "Short, soft shadows where things touch, from what is on screen: shelves, trims and what lies on them, without jagged teeth. Off brings back the older, longer screen shadows.", FILTER);
@@ -128,8 +132,52 @@ final class Settings {
         add("Monsters and items", "Living flames", "c_torchFlames", 0, 1.5, true, "Solid torches burn with a licking, flickering flame, white-hot at its heart; 0 keeps the picture's few flame pixels.", FILTER);
         add("Monsters and items", "Light from the side", "c_side", 0, 1.5, true, "Brighter towards a torch, darker away from it.", SPRITE);
         add("Monsters and items", "Soft smoke and dust", "c_soft", 0, 0.5, true, "See-through pictures fade where they meet walls and floors.", SPRITE);
-        add("Monsters and items", "Living flames", "c_flames", 0, 2, false, "Flames sway and lick upward.", "shaders/sprite-fullbrite.frag");
+        add("Monsters and items", "Swaying flame pictures", "c_flames", 0, 2, false, "Flames still drawn as pictures (fires where Living fires is off, burning monsters) sway and lick upward.", "shaders/sprite-fullbrite.frag");
         add("Monsters and items", "Rim light", "c_rim", 0, 1.5, true, "A lit outline when a torch is behind a figure.", SPRITE);
+    }
+
+    /**
+     * The app's tabs, most telling first, and what is in each in the order shown; a name marked * is shown in
+     * Simple as well as Expert. A setting left out of these goes at the end of the last tab, in Expert only.
+     */
+    static final String[] TABS = {"Lighting and shadows", "Things", "Water and lava", "Surfaces", "Air", "Picture"};
+    private static final String[] LAYOUT = {
+        "*c_shadows *c_occlusion *c_lightContrast *c_gridShadows *c_bounce c_lightColour c_torchFacing c_torchGlow c_flicker"
+            + " c_highlights c_keepsLit c_flame c_contact c_gridModels c_horizonAO c_temporal c_texelLight",
+        "*c_solidTorches *c_torchFlames *c_solidItems *c_solidPlants *c_solidPots *c_projectiles *c_fireFlames c_spriteSmooth"
+            + " c_side c_rim c_soft c_flames c_solidHeld",
+        "*c_mirror *c_lava *c_falls *c_lavaLight c_lavaScale c_lavaFlow c_lavaRelief c_bubbles c_rings c_shore c_lavaRim c_churn"
+            + " c_spray c_bedLight c_torchGlint c_waves c_offScreen c_glint",
+        "*c_depthMap *c_torchRelief *c_wet c_mapRelief c_depthShadow c_relief c_texSmooth c_upLight c_torchShine c_shine c_mapGlow"
+            + " c_ice c_frost c_slide",
+        "*c_haze *c_dust *c_mist c_shafts c_shimmer c_embers",
+        "*c_glow *c_film *c_colour *c_focus c_clarity c_corners c_motion c_smooth",
+    };
+
+    static {
+        int rank = 0;
+        for (int t = 0; t < TABS.length; t++) {
+            for (String word : LAYOUT[t].trim().split("\\s+")) {
+                Setting setting = named(word.replace("*", ""));
+                if (setting == null) continue;
+                setting.tab = TABS[t];
+                setting.rank = rank++;
+                setting.simple = word.startsWith("*");
+            }
+        }
+        for (Setting setting : ALL) {
+            if (setting.tab != null) continue;
+            setting.tab = TABS[TABS.length - 1];
+            setting.rank = rank++;
+        }
+    }
+
+    /** The settings of one tab, in the order shown. */
+    static List<Setting> inTab(String tab) {
+        List<Setting> those = new ArrayList<Setting>();
+        for (Setting setting : ALL) if (tab.equals(setting.tab)) those.add(setting);
+        java.util.Collections.sort(those, (a, b) -> Integer.compare(a.rank, b.rank));
+        return those;
     }
 
     private static void add(String group, String label, String name, double low, double high, boolean loader, String hint, String... files) {
@@ -314,6 +362,40 @@ final class Settings {
         Map<String, Double> values = fromText(Game.read(file).replaceAll("(?m)^#.*$", ""));
         if (values.isEmpty()) throw new IOException(file.getName() + " has no DelverHD settings in it");
         return values;
+    }
+
+    /** The setups saved from the app, by name, in name order. */
+    static List<String> savedNames() {
+        List<String> names = new ArrayList<String>();
+        File[] files = presetFolder().listFiles();
+        if (files != null) {
+            for (File file : files) {
+                String name = file.getName();
+                if (name.endsWith(EXTENSION)) names.add(name.substring(0, name.length() - EXTENSION.length()));
+            }
+        }
+        java.util.Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
+        return names;
+    }
+
+    static File savedFile(String name) {
+        return new File(presetFolder(), name + EXTENSION);
+    }
+
+    /** A setup by name: one of the app's own, or one saved from it. */
+    static Map<String, Double> setup(String name) throws IOException {
+        for (String own : PRESETS) if (own.equalsIgnoreCase(name)) return preset(own);
+        File file = savedFile(name);
+        if (!file.isFile()) throw new IOException("there is no setup called " + name);
+        Map<String, Double> values = new LinkedHashMap<String, Double>();
+        for (Setting setting : ALL) values.put(setting.name, shipped(setting));
+        values.putAll(read(file));
+        return values;
+    }
+
+    static boolean builtIn(String name) {
+        for (String own : PRESETS) if (own.equalsIgnoreCase(name)) return true;
+        return false;
     }
 
     static File save(String name, Map<String, Double> values) throws IOException {

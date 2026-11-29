@@ -35,6 +35,7 @@ import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
@@ -448,7 +449,8 @@ public final class App {
     // ---- The window -------------------------------------------------------------------------------
 
     private static final int STEPS = 200;
-    private static final String[] PAGES = {"Play", "Setup", "Minecraft texture packs", "HD settings"};
+    /** The pages, in the order they are used: play; tune the HD effects; make texture packs; set the game up. */
+    private static final String[] PAGES = {"Play", "HD settings", "Texture packs", "Setup"};
 
     private Game game;
     private JFrame frame;
@@ -485,7 +487,7 @@ public final class App {
 
         JPanel head = clear(new BorderLayout(0, 6));
         head.add(label("DelverHD", TEXT, Font.BOLD, 22f), BorderLayout.NORTH);
-        head.add(label("Sets Delver up for HD Delver, turns Minecraft resource packs into Delver texture mods, and tunes the HD effects.",
+        head.add(label("Plays Delver with HD Delver, tunes its effects, turns Minecraft resource packs into Delver textures, and sets the game up.",
                 DIM, Font.PLAIN, 12.5f), BorderLayout.CENTER);
         folderField = field();
         folderField.setText(game.folder.getPath());
@@ -516,9 +518,9 @@ public final class App {
 
         pages = clear(new CardLayout());
         pages.add(playPage(), "0");
-        pages.add(setupPage(), "1");
+        pages.add(settingsPage(), "1");
         pages.add(packPage(), "2");
-        pages.add(settingsPage(), "3");
+        pages.add(setupPage(), "3");
 
         root.add(top, BorderLayout.NORTH);
         root.add(pages, BorderLayout.CENTER);
@@ -702,6 +704,8 @@ public final class App {
         Mods.Mod pack = packKey == null ? null : Mods.find(mods, packKey);
         for (Map.Entry<String, Boolean> each : Mods.switchesFor(mods, pack).entrySet()) switchMod(each.getKey(), each.getValue());
         refresh();
+        // A look can bring an HD setup with it (tied on the HD settings page).
+        bringSetupFor(packKey);
     }
 
     private void refreshPlay() {
@@ -828,7 +832,7 @@ public final class App {
             refresh();
         });
         lookList.add(left(effects));
-        lookList.add(left(hint("Lighting, water, lava, ice and the rest. Tune them on the HD settings page.")));
+        lookList.add(left(hint("Lighting, water, lava, solid things and the rest. Tune them, and tie a setup to each look, on HD settings.")));
         JLabel textures = label("TEXTURES (ONE AT A TIME)", DIM, Font.BOLD, 11f);
         textures.setBorder(BorderFactory.createEmptyBorder(10, 0, 4, 0));
         lookList.add(left(textures));
@@ -1214,103 +1218,101 @@ public final class App {
     }
 
     // ---- HD settings ----------------------------------------------------------------------------------
+    //
+    // At the top, the setup: a named set of every strength, one the app comes with or one saved here, with
+    // Save, Save as new, Delete and Share beside it. Under it, the look the game has now (Delver's own
+    // textures or a converted pack) and whether this setup comes with that look whenever it is chosen. Then
+    // Simple or Expert: Simple shows only the few strengths in each tab that change the picture most. Then
+    // the strengths themselves, in tabs, the most telling tab and the most telling strength in each first.
+
+    private static final String LOOK_OWN = "own";
+    private JComboBox<String> setupBox;
+    private boolean choosingSetup;
+    private Flat saveSetup, deleteSetup, simpleButton, expertButton;
+    private JLabel lookNow;
+    private JCheckBox tieToLook;
+    private String lookKey = LOOK_OWN, lookName = "Delver's own textures";
+    private JPanel tabCards;
+    private final List<Flat> tabButtons = new ArrayList<Flat>();
+    private final Map<String, List<Component>> expertOnly = new LinkedHashMap<String, List<Component>>();
+    private boolean expert;
 
     private Component settingsPage() {
-        JPanel presets = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        for (final String name : Settings.PRESETS) {
-            presets.add(button(name, false, () -> {
-                try {
-                    use(Settings.preset(name), name);
-                } catch (IOException problem) {
-                    say(problem.getMessage(), JOptionPane.ERROR_MESSAGE);
-                }
-            }));
-        }
-        presets.add(label("   Full is what the mod comes with.", DIM, Font.PLAIN, 12.5f));
+        // The setup.
+        setupBox = new JComboBox<String>();
+        setupBox.setFont(font(Font.PLAIN, 13f));
+        setupBox.setPreferredSize(new Dimension(230, 30));
+        setupBox.addActionListener(e -> {
+            if (choosingSetup || setupBox.getSelectedItem() == null) return;
+            chooseSetup((String) setupBox.getSelectedItem());
+        });
+        saveSetup = (Flat) button("Save", false, this::saveSetup);
+        JButton saveNew = button("Save as new...", false, this::saveNewSetup);
+        deleteSetup = (Flat) button("Delete", false, this::deleteSetup);
+        final JButton share = button("Share...", false, () -> { });
+        share.addActionListener(e -> shareMenu().show(share, 0, share.getHeight()));
+        JPanel setupRow = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        setupRow.add(label("Setup", TEXT, Font.BOLD, 13f));
+        setupRow.add(setupBox);
+        setupRow.add(saveSetup);
+        setupRow.add(saveNew);
+        setupRow.add(deleteSetup);
+        setupRow.add(share);
 
-        savedRow = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        JPanel sharing = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        sharing.add(button("Save as...", false, this::savePreset));
-        sharing.add(button("Open a file...", false, this::openPreset));
-        sharing.add(button("Copy to share", false, () -> {
-            java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
-                    .setContents(new java.awt.datatransfer.StringSelection(Settings.toText(shown(), true)), null);
-            note("Copied. Paste it to someone; they press Paste shared.", GOOD);
-        }));
-        sharing.add(button("Paste shared", false, () -> {
-            try {
-                String text = (String) java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
-                        .getData(java.awt.datatransfer.DataFlavor.stringFlavor);
-                Map<String, Double> values = Settings.fromText(text);
-                if (values.isEmpty()) note("What is on the clipboard isn't a DelverHD preset.", WANTING);
-                else use(values, "the pasted preset");
-            } catch (Exception none) {
-                note("There is no text on the clipboard.", WANTING);
+        // The look it goes with.
+        lookNow = label(" ", DIM, Font.PLAIN, 12.5f);
+        tieToLook = tick("Use this setup whenever this look is chosen", false);
+        tieToLook.addActionListener(e -> {
+            String setup = (String) setupBox.getSelectedItem();
+            if (tieToLook.isSelected() && setup != null) {
+                REMEMBERED.put(lookPreference(lookKey), setup);
+                note(setup + " now comes with " + lookName + ".", GOOD);
+            } else {
+                REMEMBERED.remove(lookPreference(lookKey));
+                note(lookName + " no longer brings a setup with it.", DIM);
             }
-        }));
+        });
+        JPanel lookRow = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        lookRow.add(lookNow);
+        lookRow.add(tieToLook);
+
+        // Simple or Expert.
+        simpleButton = new Flat("Simple", false);
+        expertButton = new Flat("Expert", false);
+        simpleButton.addActionListener(e -> setExpert(false));
+        expertButton.addActionListener(e -> setExpert(true));
+        JPanel modeRow = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        modeRow.add(label("Show", TEXT, Font.BOLD, 13f));
+        modeRow.add(simpleButton);
+        modeRow.add(expertButton);
+        modeRow.add(label("  Simple shows what changes the picture most; Expert shows every strength.", DIM, Font.PLAIN, 12.5f));
+
         settingsNote = label(" ", WANTING, Font.PLAIN, 12.5f);
         JPanel rows = clear(null);
         rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
-        for (JPanel row : new JPanel[] {presets, savedRow, sharing}) {
+        for (JPanel row : new JPanel[] {setupRow, lookRow, modeRow}) {
             row.setAlignmentX(Component.LEFT_ALIGNMENT);
             rows.add(row);
-            rows.add(Box.createVerticalStrut(6));
+            rows.add(Box.createVerticalStrut(8));
         }
-        JPanel quality = clear(new BorderLayout(0, 4));
-        quality.add(rows, BorderLayout.NORTH);
-        quality.add(settingsNote, BorderLayout.SOUTH);
-        refreshSaved();
+        JPanel upper = clear(new BorderLayout(0, 4));
+        upper.add(rows, BorderLayout.NORTH);
+        upper.add(settingsNote, BorderLayout.SOUTH);
 
-        JPanel list = clear(new GridBagLayout());
-        GridBagConstraints at = new GridBagConstraints();
-        at.insets = new Insets(1, 0, 1, 12);
-        at.anchor = GridBagConstraints.WEST;
-        String group = null;
-        int line = 0;
-        for (final Settings.Setting setting : Settings.ALL) {
-            if (!setting.group.equals(group)) {
-                group = setting.group;
-                JLabel title = label(group.toUpperCase(Locale.ROOT), ACCENT_HOT, Font.BOLD, 11f);
-                title.setBorder(BorderFactory.createEmptyBorder(line == 0 ? 0 : 12, 0, 3, 0));
-                at.gridx = 0;
-                at.gridy = line++;
-                at.gridwidth = 4;
-                list.add(title, at);
-                at.gridwidth = 1;
-            }
-            JLabel name = label(setting.label + (setting.needsLoader ? " *" : ""), TEXT, Font.PLAIN, 12.5f);
-            name.setToolTipText(setting.hint);
-            final JSlider slider = slider();
-            slider.setToolTipText(setting.hint);
-            slider.setPreferredSize(new Dimension(280, 22));
-            final JLabel reading = label("", TEXT, Font.BOLD, 12.5f);
-            reading.setHorizontalAlignment(JLabel.RIGHT);
-            reading.setPreferredSize(new Dimension(52, name.getPreferredSize().height));
-            slider.addChangeListener(e -> {
-                double value = valueOf(setting, slider);
-                reading.setText(value <= 0 && setting.low <= 0 ? "off" : Settings.number(Math.round(value * 1000) / 1000.0));
-                if (!showing && !slider.getValueIsAdjusting() && applyAtOnce != null && applyAtOnce.isSelected()) applyOne(setting, value);
-            });
-            at.gridy = line++;
-            at.gridx = 0;
-            list.add(name, at);
-            at.gridx = 1;
-            list.add(slider, at);
-            at.gridx = 2;
-            list.add(reading, at);
-            at.gridx = 3;
-            at.weightx = 1;
-            list.add(label(setting.hint, DIM, Font.PLAIN, 12f), at);
-            at.weightx = 0;
-            sliders.put(setting.name, slider);
-            readings.put(setting.name, reading);
+        // The tabs.
+        JPanel tabBar = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        tabCards = clear(new CardLayout());
+        for (int t = 0; t < Settings.TABS.length; t++) {
+            final String tab = Settings.TABS[t];
+            final Flat button = new Flat(tab, false);
+            button.addActionListener(e -> showTab(tab));
+            tabButtons.add(button);
+            tabBar.add(button);
+            tabCards.add(scroll(tabList(tab), CARD), tab);
         }
-        at.gridy = line;
-        at.weighty = 1;
-        list.add(new JLabel(), at);
-        JPanel padded = new JPanel(new BorderLayout());
-        padded.setBackground(CARD);
-        padded.add(list, BorderLayout.CENTER);
+        JPanel strengths = clear(new BorderLayout(0, 10));
+        strengths.add(tabBar, BorderLayout.NORTH);
+        strengths.add(tabCards, BorderLayout.CENTER);
 
         JPanel foot = clear(new FlowLayout(FlowLayout.LEFT, 8, 0));
         foot.add(button("Apply", true, () -> {
@@ -1324,10 +1326,267 @@ public final class App {
                 DIM, Font.PLAIN, 12f));
 
         JPanel page = clear(new BorderLayout(0, 12));
-        page.add(titled("Presets", quality), BorderLayout.NORTH);
-        page.add(titled("Strengths", scroll(padded, CARD)), BorderLayout.CENTER);
+        page.add(titled("Setup", upper), BorderLayout.NORTH);
+        page.add(titled("Strengths", strengths), BorderLayout.CENTER);
         page.add(foot, BorderLayout.SOUTH);
+
+        expert = REMEMBERED.getBoolean("settings.expert", false);
+        setExpert(expert);
+        showTab(Settings.TABS[0]);
+        fillSetups(REMEMBERED.get("settings.setup", "Full"));
         return page;
+    }
+
+    /** One tab's strengths: a row each, name, slider, value and what it does. */
+    private JPanel tabList(String tab) {
+        JPanel list = clear(new GridBagLayout());
+        list.setOpaque(true);
+        list.setBackground(CARD);
+        GridBagConstraints at = new GridBagConstraints();
+        at.insets = new Insets(3, 0, 3, 12);
+        at.anchor = GridBagConstraints.WEST;
+        List<Component> hidden = new ArrayList<Component>();
+        int line = 0;
+        for (final Settings.Setting setting : Settings.inTab(tab)) {
+            JLabel name = label(setting.label + (setting.needsLoader ? " *" : ""), setting.simple ? TEXT : new Color(0xc9ccd2),
+                    setting.simple ? Font.BOLD : Font.PLAIN, 12.5f);
+            name.setToolTipText(setting.hint);
+            final JSlider slider = slider();
+            slider.setToolTipText(setting.hint);
+            slider.setPreferredSize(new Dimension(220, 22));
+            final JLabel reading = label("", TEXT, Font.BOLD, 12.5f);
+            reading.setHorizontalAlignment(JLabel.RIGHT);
+            reading.setPreferredSize(new Dimension(52, name.getPreferredSize().height));
+            slider.addChangeListener(e -> {
+                double value = valueOf(setting, slider);
+                reading.setText(value <= 0 && setting.low <= 0 ? "off" : Settings.number(Math.round(value * 1000) / 1000.0));
+                if (!showing && !slider.getValueIsAdjusting() && applyAtOnce != null && applyAtOnce.isSelected()) applyOne(setting, value);
+            });
+            // Wrapped to a width, so a long one doesn't push the page sideways.
+            JLabel says = label("<html><div style='width:250px'>" + setting.hint.replace("&", "&amp;").replace("<", "&lt;")
+                    + "</div></html>", DIM, Font.PLAIN, 12f);
+            at.gridy = line++;
+            at.gridx = 0;
+            list.add(name, at);
+            at.gridx = 1;
+            list.add(slider, at);
+            at.gridx = 2;
+            list.add(reading, at);
+            at.gridx = 3;
+            at.weightx = 1;
+            list.add(says, at);
+            at.weightx = 0;
+            sliders.put(setting.name, slider);
+            readings.put(setting.name, reading);
+            if (!setting.simple) {
+                hidden.add(name);
+                hidden.add(slider);
+                hidden.add(reading);
+                hidden.add(says);
+            }
+        }
+        expertOnly.put(tab, hidden);
+        at.gridy = line;
+        at.weighty = 1;
+        list.add(new JLabel(), at);
+        JPanel padded = new JPanel(new BorderLayout());
+        padded.setBackground(CARD);
+        padded.add(list, BorderLayout.NORTH);
+        return padded;
+    }
+
+    private void showTab(String tab) {
+        ((CardLayout) tabCards.getLayout()).show(tabCards, tab);
+        for (Flat each : tabButtons) each.setChosen(each.getText().equals(tab));
+    }
+
+    private void setExpert(boolean on) {
+        expert = on;
+        REMEMBERED.putBoolean("settings.expert", on);
+        simpleButton.setChosen(!on);
+        expertButton.setChosen(on);
+        for (List<Component> each : expertOnly.values()) for (Component c : each) c.setVisible(on);
+        if (tabCards != null) {
+            tabCards.revalidate();
+            tabCards.repaint();
+        }
+    }
+
+    /** Fills the list of setups: the app's own, then those saved here; shows the one named. */
+    private void fillSetups(String chosen) {
+        choosingSetup = true;
+        try {
+            setupBox.removeAllItems();
+            for (String own : Settings.PRESETS) setupBox.addItem(own);
+            for (String saved : Settings.savedNames()) setupBox.addItem(saved);
+            setupBox.setSelectedItem(chosen);
+            if (setupBox.getSelectedItem() == null || !chosen.equals(setupBox.getSelectedItem())) setupBox.setSelectedItem("Full");
+        } finally {
+            choosingSetup = false;
+        }
+        setupButtons();
+    }
+
+    private void setupButtons() {
+        String setup = (String) setupBox.getSelectedItem();
+        boolean ours = setup != null && !Settings.builtIn(setup);
+        saveSetup.setEnabled(ours);
+        deleteSetup.setEnabled(ours);
+        saveSetup.setToolTipText(ours ? "Keep what the sliders say now as " + setup : "The app's own setups can't be changed: Save as new keeps them as yours");
+        tieToLook.setSelected(setup != null && setup.equals(REMEMBERED.get(lookPreference(lookKey), null)));
+    }
+
+    private void chooseSetup(String name) {
+        try {
+            use(Settings.setup(name), name);
+            REMEMBERED.put("settings.setup", name);
+            setupButtons();
+        } catch (IOException problem) {
+            say(problem.getMessage(), JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void saveSetup() {
+        String setup = (String) setupBox.getSelectedItem();
+        if (setup == null || Settings.builtIn(setup)) return;
+        try {
+            Settings.save(setup, shown());
+            note("Saved " + setup + ".", GOOD);
+        } catch (IOException problem) {
+            say(problem.getMessage(), JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void saveNewSetup() {
+        String name = JOptionPane.showInputDialog(frame, "A name for this setup:", "DelverHD", JOptionPane.PLAIN_MESSAGE);
+        if (name == null || name.trim().isEmpty()) return;
+        name = name.trim();
+        if (Settings.builtIn(name)) {
+            say(name + " is one of the app's own setups; choose another name.", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        if (Settings.savedFile(name).isFile() && JOptionPane.showConfirmDialog(frame, "There is already a setup called " + name + ". Replace it?",
+                "DelverHD", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+        try {
+            File file = Settings.save(name, shown());
+            String saved = file.getName().substring(0, file.getName().length() - Settings.EXTENSION.length());
+            REMEMBERED.put("settings.setup", saved);
+            fillSetups(saved);
+            note("Saved as " + saved + ".", GOOD);
+        } catch (IOException problem) {
+            say(problem.getMessage(), JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void deleteSetup() {
+        String setup = (String) setupBox.getSelectedItem();
+        if (setup == null || Settings.builtIn(setup)) return;
+        if (JOptionPane.showConfirmDialog(frame, "Delete the setup " + setup + "? The strengths shown now stay as they are.",
+                "DelverHD", JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) return;
+        if (!Settings.savedFile(setup).delete()) {
+            say("Couldn't delete " + Settings.savedFile(setup), JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        // Looks that brought it no longer bring anything.
+        try {
+            for (String key : REMEMBERED.keys()) if (key.startsWith("look.") && setup.equals(REMEMBERED.get(key, null))) REMEMBERED.remove(key);
+        } catch (java.util.prefs.BackingStoreException ignored) {
+            // Left; choosing that look then finds no such setup and says so.
+        }
+        REMEMBERED.put("settings.setup", "Full");
+        fillSetups("Full");
+        note("Deleted " + setup + ".", DIM);
+    }
+
+    private javax.swing.JPopupMenu shareMenu() {
+        javax.swing.JPopupMenu menu = new javax.swing.JPopupMenu();
+        javax.swing.JMenuItem copy = new javax.swing.JMenuItem("Copy to share (one line to paste to someone)");
+        copy.addActionListener(e -> {
+            java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+                    .setContents(new java.awt.datatransfer.StringSelection(Settings.toText(shown(), true)), null);
+            note("Copied. Paste it to someone; they choose Share, then Paste shared.", GOOD);
+        });
+        javax.swing.JMenuItem paste = new javax.swing.JMenuItem("Paste shared");
+        paste.addActionListener(e -> {
+            try {
+                String text = (String) java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+                        .getData(java.awt.datatransfer.DataFlavor.stringFlavor);
+                Map<String, Double> values = Settings.fromText(text);
+                if (values.isEmpty()) note("What is on the clipboard isn't a DelverHD setup.", WANTING);
+                else use(values, "the pasted setup");
+            } catch (Exception none) {
+                note("There is no text on the clipboard.", WANTING);
+            }
+        });
+        javax.swing.JMenuItem export = new javax.swing.JMenuItem("Export to a file...");
+        export.addActionListener(e -> exportSetup());
+        javax.swing.JMenuItem open = new javax.swing.JMenuItem("Import a file...");
+        open.addActionListener(e -> openPreset());
+        menu.add(copy);
+        menu.add(paste);
+        menu.addSeparator();
+        menu.add(export);
+        menu.add(open);
+        return menu;
+    }
+
+    private void exportSetup() {
+        JFileChooser chooser = new JFileChooser(new File(System.getProperty("user.home")));
+        String setup = (String) setupBox.getSelectedItem();
+        chooser.setSelectedFile(new File(System.getProperty("user.home"), (setup == null ? "setup" : setup) + Settings.EXTENSION));
+        if (chooser.showSaveDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+        try {
+            Game.write(chooser.getSelectedFile(), Settings.toText(shown(), false));
+            note("Exported to " + chooser.getSelectedFile().getPath() + ".", GOOD);
+        } catch (IOException problem) {
+            say(problem.getMessage(), JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void openPreset() {
+        JFileChooser chooser = new JFileChooser(new File(System.getProperty("user.home")));
+        chooser.setDialogTitle("A DelverHD setup (" + Settings.EXTENSION + ")");
+        if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
+        try {
+            Map<String, Double> values = Settings.read(chooser.getSelectedFile());
+            String name = chooser.getSelectedFile().getName().replaceAll("\\" + Settings.EXTENSION + "$", "");
+            if (Settings.builtIn(name)) name = name + " (imported)";
+            // Kept among the setups here, so it can be chosen again and tied to a look.
+            Settings.save(name, values);
+            fillSetups(name);
+            chooseSetup(name);
+        } catch (IOException problem) {
+            say(problem.getMessage(), JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    /** Where the setup that comes with a look is remembered. */
+    private static String lookPreference(String key) {
+        String safe = "look." + key.replaceAll("[^A-Za-z0-9._-]", "_");
+        return safe.length() > 70 ? safe.substring(0, 70) : safe;
+    }
+
+    /** The look the game has now (Delver's own textures, or a converted pack), for the setup to go with. */
+    private void refreshLook() {
+        if (lookNow == null) return;
+        Mods.Mod look = game.found() ? Mods.look(Mods.all(game, waiting)) : null;
+        lookKey = look == null ? LOOK_OWN : look.key;
+        lookName = look == null ? "Delver's own textures" : look.name;
+        String tied = REMEMBERED.get(lookPreference(lookKey), null);
+        lookNow.setText("Look now: " + lookName + (tied != null ? "  (comes with " + tied + ")" : "") + ".   ");
+        setupButtons();
+    }
+
+    /** A look just chosen brings the setup tied to it, if there is one. */
+    private void bringSetupFor(String key) {
+        String tied = REMEMBERED.get(lookPreference(key == null ? LOOK_OWN : key), null);
+        if (tied == null || setupBox == null) return;
+        if (!Settings.builtIn(tied) && !Settings.savedFile(tied).isFile()) {
+            note("The look's setup " + tied + " is gone; choose another and tie it again.", WANTING);
+            return;
+        }
+        fillSetups(tied);
+        chooseSetup(tied);
     }
 
     /** What the sliders say now. */
@@ -1353,56 +1612,6 @@ public final class App {
         }
     }
 
-    private void savePreset() {
-        String name = JOptionPane.showInputDialog(frame, "A name for this preset:", "DelverHD", JOptionPane.PLAIN_MESSAGE);
-        if (name == null || name.trim().isEmpty()) return;
-        try {
-            File file = Settings.save(name, shown());
-            refreshSaved();
-            note("Saved as " + file.getPath() + ". Send that file to share it.", GOOD);
-        } catch (IOException problem) {
-            say(problem.getMessage(), JOptionPane.ERROR_MESSAGE);
-        }
-    }
-
-    private void openPreset() {
-        JFileChooser chooser = new JFileChooser(Settings.presetFolder().isDirectory() ? Settings.presetFolder() : new File(System.getProperty("user.home")));
-        chooser.setDialogTitle("A DelverHD preset (" + Settings.EXTENSION + ")");
-        if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
-        try {
-            use(Settings.read(chooser.getSelectedFile()), chooser.getSelectedFile().getName());
-        } catch (IOException problem) {
-            say(problem.getMessage(), JOptionPane.ERROR_MESSAGE);
-        }
-    }
-
-    /** A button for each preset saved from the app. */
-    private void refreshSaved() {
-        savedRow.removeAll();
-        savedRow.add(label("Yours", DIM, Font.PLAIN, 12.5f));
-        File[] files = Settings.presetFolder().listFiles();
-        int count = 0;
-        if (files != null) {
-            for (final File file : files) {
-                if (!file.getName().endsWith(Settings.EXTENSION)) continue;
-                final String name = file.getName().substring(0, file.getName().length() - Settings.EXTENSION.length());
-                Flat one = new Flat(name, false);
-                one.addActionListener(e -> {
-                    try {
-                        use(Settings.read(file), name);
-                    } catch (IOException problem) {
-                        say(problem.getMessage(), JOptionPane.ERROR_MESSAGE);
-                    }
-                });
-                savedRow.add(one);
-                count++;
-            }
-        }
-        if (count == 0) savedRow.add(label("none saved yet", DIM, Font.PLAIN, 12.5f));
-        savedRow.revalidate();
-        savedRow.repaint();
-    }
-
     private static int stepOf(Settings.Setting setting, double value) {
         int step = (int) Math.round((value - setting.low) / (setting.high - setting.low) * STEPS);
         return Math.max(0, Math.min(STEPS, step));
@@ -1423,7 +1632,9 @@ public final class App {
             Settings.apply(game, one);
             exact.put(setting.name, value);
             settingsNote.setForeground(GOOD);
-            settingsNote.setText(setting.label + " set to " + readings.get(setting.name).getText() + ".");
+            settingsNote.setText(setting.label + " set to " + readings.get(setting.name).getText() + "."
+                    + (setupBox.getSelectedItem() != null && !Settings.builtIn((String) setupBox.getSelectedItem())
+                    ? " Save keeps it in " + setupBox.getSelectedItem() + "." : " Save as new keeps it as a setup of yours."));
         } catch (IOException problem) {
             settingsNote.setForeground(WANTING);
             settingsNote.setText("Not applied: " + problem.getMessage());
@@ -1450,6 +1661,7 @@ public final class App {
     }
 
     private void refreshSettings() {
+        refreshLook();
         boolean installed = game.found() && game.hdVersion() != null;
         Map<String, Double> values = new LinkedHashMap<String, Double>();
         boolean missing = false;
@@ -1481,18 +1693,33 @@ public final class App {
         for (int i = 0; i < PAGES.length; i++) {
             final int page = i;
             SwingUtilities.invokeAndWait(() -> select(page));
-            Thread.sleep(400);
-            SwingUtilities.invokeAndWait(() -> {
-                Component all = frame.getContentPane();
-                BufferedImage picture = new BufferedImage(all.getWidth(), all.getHeight(), BufferedImage.TYPE_INT_RGB);
-                all.paint(picture.getGraphics());
-                try {
-                    ImageIO.write(picture, "png", new File(folder, "tab-" + (page + 1) + ".png"));
-                } catch (IOException problem) {
-                    System.err.println(problem);
-                }
-            });
+            picture(folder, "tab-" + (page + 1) + ".png");
         }
+        // And the HD settings in Expert, on each of its tabs.
+        final boolean was = expert;
+        SwingUtilities.invokeAndWait(() -> {
+            select(1);
+            setExpert(true);
+        });
+        for (final String tab : Settings.TABS) {
+            SwingUtilities.invokeAndWait(() -> showTab(tab));
+            picture(folder, "expert-" + tab.replaceAll("[^A-Za-z]", "") + ".png");
+        }
+        SwingUtilities.invokeAndWait(() -> setExpert(was));
         System.exit(0);
+    }
+
+    private void picture(final File folder, final String name) throws Exception {
+        Thread.sleep(400);
+        SwingUtilities.invokeAndWait(() -> {
+            Component all = frame.getContentPane();
+            BufferedImage picture = new BufferedImage(all.getWidth(), all.getHeight(), BufferedImage.TYPE_INT_RGB);
+            all.paint(picture.getGraphics());
+            try {
+                ImageIO.write(picture, "png", new File(folder, name));
+            } catch (IOException problem) {
+                System.err.println(problem);
+            }
+        });
     }
 }
