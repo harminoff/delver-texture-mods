@@ -513,14 +513,6 @@ public final class App {
         head.add(label("DelverHD", TEXT, Font.BOLD, 22f), BorderLayout.NORTH);
         head.add(label("Plays Delver with HD Delver, tunes its effects, turns Minecraft resource packs into Delver textures, and sets the game up.",
                 DIM, Font.PLAIN, 12.5f), BorderLayout.CENTER);
-        folderField = field();
-        folderField.setText(game.folder.getPath());
-        folderField.setEditable(false);
-        JPanel pick = clear(new BorderLayout(8, 0));
-        pick.add(label("Delver folder", DIM, Font.PLAIN, 12.5f), BorderLayout.WEST);
-        pick.add(folderField, BorderLayout.CENTER);
-        pick.add(button("Choose a folder...", false, this::chooseFolder), BorderLayout.EAST);
-
         JPanel bar = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
         for (int i = 0; i < PAGES.length; i++) {
             final int page = i;
@@ -537,7 +529,6 @@ public final class App {
 
         JPanel top = clear(new BorderLayout(0, 12));
         top.add(head, BorderLayout.NORTH);
-        top.add(pick, BorderLayout.CENTER);
         top.add(barRow, BorderLayout.SOUTH);
 
         pages = clear(new CardLayout());
@@ -573,7 +564,7 @@ public final class App {
         chooser.setDialogTitle("The folder that holds delver.jar");
         if (chooser.showOpenDialog(frame) != JFileChooser.APPROVE_OPTION) return;
         game = new Game(chooser.getSelectedFile());
-        folderField.setText(game.folder.getPath());
+        if (folderField != null) folderField.setText(game.folder.getPath());
         if (game.found()) REMEMBERED.put("game", game.folder.getPath());
         refresh();
     }
@@ -680,6 +671,8 @@ public final class App {
         modList.setLayout(new BoxLayout(modList, BoxLayout.Y_AXIS));
         JScrollPane looks = scroll(lookList, CARD);
         JScrollPane others = scroll(modList, CARD);
+        looks.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        others.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         JPanel choices = clear(new java.awt.GridLayout(1, 2, 12, 0));
         choices.add(titled("Look", looks));
         choices.add(titled("Other mods", others));
@@ -766,13 +759,13 @@ public final class App {
         if (state.mods == null) {
             headline.setForeground(WANTING);
             headline.setText("Delver isn't in this folder");
-            running.setText("Choose the folder that holds delver.jar, at the top.");
+            running.setText("Choose the folder that holds delver.jar (it is also on the Setup page).");
             noteList.removeAll();
             lookList.removeAll();
             modList.removeAll();
             shownMods = "";
-            playButton.setText("Play");
-            playSays.setText(" ");
+            playButton.setText("Choose the Delver folder...");
+            playSays.setText("Usually Steam\\steamapps\\common\\Delver.");
             return;
         }
         int problems = 0, fixes = 0;
@@ -870,6 +863,11 @@ public final class App {
             String when = day.format(new java.util.Date(new File(mod.folder, "mcpack2delver-report.txt").lastModified()));
             lookList.add(choice(group, mod.name, mod == look, "Minecraft pack, converted " + when + ".", mod.key));
         }
+        Flat more = new Flat("Convert a Minecraft pack...", false);
+        more.addActionListener(e -> select(2));
+        JPanel moreRow = clear(new FlowLayout(FlowLayout.LEFT, 0, 8));
+        moreRow.add(more);
+        lookList.add(left(moreRow));
 
         int shown = 0;
         for (final Mods.Mod mod : Mods.sorted(mods)) {
@@ -915,7 +913,9 @@ public final class App {
     }
 
     private static JLabel hint(String text) {
-        JLabel made = label(text, DIM, Font.PLAIN, 11.5f);
+        // Wrapped to the width of the lists on the Play page, so no words are cut off.
+        JLabel made = label("<html><div style='width:300px'>" + text.replace("&", "&amp;").replace("<", "&lt;") + "</div></html>",
+                DIM, Font.PLAIN, 11.5f);
         made.setBorder(BorderFactory.createEmptyBorder(0, 24, 4, 0));
         return made;
     }
@@ -929,7 +929,7 @@ public final class App {
     /** Play, or restart the game so it shows what is chosen here. */
     private void play() {
         if (!game.found()) {
-            say("Choose the folder that holds delver.jar first.", JOptionPane.WARNING_MESSAGE);
+            chooseFolder();
             return;
         }
         game.lookAgain();
@@ -1008,6 +1008,14 @@ public final class App {
     // ---- Setup --------------------------------------------------------------------------------------
 
     private Component setupPage() {
+        // Where the game is: chosen once, so kept here rather than over every page.
+        folderField = field();
+        folderField.setText(game.folder.getPath());
+        folderField.setEditable(false);
+        JPanel pick = clear(new BorderLayout(8, 0));
+        pick.add(folderField, BorderLayout.CENTER);
+        pick.add(button("Choose a folder...", false, this::chooseFolder), BorderLayout.EAST);
+
         factList = clear(new GridBagLayout());
 
         JPanel actions = clear(null);
@@ -1030,7 +1038,10 @@ public final class App {
 
         JPanel page = clear(new BorderLayout(0, 12));
         JPanel upper = clear(new BorderLayout(0, 12));
-        upper.add(titled("What is in place", factList), BorderLayout.NORTH);
+        JPanel where = clear(new BorderLayout(0, 12));
+        where.add(titled("Delver folder (the one that holds delver.jar)", pick), BorderLayout.NORTH);
+        where.add(titled("What is in place", factList), BorderLayout.CENTER);
+        upper.add(where, BorderLayout.NORTH);
         upper.add(titled("Do", actions), BorderLayout.CENTER);
         page.add(upper, BorderLayout.NORTH);
         page.add(titled("About the loader", about), BorderLayout.CENTER);
@@ -1125,8 +1136,8 @@ public final class App {
         packLog.setCaretColor(TEXT);
         packLog.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
         packLog.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-        packLog.setText("A Minecraft Java Edition resource pack (.zip, folder or game .jar) becomes a Delver mod that repaints\n"
-                + "walls, floors, ceilings, sprites and items. Pick the pack, then Convert and install. A pack that doesn't\n"
+        packLog.setText("A Minecraft Java Edition resource pack (.zip, folder or game .jar) becomes a Delver mod that repaints "
+                + "walls, floors, ceilings, sprites and items. Pick the pack, then Convert and install. A pack that doesn't "
                 + "cover every block can take the rest from a second pack, such as the default one.\n");
 
         packList = clear(null);
@@ -1149,16 +1160,25 @@ public final class App {
             });
         }), BorderLayout.CENTER);
         own.add(holder, BorderLayout.WEST);
-        own.add(label("Works out how each of the game's wall, floor and ceiling textures is shaped and how it shines, for HD Delver to light them by.",
-                DIM, Font.PLAIN, 12.5f), BorderLayout.CENTER);
+        own.add(words("Works out how each of the game's wall, floor and ceiling textures is shaped and how it shines, for HD Delver to light them by.",
+                DIM), BorderLayout.CENTER);
         JPanel upper = clear(new BorderLayout(0, 12));
         upper.add(titled("Convert a pack", form), BorderLayout.NORTH);
         upper.add(titled("Without a pack", own), BorderLayout.SOUTH);
 
         JPanel page = clear(new BorderLayout(0, 12));
         page.add(upper, BorderLayout.NORTH);
-        page.add(titled("Progress", scroll(packLog, FIELD)), BorderLayout.CENTER);
-        page.add(titled("Converted packs in the game (one shows at a time)", list), BorderLayout.SOUTH);
+        // Side by side under the forms, sharing what height is left: what the converter is doing, and the
+        // packs it has made.
+        packLog.setLineWrap(true);
+        packLog.setWrapStyleWord(true);
+        JScrollPane progress = scroll(packLog, FIELD);
+        progress.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        list.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        JPanel lower = clear(new java.awt.GridLayout(1, 2, 12, 0));
+        lower.add(titled("Progress", progress));
+        lower.add(titled("Your converted packs (choose one on Play)", list));
+        page.add(lower, BorderLayout.CENTER);
         return page;
     }
 
@@ -1203,6 +1223,7 @@ public final class App {
             arguments.add(size);
         }
         packLog.setText("");
+        final long started = System.currentTimeMillis() - 2000;
         work("Converting", true, () -> {
             PrintStream before = System.out;
             System.setOut(new PrintStream(new OutputStream() {
@@ -1221,47 +1242,77 @@ public final class App {
             try {
                 int result = mcpack2delver.Main.run(arguments.toArray(new String[0]));
                 if (result != 0) throw new IOException("the converter stopped; see the text in the window");
+                SwingUtilities.invokeLater(() -> offerNewPack(started));
             } finally {
                 System.setOut(before);
             }
         });
     }
 
-    private javax.swing.ButtonGroup packGroup;
-
+    /** The converted packs in the game: what each is, whether it shows now, and a way to delete it. */
     private void refreshPacks() {
         packList.removeAll();
-        packGroup = new javax.swing.ButtonGroup();
-        // Delver's own textures is a choice too: it is how no pack is shown.
-        javax.swing.JRadioButton own = new javax.swing.JRadioButton("Delver's own textures");
-        styleChoice(own);
-        own.addActionListener(e -> chooseLook(null));
-        packGroup.add(own);
-        packList.add(own);
-        File[] mods = new File(game.folder, "mods").listFiles();
+        List<Mods.Mod> mods = game.found() ? Mods.all(game, waiting) : new ArrayList<Mods.Mod>();
+        Mods.Mod look = Mods.look(mods);
+        java.text.SimpleDateFormat day = new java.text.SimpleDateFormat("d MMM yyyy");
         int shown = 0;
-        boolean anyOn = false;
-        if (mods != null) {
-            for (final File mod : mods) {
-                // The converter leaves a report in each mod it writes.
-                if (!mod.isDirectory() || !new File(mod, "mcpack2delver-report.txt").isFile()) continue;
-                final String key = "mods/" + mod.getName();
-                // One pack at a time, as on the Play page: choosing one puts the others away.
-                javax.swing.JRadioButton one = new javax.swing.JRadioButton(mod.getName(), Boolean.TRUE.equals(isOn(key)));
-                styleChoice(one);
-                one.addActionListener(e -> chooseLook(key));
-                packGroup.add(one);
-                packList.add(one);
-                shown++;
-            }
+        for (final Mods.Mod mod : Mods.sorted(mods)) {
+            if (!mod.pack || mod.missing()) continue;
+            String when = day.format(new java.util.Date(new File(mod.folder, "mcpack2delver-report.txt").lastModified()));
+            JPanel row = clear(new BorderLayout(12, 0));
+            JPanel says = clear(new BorderLayout(0, 1));
+            JLabel name = label(mod.name, TEXT, Font.PLAIN, 13f);
+            name.setToolTipText(mod.name);
+            says.add(name, BorderLayout.NORTH);
+            says.add(label("converted " + when + (mod == look ? ", showing now" : ""), mod == look ? GOOD : DIM, Font.PLAIN, 11.5f), BorderLayout.SOUTH);
+            row.add(says, BorderLayout.CENTER);
+            row.add(button("Delete", false, () -> deletePack(mod)), BorderLayout.EAST);
+            row.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 0));
+            packList.add(left(row));
+            shown++;
         }
-        for (java.util.Enumeration<javax.swing.AbstractButton> each = packGroup.getElements(); each.hasMoreElements(); ) {
-            if (each.nextElement().isSelected()) anyOn = true;
-        }
-        if (!anyOn) own.setSelected(true);
-        if (shown == 0) packList.add(label("No converted packs yet.", DIM, Font.PLAIN, 12.5f));
+        if (shown == 0) packList.add(left(label("No converted packs yet. Convert one above.", DIM, Font.PLAIN, 12.5f)));
         packList.revalidate();
         packList.repaint();
+    }
+
+    /** Deletes a converted pack's mod folder, with the game closed; Delver's own textures show if it was showing. */
+    private void deletePack(final Mods.Mod mod) {
+        int answer = JOptionPane.showConfirmDialog(frame, "Delete " + mod.name + "?\nIts folder, " + mod.folder.getPath()
+                + ", is deleted. The pack you converted it from isn't touched.", "DelverHD", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (answer != JOptionPane.OK_OPTION) return;
+        work("Deleting " + mod.name, true, () -> {
+            game.setModEnabled(mod.key, false);
+            waiting.remove(mod.key);
+            java.nio.file.Path folder = mod.folder.toPath();
+            java.util.List<java.nio.file.Path> all = new ArrayList<java.nio.file.Path>();
+            try (java.util.stream.Stream<java.nio.file.Path> walk = java.nio.file.Files.walk(folder)) {
+                walk.forEach(all::add);
+            }
+            java.util.Collections.reverse(all);   // what is inside a folder before the folder
+            for (java.nio.file.Path each : all) java.nio.file.Files.deleteIfExists(each);
+        });
+    }
+
+    /** After a pack is converted: offers to show it now. */
+    private void offerNewPack(long since) {
+        List<Mods.Mod> mods = Mods.all(game, waiting);
+        Mods.Mod newest = null;
+        long newestAt = since;
+        for (Mods.Mod mod : mods) {
+            if (!mod.pack || mod.missing()) continue;
+            long at = new File(mod.folder, "mcpack2delver-report.txt").lastModified();
+            if (at >= newestAt) {
+                newestAt = at;
+                newest = mod;
+            }
+        }
+        if (newest == null) return;
+        int answer = JOptionPane.showConfirmDialog(frame, newest.name + " is converted and in the game.\nShow it now?",
+                "DelverHD", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+        if (answer != JOptionPane.YES_OPTION) return;
+        chooseLook(newest.key);
+        select(0);
     }
 
     // ---- HD settings ----------------------------------------------------------------------------------
@@ -1335,6 +1386,11 @@ public final class App {
         modeRow.add(label("  Simple shows what changes the picture most; Expert shows every strength.", DIM, Font.PLAIN, 12.5f));
 
         settingsNote = label(" ", WANTING, Font.PLAIN, 12.5f);
+        updateHere = button("Update HD Delver", true, this::updateHd);
+        updateHere.setVisible(false);
+        JPanel noteRow = clear(new BorderLayout(12, 0));
+        noteRow.add(settingsNote, BorderLayout.CENTER);
+        noteRow.add(updateHere, BorderLayout.EAST);
         JPanel rows = clear(null);
         rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
         for (JPanel row : new JPanel[] {setupRow, lookRow, modeRow}) {
@@ -1344,7 +1400,7 @@ public final class App {
         }
         JPanel upper = clear(new BorderLayout(0, 4));
         upper.add(rows, BorderLayout.NORTH);
-        upper.add(settingsNote, BorderLayout.SOUTH);
+        upper.add(noteRow, BorderLayout.SOUTH);
 
         // The tabs.
         JPanel tabBar = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
@@ -1723,6 +1779,17 @@ public final class App {
         }
     }
 
+    private JButton updateHere;
+
+    /** Puts in what the HD settings need: at once with the game closed, or by restarting it (as Play does). */
+    private void updateHd() {
+        if (game.running() != null) {
+            play();
+            return;
+        }
+        work("Installing", true, () -> installEverything(game));
+    }
+
     private void refreshSettings() {
         refreshLook();
         boolean installed = game.found() && game.hdVersion() != null;
@@ -1744,10 +1811,14 @@ public final class App {
         for (JSlider slider : sliders.values()) slider.setEnabled(installed);
         for (Switch flip : switches.values()) flip.setEnabled(installed);
         settingsNote.setForeground(WANTING);
-        if (!installed) settingsNote.setText("HD Delver is not installed yet; install it from Setup to change these.");
-        else if (missing) settingsNote.setText("The installed HD Delver is older than this app; install it again from Setup to get every setting.");
-        else if (!game.loaderInstalled()) settingsNote.setText("The loader is not installed, so the settings marked * do nothing for now.");
+        if (!installed) settingsNote.setText("HD Delver isn't installed yet, so there is nothing to change.");
+        else if (missing) settingsNote.setText("The installed HD Delver is older than this app, so some of these are missing.");
+        else if (!game.loaderInstalled()) settingsNote.setText("The loader isn't installed, so the settings marked * do nothing for now.");
         else settingsNote.setText(" ");
+        if (updateHere != null) {
+            updateHere.setText(installed && !missing ? "Install the loader" : installed ? "Update HD Delver" : "Install HD Delver");
+            updateHere.setVisible(game.found() && (!installed || missing || !game.loaderInstalled()));
+        }
     }
 
     // ---- For checking the window without clicking through it ----------------------------------------

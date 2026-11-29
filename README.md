@@ -118,7 +118,9 @@ were made from. Maps made from the game's art stay on your PC; they are not part
 
 ## The DelverHD app
 
-One window that does what the scripts here do, for people who don't have a developer kit installed.
+One window that does what the scripts here do, for people who don't have a developer kit installed. Each
+thing is done in one place: the look is chosen on Play, the effects tuned on HD settings, packs made on Texture
+packs, and the game found and set up on Setup.
 
 - **Play**: the page it opens on. Choose the look (HD Delver's effects on or off, and Delver's own textures or
   one converted pack; only one pack can show, so choosing one puts the others away, and HD-Maps goes on only
@@ -129,7 +131,8 @@ One window that does what the scripts here do, for people who don't have a devel
   It follows the game as it runs: it knows when Delver isn't showing what is chosen (new code, a pack converted
   again, mods switched while it ran) and offers Restart Delver, which closes the game as its own close button
   would, puts the changes in and starts it again. Mods switched while the game runs wait until then, because
-  the game writes its own list back as it plays.
+  the game writes its own list back as it plays. Under the textures, "Convert a Minecraft pack..." goes to the
+  Texture packs page. When the app can't find Delver, the main button chooses its folder.
 - **HD settings**: HD Delver's strengths, in six tabs with the most telling first: Lighting and shadows,
   Things (solid torches, items, plants, pots, arrows and bolts, fires), Water and lava, Surfaces, Air, and
   Picture. Within a tab the strengths that change the picture most come first. **Simple** shows only those;
@@ -142,14 +145,17 @@ One window that does what the scripts here do, for people who don't have a devel
   Your setups are small text files in a "DelverHD presets" folder in your user folder.
   A setup can be **tied to a look**: under the setup is the look the game has now (Delver's own textures or
   a converted pack) and "Use this setup whenever this look is chosen". Tick it, and choosing that look on
-  the Play page (or Texture packs) brings its setup with it.
+  the Play page brings its setup with it. If HD Delver isn't installed, is older than the app, or the loader is
+  missing, the page says so with a button to put it right (restarting the game first if it is running).
   Settings are written into the installed mod's shader files, so they work with or without the loader. With
   the loader, a game that is running picks a change up within a second: keep the app beside the game
   (windowed) and move a slider. Without the loader a change shows the next time the game starts. They are
   also kept in `mods\HDDelver\hd-settings.txt`, so installing the mod again doesn't lose them.
 - **Texture packs**: pick a Minecraft resource pack (and optionally a second one to fill its gaps), and it is
-  converted and written into the game's `mods` folder. Converted packs can be switched on and off from a list.
-- **Setup**: installs the code mod loader into Delver (keeping the untouched jar as `delver.jar.original`),
+  converted and written into the game's `mods` folder; the app then offers to show it. "Make maps for Delver's
+  own textures" gives the game's own textures relief and shine. Your converted packs are listed with the day
+  each was made and which one shows, and each can be deleted; which one shows is chosen on Play.
+- **Setup**: the Delver folder (the one that holds delver.jar; the app finds the Steam one itself). Installs the code mod loader into Delver (keeping the untouched jar as `delver.jar.original`),
   installs the HD Delver mod, switches it on in the game's Mods list, and chooses the HD filter with post
   processing on. It says what is and isn't in place, including when a game update has removed the loader.
 
