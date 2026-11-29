@@ -63,7 +63,9 @@ Copy-Item (Join-Path $repo 'workshop\files\README.txt') $OutDir
 $app = Join-Path $OutDir 'DelverHD'
 New-Item -ItemType Directory -Force $app | Out-Null
 Copy-Item $jar $app
-Copy-Item (Join-Path $repo 'workshop\files\DelverHD\HD Delver settings.bat') $app
+# Batch files need Windows line endings, whatever git's line-ending setting made of this one.
+$bat = Get-Content -LiteralPath (Join-Path $repo 'workshop\files\DelverHD\HD Delver settings.bat')
+[IO.File]::WriteAllText((Join-Path $app 'HD Delver settings.bat'), (($bat -join "`r`n") + "`r`n"))
 if ($kept) { [IO.File]::WriteAllText((Join-Path $OutDir 'modInfo.json'), $kept) }
 
 # Checks: what must be there, what mustn't, and that the shaders build.
