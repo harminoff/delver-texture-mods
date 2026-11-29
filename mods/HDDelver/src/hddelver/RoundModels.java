@@ -291,9 +291,11 @@ final class RoundModels {
                 double a = s * Math.PI * 2.0 / SIDES;
                 float c = (float) Math.cos(a), sn = (float) Math.sin(a);
                 float x = ax + ringR[k] * sn, z = ringR[k] * c;
-                // The picture seen from the front: across it is how far across the shape this point lies.
+                // The picture seen from the front: across it is how far across the shape this point lies. Not
+                // out to the picture's edge, where the dark outline is drawn: seen from the side, that would be
+                // drawn out round the whole curve in dark bands. The outline is the shape's own edge now.
                 int row = Math.min(Math.max((int) (ringV[k] * n), top), bottom);
-                float u = (middle[row] + sn * radius[row]) / n;
+                float u = (middle[row] + sn * Math.max(radius[row] - 1.5f, radius[row] * 0.5f)) / n;
                 u = Math.min(Math.max(u, 0.5f / n), 1f - 0.5f / n);
                 float nx = sn, ny = slope, nz = c;
                 float len = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
@@ -303,7 +305,7 @@ final class RoundModels {
         for (int k = 0; k < ringCount - 1; k++) {
             for (int s = 0; s < SIDES; s++) {
                 short a = (short) (k * (SIDES + 1) + s), b = (short) (a + 1), c = (short) (a + SIDES + 1), d = (short) (c + 1);
-                indices.addAll(a, b, c, b, d, c);   // wound so the outside faces out (the game culls the back)
+                indices.addAll(a, c, b, b, c, d);   // wound so the outside faces out (the game culls the back)
             }
         }
         // The ends: flat discs, coloured from the middle of the top and bottom rows.
@@ -320,8 +322,8 @@ final class RoundModels {
             }
             for (int s = 0; s < SIDES; s++) {
                 short a = (short) (centre + 1 + s), b = (short) (a + 1);
-                if (end == 0) indices.addAll(centre, a, b);
-                else indices.addAll(centre, b, a);
+                if (end == 0) indices.addAll(centre, b, a);
+                else indices.addAll(centre, a, b);
             }
         }
         Mesh mesh = new Mesh(true, vertices.size / 8, indices.size,
