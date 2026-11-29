@@ -15,8 +15,8 @@ import java.util.regex.Pattern;
  * "const float c_name = 0.5;". The app changes those numbers in the installed mod, which works with or
  * without the code mod loader, and the game reads them the next time it starts.
  *
- * What was chosen here is also kept in the mod's folder (hd-settings.txt), so that it survives the mod
- * being installed again.
+ * What was chosen here is also kept in the game's save folder (save\hd-settings.txt), so that it survives
+ * the mod being installed again or a Workshop update; the mod reads it as the game starts.
  */
 final class Settings {
     static final String FILE = "hd-settings.txt";
@@ -252,7 +252,7 @@ final class Settings {
                     shader = Game.read(on);
                 }
                 Matcher found = line(setting.name).matcher(shader);
-                if (!found.find()) throw new IOException("the installed HD Delver has no " + setting.label + " setting; install it again from the Setup tab");
+                if (!found.find()) throw new IOException("the installed HD Delver has no " + setting.label + " setting; install it again from the Setup page");
                 shaders.put(file, shader.substring(0, found.start(2)) + number(value) + shader.substring(found.end(2)));
             }
         }
@@ -268,12 +268,26 @@ final class Settings {
             if (setting == null || Math.abs(shipped(setting) - each.getValue()) < 1e-6) continue;
             text.append(each.getKey()).append(" = ").append(number(each.getValue())).append('\n');
         }
-        Game.write(new File(game.hdFolder(), FILE), text.toString());
+        game.settingsFile().getParentFile().mkdirs();
+        Game.write(game.settingsFile(), text.toString());
+    }
+
+    /** Settings kept the old way, in the mod's own folder, move to the save folder. */
+    static void keepOldSettings(Game game) throws IOException {
+        if (game.settingsFile().isFile()) return;
+        for (File mod : new File[] {game.localHd(), game.hdFolder()}) {
+            File old = new File(mod, FILE);
+            if (!old.isFile()) continue;
+            game.settingsFile().getParentFile().mkdirs();
+            Game.write(game.settingsFile(), Game.read(old));
+            return;
+        }
     }
 
     static Map<String, Double> saved(Game game) throws IOException {
         Map<String, Double> chosen = new LinkedHashMap<String, Double>();
-        File file = new File(game.hdFolder(), FILE);
+        keepOldSettings(game);
+        File file = game.settingsFile();
         if (!file.isFile()) return chosen;
         for (String line : Game.read(file).split("\\r?\\n")) {
             int equals = line.indexOf('=');

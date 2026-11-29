@@ -98,9 +98,85 @@ public final class App {
 
     // ---- Commands ---------------------------------------------------------------------------------
 
+    /**
+     * Run by Steam, from Delver's launch options, in place of the game:
+     *   jre-x64-windows\bin\javaw.exe -jar <this jar> launch %command%
+     * Puts right what Play would (the loader, after a game update too; the HD filter; the settings, after a
+     * Workshop update too; a second copy of HD Delver switched off), makes the Start menu's "HD Delver" the
+     * first time, then starts the game as Steam asked and waits for it, so Steam knows it is running. Nothing
+     * here may keep the game from starting: what goes wrong is written to save\hd-launch.txt and the game
+     * starts anyway.
+     */
+    private static int launch(Game game, List<String> steamCommand) {
+        StringBuilder log = new StringBuilder(new java.util.Date() + "\n");
+        if (steamCommand.isEmpty()) {
+            System.err.println("launch is for Steam's launch options: ... launch %command%");
+            return 2;
+        }
+        // The game is the one Steam is starting: the folder of the program it names, else the folder Steam
+        // starts it in.
+        File named = new File(steamCommand.get(0)).getAbsoluteFile().toPath().normalize().toFile().getParentFile();
+        File here = new File("").getAbsoluteFile();
+        if (named != null && new Game(named).found()) game = new Game(named);
+        else if (new Game(here).found()) game = new Game(here);
+        try {
+            prepare(game, new LinkedHashMap<String, Boolean>());
+            log.append(status(game)).append('\n');
+        } catch (Throwable problem) {
+            log.append("Could not set the game up: ").append(problem).append('\n');
+        }
+        try {
+            makeShortcut(game);
+        } catch (Throwable problem) {
+            log.append("No Start menu entry: ").append(problem).append('\n');
+        }
+        try {
+            game.settingsFile().getParentFile().mkdirs();
+            Game.write(new File(game.settingsFile().getParentFile(), "hd-launch.txt"), log.toString());
+        } catch (Throwable unwritable) {
+            // The game starts all the same.
+        }
+        try {
+            Process started = new ProcessBuilder(steamCommand).directory(game.folder).inheritIO().start();
+            return started.waitFor();
+        } catch (Throwable problem) {
+            System.err.println("Could not start " + steamCommand + ": " + problem);
+            return 1;
+        }
+    }
+
+    /**
+     * The Start menu's "HD Delver", opening this app for this game, made once (on Windows). With HD Delver
+     * from the Workshop, this is how players find its settings without going into Steam's folders.
+     */
+    private static void makeShortcut(Game game) throws Exception {
+        if (!System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win")) return;
+        if (System.getenv("HDDELVER_NO_SHORTCUT") != null) return;   // for testing
+        String appData = System.getenv("APPDATA");
+        if (appData == null) return;
+        File menu = new File(appData, "Microsoft\\Windows\\Start Menu\\Programs");
+        File link = new File(menu, "HD Delver.lnk");
+        if (link.isFile()) return;
+        File jar = new File(App.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        File javaw = new File(game.folder, "jre-x64-windows\\bin\\javaw.exe");
+        if (!javaw.isFile() || !jar.isFile()) return;
+        String script = "$s = (New-Object -ComObject WScript.Shell).CreateShortcut('" + link.getPath().replace("'", "''") + "');"
+                + "$s.TargetPath = '" + javaw.getPath().replace("'", "''") + "';"
+                + "$s.Arguments = '-jar \"" + jar.getPath().replace("'", "''") + "\" --game \"" + game.folder.getAbsolutePath().replace("'", "''") + "\"';"
+                + "$s.WorkingDirectory = '" + jar.getParentFile().getPath().replace("'", "''") + "';"
+                + "$s.Description = 'HD Delver: settings, texture packs and setup for Delver';"
+                + "$s.Save()";
+        String encoded = java.util.Base64.getEncoder().encodeToString(script.getBytes("UTF-16LE"));
+        Process made = new ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded).redirectErrorStream(true).start();
+        made.getOutputStream().close();
+        made.waitFor();
+    }
+
     private static int command(Game game, List<String> words) {
         try {
             String what = words.get(0);
+            // From Steam's launch options: finds the game itself, and starts it whatever else happens.
+            if (what.equals("launch")) return launch(game, words.subList(1, words.size()));
             if (!game.found()) {
                 System.err.println("Delver is not in " + game.folder + " (pass --game <folder>)");
                 return 2;
@@ -174,7 +250,7 @@ public final class App {
     static void installEverything(Game game) throws IOException {
         game.installLoader();
         game.installHd();
-        game.setModEnabled(Game.HD_MOD, true);
+        game.setModEnabled(game.hdKey(), true);
         game.chooseFilter();
     }
 
@@ -200,11 +276,13 @@ public final class App {
         facts.add(new Fact("Code mod loader", loader ? "installed"
                 : game.backup().isFile() ? "not installed (an update or Steam's verify has removed it)" : "not installed", loader));
         String version = game.hdVersion();
-        boolean same = version != null && version.equals(Game.payloadVersion());
+        boolean workshop = game.hdFromWorkshop();
+        boolean same = version != null && (workshop || version.equals(Game.payloadVersion()));
         facts.add(new Fact("HD Delver mod", version == null ? "not installed"
+                : workshop ? "from the Steam Workshop (" + version + ")"
                 : same ? "installed, same as this app's (" + version + ")"
                 : "installed, but " + version + "; this app has " + Game.payloadVersion(), same));
-        boolean on = version != null && game.modEnabled(Game.HD_MOD);
+        boolean on = version != null && game.modEnabled(game.hdKey());
         facts.add(new Fact("Switched on in the game's Mods list", on ? "yes" : "no", on));
         facts.add(new Fact("Post processing on with the HD filter", game.filterChosen() ? "yes" : "no", game.filterChosen()));
         boolean running = game.running() != null;
@@ -1161,11 +1239,13 @@ public final class App {
             game.setModEnabled(each.getKey(), each.getValue());
         }
         for (Mods.Mod mod : mods) if (mod.on && mod.missing()) game.setModEnabled(mod.key, false);
-        Mods.Mod hd = Mods.find(mods, Game.HD_MOD);
+        Mods.Mod hd = Mods.find(mods, game.hdKey());
         if (hd == null || hd.on) {
             if (!game.loaderCurrent()) game.installLoader();
-            if (!Game.payloadVersion().equals(game.hdVersion())) game.installHd();
-            game.setModEnabled(Game.HD_MOD, true);
+            // A Workshop copy is Steam's to update; it only needs a copy in the mods folder switched off and
+            // the settings written into it again (a Workshop update puts back the files as shipped).
+            if (game.hdFromWorkshop() || !Game.payloadVersion().equals(game.hdVersion())) game.installHd();
+            game.setModEnabled(game.hdKey(), true);
             if (!game.filterChosen()) game.chooseFilter();
         }
     }
@@ -1523,7 +1603,7 @@ public final class App {
         // HD Delver's effects, on or off: the mod stays installed either way.
         effectsSwitch = new Switch();
         effectsSwitch.addActionListener(e -> {
-            switchMod(Game.HD_MOD, effectsSwitch.isSelected());
+            switchMod(game.hdKey(), effectsSwitch.isSelected());
             refresh();
         });
         JPanel effectsRow = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
@@ -1852,7 +1932,7 @@ public final class App {
         Mods.Mod look = Mods.look(mods);
         lookKey = look == null ? LOOK_OWN : look.key;
         lookName = look == null ? "Delver's own textures" : look.name;
-        Mods.Mod hd = Mods.find(mods, Game.HD_MOD);
+        Mods.Mod hd = Mods.find(mods, game.hdKey());
         effectsSwitch.setSelected(hd == null || hd.on);
         effectsSwitch.setEnabled(game.found());
         setupButtons();

@@ -44,7 +44,7 @@ final class Mods {
         }
 
         boolean isHd() {
-            return key.equals(Game.HD_MOD);
+            return key.equals(Game.HD_MOD) || Game.isHdFolder(folder);
         }
 
         boolean isMaps() {
@@ -166,12 +166,18 @@ final class Mods {
     /** What is wrong, or worth knowing, with the mods as they would be switched on. */
     static List<Note> check(Game game, List<Mod> mods) {
         List<Note> notes = new ArrayList<Note>();
-        Mod hd = find(mods, Game.HD_MOD);
+        Mod hd = find(mods, game.hdKey());
         boolean hdOn = hd == null || hd.on;   // not installed yet: Play installs it
+        if (game.hdFromWorkshop()) {
+            Mod local = find(mods, Game.HD_MOD);
+            if (local != null && local.on && !local.missing()) {
+                notes.add(new Note(Kind.FIX, "HD Delver is in the mods folder as well as from the Workshop; both would run. Play switches the mods folder's off."));
+            }
+        }
         if (hdOn) {
             String version = game.hdVersion();
             if (version == null) notes.add(new Note(Kind.FIX, "HD Delver isn't installed yet. Play installs it."));
-            else if (!version.equals(Game.payloadVersion())) {
+            else if (!game.hdFromWorkshop() && !version.equals(Game.payloadVersion())) {
                 notes.add(new Note(Kind.FIX, "The HD Delver in the game is an older build than this app's. Play updates it, keeping your settings."));
             }
             if (!game.loaderInstalled()) {
@@ -239,9 +245,9 @@ final class Mods {
     static List<String> restartReasons(Game game, List<Mod> mods, long started, boolean waiting) {
         List<String> reasons = new ArrayList<String>();
         if (waiting) reasons.add("your mod choices are waiting for it");
-        Mod hd = find(mods, Game.HD_MOD);
+        Mod hd = find(mods, game.hdKey());
         boolean hdOn = hd == null || hd.on;
-        if (hdOn && (game.hdVersion() == null || !game.hdVersion().equals(Game.payloadVersion()))) reasons.add("HD Delver needs updating");
+        if (hdOn && (game.hdVersion() == null || (!game.hdFromWorkshop() && !game.hdVersion().equals(Game.payloadVersion())))) reasons.add("HD Delver needs updating");
         else if (hdOn && newest(new File(game.hdFolder(), "java")) > started) reasons.add("HD Delver's code was updated");
         if (hdOn && !game.loaderCurrent()) reasons.add("the code mod loader needs installing");
         else if (game.jar().lastModified() > started) reasons.add("the code mod loader changed");

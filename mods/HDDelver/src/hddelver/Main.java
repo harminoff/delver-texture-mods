@@ -81,6 +81,13 @@ public final class Main implements Runnable {
 
     @Override
     public void run() {
+        // HD Delver in the mods folder and from the Workshop, both switched on, would both start: only the first
+        // does. (The DelverHD app switches the mods folder's copy off when there is a Workshop one.)
+        if (System.getProperty("hddelver.started") != null) {
+            System.out.println("[HD Delver] another copy of HD Delver is already running; this one stays off");
+            return;
+        }
+        System.setProperty("hddelver.started", "1");
         allowMoreLights();
         if (testLevel != null) BaseScreen.splashScreenInfo.backgroundLevel = testLevel;
         // Mods are loaded before or just as the game's window opens; wait until there is one.
@@ -303,6 +310,43 @@ public final class Main implements Runnable {
     // ---- Settings changed while the game runs ------------------------------------------------------
 
     private java.io.File shaderFolder;
+
+    /**
+     * The strengths chosen in the DelverHD app, kept in the game's save folder (save\hd-settings.txt), written
+     * into this copy's shader files if they differ, once, as the game starts. A Workshop update puts the files
+     * back as shipped; this puts the player's choices back. The shaders are then rebuilt as for any change.
+     */
+    private void applySavedSettings() {
+        try {
+            java.io.File kept = new java.io.File("save", "hd-settings.txt");
+            if (!kept.isFile()) return;
+            java.util.Map<String, String> chosen = new java.util.LinkedHashMap<String, String>();
+            for (String line : new String(java.nio.file.Files.readAllBytes(kept.toPath()), "UTF-8").split("\r?\n")) {
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("^\\s*(c_\\w+)\\s*=\\s*([0-9.]+)\\s*$").matcher(line);
+                if (m.find()) chosen.put(m.group(1), m.group(2));
+            }
+            if (chosen.isEmpty()) return;
+            int changed = 0;
+            for (java.io.File file : shaderFiles()) {
+                String text = new String(java.nio.file.Files.readAllBytes(file.toPath()), "UTF-8");
+                String was = text;
+                for (java.util.Map.Entry<String, String> each : chosen.entrySet()) {
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("(const\\s+float\\s+" + each.getKey() + "\\s*=\\s*)([0-9.]+)(\\s*;)").matcher(text);
+                    if (m.find() && !m.group(2).equals(each.getValue())
+                            && Math.abs(Float.parseFloat(m.group(2)) - Float.parseFloat(each.getValue())) > 1e-6f) {
+                        text = text.substring(0, m.start(2)) + each.getValue() + text.substring(m.end(2));
+                    }
+                }
+                if (!text.equals(was)) {
+                    java.nio.file.Files.write(file.toPath(), text.getBytes("UTF-8"));
+                    changed++;
+                }
+            }
+            if (changed > 0) System.out.println("[HD Delver] your settings put back into " + changed + " shader file(s)");
+        } catch (Throwable problem) {
+            System.out.println("[HD Delver] your saved settings couldn't be put back: " + problem);
+        }
+    }
     private int reloadTick;
     /** Each of the mod's shader files: when it was last changed, and its text as the game is using it. */
     private final java.util.Map<String, Long> shaderTimes = new java.util.HashMap<String, Long>();
@@ -327,6 +371,7 @@ public final class Main implements Runnable {
                 shaderTimes.put(file.getName(), file.lastModified());
                 shaderTexts.put(file.getName(), shaderText(file));
             }
+            applySavedSettings();
             return;
         }
         java.util.Map<String, String> newer = new java.util.HashMap<String, String>();   // text in use -> text on disk

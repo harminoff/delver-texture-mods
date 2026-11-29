@@ -50,8 +50,63 @@ final class Game {
         return new File(folder, "delver.jar.original");
     }
 
+    /**
+     * The HD Delver the game uses: a copy subscribed to on the Steam Workshop if there is one (Steam keeps it,
+     * and the game loads it after its own mods folder), otherwise the one in the mods folder.
+     */
     File hdFolder() {
+        File shared = workshopHd();
+        return shared != null ? shared : localHd();
+    }
+
+    /** The copy in the game's own mods folder, whether or not there is a Workshop one. */
+    File localHd() {
         return new File(folder, "mods/HDDelver");
+    }
+
+    /** How the game's list of mods names the HD Delver in use: "mods/HDDelver", or a Workshop copy's folder. */
+    String hdKey() {
+        File shared = workshopHd();
+        return shared != null ? shared.getPath() : HD_MOD;
+    }
+
+    boolean hdFromWorkshop() {
+        return workshopHd() != null;
+    }
+
+    /** A folder is HD Delver if it holds its code. */
+    static boolean isHdFolder(File mod) {
+        return new File(mod, "java/hddelver/Main.class").isFile();
+    }
+
+    private File workshopSeen;
+    private long workshopAt;
+
+    /** The Workshop copy of HD Delver, or null; looked for again every few seconds. */
+    synchronized File workshopHd() {
+        if (System.currentTimeMillis() - workshopAt < 3000) return workshopSeen;
+        workshopAt = System.currentTimeMillis();
+        workshopSeen = null;
+        File shared = workshopFolder();
+        File[] items = shared == null ? null : shared.listFiles();
+        if (items != null) {
+            Arrays.sort(items);
+            for (File item : items) {
+                if (item.isDirectory() && isHdFolder(item)) {
+                    workshopSeen = item;
+                    break;
+                }
+            }
+        }
+        return workshopSeen;
+    }
+
+    /**
+     * Where the strengths chosen in the app are kept: the game's save folder, which neither reinstalling the
+     * mod nor a Workshop update touches. The mod reads it too, as the game starts.
+     */
+    File settingsFile() {
+        return new File(folder, "save" + File.separator + "hd-settings.txt");
     }
 
     // ---- The game as it runs -------------------------------------------------------------------------
@@ -172,7 +227,7 @@ final class Game {
     /** Where Steam keeps the Workshop mods for this copy, or null. */
     File workshopFolder() {
         String id = steamId();
-        File common = folder.getAbsoluteFile().getParentFile();
+        File common = folder.getAbsoluteFile().toPath().normalize().toFile().getParentFile();
         if (id == null || common == null || common.getParentFile() == null) return null;
         File shared = new File(common.getParentFile(), "workshop" + File.separator + "content" + File.separator + id);
         return shared.isDirectory() ? shared : null;
@@ -314,21 +369,26 @@ final class Game {
         }
     }
 
-    /** Puts the app's copy of the mod in place, keeping the settings chosen in this app. */
+    /**
+     * Puts the app's copy of the mod in place, keeping the settings chosen in this app. With a Workshop copy
+     * subscribed, that is the one used: nothing is put in the mods folder, a copy already there is switched
+     * off (two copies would both run), and the settings are written into the Workshop copy.
+     */
     void installHd() throws IOException {
-        File mod = hdFolder();
-        File kept = new File(mod, Settings.FILE);
-        String chosen = kept.isFile() ? read(kept) : null;
-        delete(mod);
-        Payload.extract("HDDelver/", mod);
-        if (chosen != null) {
-            write(kept, chosen);
-            Settings.applySaved(this);
+        Settings.keepOldSettings(this);
+        if (hdFromWorkshop()) {
+            if (localHd().isDirectory()) setModEnabled(HD_MOD, false);
+        } else {
+            File mod = localHd();
+            delete(mod);
+            Payload.extract("HDDelver/", mod);
         }
+        Settings.applySaved(this);
     }
 
+    /** Removes the copy in the mods folder (a Workshop copy is removed by unsubscribing from it). */
     void removeHd() throws IOException {
-        delete(hdFolder());
+        delete(localHd());
     }
 
     private static void delete(File file) throws IOException {

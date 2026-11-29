@@ -1,0 +1,40 @@
+[h1]HD Delver[/h1]
+
+Light, shadow, water, lava and solid things for Delver.
+
+[list]
+[*]Torchlight that casts real shadows from the level, the things in it and the monsters, shade where surfaces meet, light passed between surfaces
+[*]Water that mirrors the room, ripples and falls; molten lava under drifting crust, pouring down its falls
+[*]Solid torches, items, pots, plants, arrows and bolts in place of flat pictures; living flames; lightning and spell beams; soft dust and smoke
+[*]Haze, dust, mist, glow and film-like colour
+[*]Every effect adjustable, with configs to save and share, and Minecraft texture packs made into Delver ones
+[/list]
+
+[h2]Getting started[/h2]
+
+[b]Shaders only:[/b] in Delver, [i]Options > Graphics > Post Filter: HD[/i]. That's all for the filter, water, lava and lighting.
+
+[b]Everything (recommended), one line, once:[/b] in Steam, right-click Delver > [i]Properties > General > Launch Options[/i], and paste:
+
+[code]jre-x64-windows\bin\javaw.exe -jar ..\..\workshop\content\249630\ITEMID\DelverHD\DelverHD.jar launch %command%[/code]
+
+Then start Delver as usual. Each time, HD Delver checks in a moment that it is set up (and puts it right after a Delver update or a Workshop update), then starts the game. The first time it also adds [b]HD Delver[/b] to your Start menu: that opens the settings.
+
+This works when Delver and its Workshop items are in the same Steam library, which is where Steam puts them.
+
+[h2]What the setup does[/h2]
+
+The code half of HD Delver is Java, which Delver only runs with a [b]code mod loader[/b]: two small files added to delver.jar, with the untouched jar kept beside it as delver.jar.original. With it in, any mod you switch on that has a "java" folder runs code with the same access to your PC as the game, so switch on only mods you trust.
+
+To undo it: [b]HD Delver[/b] in the Start menu > Setup > Remove the loader, and take the line out of Delver's launch options.
+
+[h2]Settings[/h2]
+
+[b]HD Delver[/b] in the Start menu (or [i]HD Delver settings.bat[/i] in this item's DelverHD folder) opens the settings: every effect in tabs, Simple or Expert, configs to save and share, and texture packs. Changes show in a running game within a second. Your settings are kept in Delver's save folder, so updates don't lose them.
+
+[h2]Notes[/h2]
+[list]
+[*]Windows. The setup line uses the Java that comes with Delver on Windows.
+[*]If you also have HD Delver in Delver's own mods folder, the setup switches that copy off so only one runs.
+[*]If something doesn't look right, save\hd-launch.txt in Delver's folder says what the setup did last.
+[/list]
