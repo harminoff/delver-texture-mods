@@ -73,9 +73,12 @@ final class ItemModels {
             }
             if (age-- <= 0) {
                 age = 30;
+                stillAbout.clear();
                 take(now.entities);
                 take(now.non_collidable_entities);
                 take(now.static_entities);
+                // Picked up (or otherwise gone from the level) but still "active": no longer lying about.
+                lying.keySet().retainAll(stillAbout);
             }
         } catch (Throwable problem) {
             failed = true;
@@ -83,10 +86,13 @@ final class ItemModels {
         }
     }
 
+    private final java.util.Set<Item> stillAbout = java.util.Collections.newSetFromMap(new IdentityHashMap<Item, Boolean>());
+
     private void take(Array<Entity> list) {
         if (list == null) return;
         for (int i = 0; i < list.size; i++) {
             Entity entity = list.get(i);
+            if (entity instanceof Item) stillAbout.add((Item) entity);
             if (!(entity instanceof Item) || lying.containsKey(entity)) continue;
             // Arrows and thrown things point the way they fly: ProjectileModels makes those.
             if (entity instanceof com.interrupt.dungeoneer.entities.projectiles.Missile) continue;
@@ -142,7 +148,7 @@ final class ItemModels {
                     Map.Entry<Item, Swap> entry = each.next();
                     Item item = entry.getKey();
                     Swap swap = entry.getValue();
-                    if (!item.isActive || item.tex != swap.tex || hasOwnModel(item)) {
+                    if (!item.isActive || item.tex != swap.tex || hasOwnModel(item) || carried(item)) {
                         each.remove();   // gone, picked up, or changed: found again if it is still about
                         continue;
                     }
@@ -162,6 +168,17 @@ final class ItemModels {
             drawEnds();
             System.out.println("[HD Delver] items stay flat: " + problem);
         }
+    }
+
+    /**
+     * Whether the player has the item: held or in the inventory. A thing picked up stays "active", and the
+     * game draws the one in the hand as a model whenever its drawing is one: lying about, it is not.
+     */
+    private static boolean carried(Item item) {
+        Player player = Game.instance != null ? Game.instance.player : null;
+        if (player == null) return false;
+        if (player.GetHeldItem() == item) return true;
+        return player.inventory != null && player.inventory.contains(item, true);
     }
 
     /** The item in the hand, if any, posed as the game poses its picture. */

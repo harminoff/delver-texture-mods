@@ -59,6 +59,7 @@ final class ProjectileModels {
 
     private final Map<String, Made> made = new HashMap<String, Made>();
     private final Map<Missile, Swap> missiles = new IdentityHashMap<Missile, Swap>();
+    private final java.util.Set<Missile> missilesAbout = java.util.Collections.newSetFromMap(new IdentityHashMap<Missile, Boolean>());
     private final Array<Projectile> magic = new Array<Projectile>();
     private final Array<Projectile> hidden = new Array<Projectile>();
     /** Each bolt seen last frame, and where it was and its colour: one gone since has hit something. */
@@ -96,9 +97,12 @@ final class ProjectileModels {
                 return;
             }
             // Every frame: things in flight come and go quickly.
+            missilesAbout.clear();
             take(now.entities);
             take(now.non_collidable_entities);
             take(now.static_entities);
+            // Picked up (or otherwise gone from the level) but still "active": left alone.
+            missiles.keySet().retainAll(missilesAbout);
             // A bolt seen last frame and gone now (the game puts out a bolt that hits) bursts where it was.
             seenBolts.clear();
             for (int i = 0; i < magic.size; i++) seenBolts.add(magic.get(i));
@@ -125,6 +129,7 @@ final class ProjectileModels {
             if (!entity.isActive) continue;
             if (entity instanceof Missile) {
                 Missile missile = (Missile) entity;
+                missilesAbout.add(missile);
                 if (missiles.containsKey(missile)) continue;
                 repair(missile);
                 if (!(missile.drawable instanceof DrawableBeam)) continue;   // the game, or a mod, gave it a model

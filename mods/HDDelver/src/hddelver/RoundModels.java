@@ -322,8 +322,9 @@ final class RoundModels {
             }
             for (int s = 0; s < SIDES; s++) {
                 short a = (short) (centre + 1 + s), b = (short) (a + 1);
-                if (end == 0) indices.addAll(centre, b, a);
-                else indices.addAll(centre, a, b);
+                // The top faces up and the bottom down (the game culls faces turned away).
+                if (end == 0) indices.addAll(centre, a, b);
+                else indices.addAll(centre, b, a);
             }
         }
         Mesh mesh = new Mesh(true, vertices.size / 8, indices.size,
