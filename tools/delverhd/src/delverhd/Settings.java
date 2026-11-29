@@ -30,6 +30,8 @@ final class Settings {
         String tab;
         int rank;
         boolean simple;
+        /** On or off, nothing between: the mod only asks whether it is on. Shown as a switch. */
+        boolean toggle;
 
         Setting(String group, String label, String name, double low, double high, boolean needsLoader, String hint, String... files) {
             this.group = group;
@@ -154,7 +156,15 @@ final class Settings {
         "*c_glow *c_film *c_colour *c_focus c_clarity c_corners c_motion c_smooth",
     };
 
+    /** The settings the mod only switches on or off (at their highest, on; at their lowest, off). */
+    private static final String TOGGLES = "c_solidPlants c_fireFlames c_solidPots c_projectiles c_solidItems c_solidHeld"
+            + " c_solidTorches c_gridShadows c_gridModels c_contact c_horizonAO c_temporal";
+
     static {
+        for (String name : TOGGLES.split(" ")) {
+            Setting setting = named(name);
+            if (setting != null) setting.toggle = true;
+        }
         int rank = 0;
         for (int t = 0; t < TABS.length; t++) {
             for (String word : LAYOUT[t].trim().split("\\s+")) {

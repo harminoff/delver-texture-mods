@@ -446,6 +446,29 @@ public final class App {
         return made;
     }
 
+    /** An on/off switch: a pill, the accent colour with its knob to the right when on, grey to the left when off. */
+    private static final class Switch extends JCheckBox {
+        Switch() {
+            setOpaque(false);
+            setFocusPainted(false);
+            setBorderPainted(false);
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            setPreferredSize(new Dimension(40, 22));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g0) {
+            Graphics2D g = smooth(g0);
+            int w = 36, h = 18, y = (getHeight() - h) / 2;
+            boolean on = isSelected();
+            g.setColor(!isEnabled() ? new Color(0x2c3038) : on ? ACCENT : LINE);
+            g.fillRoundRect(0, y, w, h, h, h);
+            g.setColor(isEnabled() ? TEXT : new Color(0x6c727d));
+            g.fillOval(on ? w - h + 2 : 2, y + 2, h - 4, h - 4);
+            g.dispose();
+        }
+    }
+
     // ---- The window -------------------------------------------------------------------------------
 
     private static final int STEPS = 200;
@@ -469,6 +492,7 @@ public final class App {
     private JCheckBox applyAtOnce;
     private boolean showing;
     private final Map<String, JSlider> sliders = new LinkedHashMap<String, JSlider>();
+    private final Map<String, Switch> switches = new LinkedHashMap<String, Switch>();
     private final Map<String, JLabel> readings = new LinkedHashMap<String, JLabel>();
     private final List<JButton> buttons = new ArrayList<JButton>();
     /** The exact value each slider was last set to; a slider left where it was put keeps it. */
@@ -1357,19 +1381,35 @@ public final class App {
             final JLabel reading = label("", TEXT, Font.BOLD, 12.5f);
             reading.setHorizontalAlignment(JLabel.RIGHT);
             reading.setPreferredSize(new Dimension(52, name.getPreferredSize().height));
+            // On or off only: a switch in the slider's place. The slider is still what holds the value (it isn't
+            // shown); the switch moves it to one end or the other.
+            final Switch flip = setting.toggle ? new Switch() : null;
+            if (flip != null) {
+                flip.setToolTipText(setting.hint);
+                flip.addActionListener(e -> slider.setValue(flip.isSelected() ? STEPS : 0));
+                switches.put(setting.name, flip);
+            }
             slider.addChangeListener(e -> {
                 double value = valueOf(setting, slider);
-                reading.setText(value <= 0 && setting.low <= 0 ? "off" : Settings.number(Math.round(value * 1000) / 1000.0));
+                if (flip != null) {
+                    boolean on = value > (setting.low + setting.high) * 0.5;
+                    if (flip.isSelected() != on) flip.setSelected(on);
+                    reading.setText(on ? "on" : "off");
+                } else {
+                    reading.setText(value <= 0 && setting.low <= 0 ? "off" : Settings.number(Math.round(value * 1000) / 1000.0));
+                }
                 if (!showing && !slider.getValueIsAdjusting() && applyAtOnce != null && applyAtOnce.isSelected()) applyOne(setting, value);
             });
             // Wrapped to a width, so a long one doesn't push the page sideways.
-            JLabel says = label("<html><div style='width:250px'>" + setting.hint.replace("&", "&amp;").replace("<", "&lt;")
+            // A switch has no 0: its hint says "off" where a slider's says "0".
+            String hint = setting.toggle ? setting.hint.replace("; 0 ", "; off ") : setting.hint;
+            JLabel says = label("<html><div style='width:250px'>" + hint.replace("&", "&amp;").replace("<", "&lt;")
                     + "</div></html>", DIM, Font.PLAIN, 12f);
             at.gridy = line++;
             at.gridx = 0;
             list.add(name, at);
             at.gridx = 1;
-            list.add(slider, at);
+            list.add(flip != null ? flip : slider, at);
             at.gridx = 2;
             list.add(reading, at);
             at.gridx = 3;
@@ -1380,7 +1420,7 @@ public final class App {
             readings.put(setting.name, reading);
             if (!setting.simple) {
                 hidden.add(name);
-                hidden.add(slider);
+                hidden.add(flip != null ? flip : slider);
                 hidden.add(reading);
                 hidden.add(says);
             }
@@ -1679,6 +1719,7 @@ public final class App {
         }
         showValues(values);
         for (JSlider slider : sliders.values()) slider.setEnabled(installed);
+        for (Switch flip : switches.values()) flip.setEnabled(installed);
         settingsNote.setForeground(WANTING);
         if (!installed) settingsNote.setText("HD Delver is not installed yet; install it from Setup to change these.");
         else if (missing) settingsNote.setText("The installed HD Delver is older than this app; install it again from Setup to get every setting.");
