@@ -15,6 +15,6 @@ already models in the game), fires burning on the floor, grass and plants.
 - [x] **Spell beams and trails**: the Storm wand's lightning and the Demonhorn Staff's beam (BeamProjectile) drawn
       whole by the filter, crooked and flickering. The streaks behind bolts (SpriteBeam, attached to them) were
       already gone: hiding a bolt hides what is attached to it.
-- [ ] **The empty hand**: the glove picture made solid, as held items are; and check the solid held item
-      (`c_solidHeld`), which has never been seen working. *(next)*
+- [ ] **The solid held item** (`c_solidHeld`): check it works, as it has never been seen working. *(next)*
+      (No empty hand: the game draws nothing when nothing is held, so neither does the mod.)
 - [ ] **Dust and smoke puffs**: soft volumes in place of flat puffs (low priority: they read well already).
