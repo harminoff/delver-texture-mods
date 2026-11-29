@@ -39,6 +39,8 @@ final class ProjectileModels {
     static final int SPARKS = 32;
     static final int BURSTS = 4;
     static final int BEAMS = 6;
+    /** Kept rather than made each frame: the garbage collector has less to clear. */
+    private final float[] boltDistances = new float[BOLTS], sparkDistances = new float[SPARKS], beamDistances = new float[BEAMS];
     /** How long a burst lasts, in seconds. */
     static final float BURST_TIME = 0.5f;
     /** For the test room: where a burst goes off, again and again (across, up, along, and r, g, b). */
@@ -59,18 +61,18 @@ final class ProjectileModels {
     }
 
     private final Map<String, Made> made = new HashMap<String, Made>();
-    private final Map<Missile, Swap> missiles = new IdentityHashMap<Missile, Swap>();
-    private final java.util.Set<Missile> missilesAbout = java.util.Collections.newSetFromMap(new IdentityHashMap<Missile, Boolean>());
+    private final Map<Missile, Swap> missiles = new java.util.HashMap<Missile, Swap>();
+    private final java.util.Set<Missile> missilesAbout = java.util.Collections.newSetFromMap(new java.util.HashMap<Missile, Boolean>());
     private final Array<Projectile> magic = new Array<Projectile>();
     /** Beams of magic (the Storm wand's lightning, the Demonhorn Staff's beam): drawn whole by the filter. */
     private final Array<com.interrupt.dungeoneer.entities.projectiles.BeamProjectile> beams = new Array<com.interrupt.dungeoneer.entities.projectiles.BeamProjectile>();
     /** The beams that have hit something (and so burst), and the way each was last seen going. */
-    private final java.util.Set<Projectile> burstBeams = java.util.Collections.newSetFromMap(new IdentityHashMap<Projectile, Boolean>());
-    private final Map<Projectile, float[]> beamWays = new IdentityHashMap<Projectile, float[]>();
+    private final java.util.Set<Projectile> burstBeams = java.util.Collections.newSetFromMap(new java.util.HashMap<Projectile, Boolean>());
+    private final Map<Projectile, float[]> beamWays = new java.util.HashMap<Projectile, float[]>();
     private final Array<Projectile> hidden = new Array<Projectile>();
     /** Each bolt seen last frame, and where it was and its colour: one gone since has hit something. */
-    private final Map<Projectile, float[]> lastBolts = new IdentityHashMap<Projectile, float[]>();
-    private final java.util.Set<Projectile> seenBolts = java.util.Collections.newSetFromMap(new IdentityHashMap<Projectile, Boolean>());
+    private final Map<Projectile, float[]> lastBolts = new java.util.HashMap<Projectile, float[]>();
+    private final java.util.Set<Projectile> seenBolts = java.util.Collections.newSetFromMap(new java.util.HashMap<Projectile, Boolean>());
     /** Bursts going off: across, up, along, r, g, b, and when (the game's clock), one after another. */
     private final float[] bursts = new float[BURSTS * 7];
     private int nextBurst;
@@ -220,8 +222,11 @@ final class ProjectileModels {
      * that hits something at once stops before it is ever seen moving), else the way it moves. A beam bursts
      * where it hits, as it hits; it lingers, fading, a while after.
      */
+    private final java.util.Set<Projectile> beamsSeen = java.util.Collections.newSetFromMap(new java.util.HashMap<Projectile, Boolean>());
+
     private void noteBeams() {
-        java.util.Set<Projectile> seen = java.util.Collections.newSetFromMap(new IdentityHashMap<Projectile, Boolean>());
+        java.util.Set<Projectile> seen = beamsSeen;
+        seen.clear();
         for (int i = 0; i < beams.size; i++) {
             com.interrupt.dungeoneer.entities.projectiles.BeamProjectile beam = beams.get(i);
             seen.add(beam);
@@ -303,7 +308,7 @@ final class ProjectileModels {
             Vector3 eye = com.interrupt.dungeoneer.GameManager.renderer.camera.position;
             hiddenGlow.clear();
             sparkCount = 0;
-            float[] sparkDistance = new float[SPARKS];
+            float[] sparkDistance = sparkDistances;
             for (int i = 0; i < glowing.size; i++) {
                 com.interrupt.dungeoneer.entities.Particle p = glowing.get(i);
                 if (!p.isActive || p.hidden) continue;
@@ -390,7 +395,7 @@ final class ProjectileModels {
      */
     int bolts(float[] at, float[] way, float[] colour, Vector3 eye, float reach) {
         int count = 0;
-        float[] distances = new float[BOLTS];
+        float[] distances = boltDistances;
         for (int i = 0; i < magic.size; i++) {
             Projectile bolt = magic.get(i);
             if (!bolt.isActive) continue;
@@ -433,7 +438,7 @@ final class ProjectileModels {
      */
     int beams(float[] head, float[] tail, float[] colour, float[] fromHand, Vector3 eye, float reach) {
         int count = 0;
-        float[] distances = new float[BEAMS];
+        float[] distances = beamDistances;
         for (int i = 0; i < beams.size; i++) {
             com.interrupt.dungeoneer.entities.projectiles.BeamProjectile beam = beams.get(i);
             if (!beam.isActive) continue;

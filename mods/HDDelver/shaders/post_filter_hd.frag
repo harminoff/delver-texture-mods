@@ -1387,7 +1387,13 @@ void main() {
         float soft = 0.0;
         if (c_focus > 0.0 && u_focus > 0.0) {
             float reach = length(here);
-            soft = c_focus * smoothstep(0.35, 0.9, max(reach - u_focus, 0.0) / max(reach, 0.001));
+            // What is in the middle of the view: read here from the depth, a few points about the middle
+            // averaged so the focus doesn't jump at an edge. (Read back by the code half, it made the game
+            // wait for the card each time.)
+            float middle = (distanceAt(vec2(0.5, 0.5)) + distanceAt(vec2(0.47, 0.5)) + distanceAt(vec2(0.53, 0.5))
+                          + distanceAt(vec2(0.5, 0.46)) + distanceAt(vec2(0.5, 0.54))) * 0.2;
+            float focusOn = clamp(middle, 0.5, 30.0);
+            soft = c_focus * smoothstep(0.35, 0.9, max(reach - focusOn, 0.0) / max(reach, 0.001));
             // The blur is made here from what lies about as far away or further. The game's own blurred
             // copies of the picture can't be used: they smear near things, a plant or what is held in
             // the hand, over what is behind them, which shows as a ghost round them.

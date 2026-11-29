@@ -64,7 +64,7 @@ final class TorchModels {
     }
 
     private final Map<String, Made> made = new HashMap<String, Made>();
-    private final Map<Torch, Placed> torches = new IdentityHashMap<Torch, Placed>();
+    private final Map<Torch, Placed> torches = new java.util.HashMap<Torch, Placed>();
     private Level level;
     private int age;
     private boolean failed, announced, flamesWere = true;

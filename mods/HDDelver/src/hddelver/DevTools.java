@@ -581,6 +581,18 @@ final class DevTools {
         return bytes;
     }
 
+    /** The garbage collectors so far: how many times each has run and for how long in all, and the memory in use. */
+    private static String gcReport() {
+        StringBuilder out = new StringBuilder("{");
+        for (java.lang.management.GarbageCollectorMXBean gc : java.lang.management.ManagementFactory.getGarbageCollectorMXBeans()) {
+            if (out.length() > 1) out.append(',');
+            out.append(quote(gc.getName())).append(":[").append(gc.getCollectionCount()).append(',').append(gc.getCollectionTime()).append(']');
+        }
+        Runtime rt = Runtime.getRuntime();
+        out.append(",\"usedMb\":").append((rt.totalMemory() - rt.freeMemory()) / (1024 * 1024));
+        return out.append('}').toString();
+    }
+
     private String status() {
         StringBuilder out = new StringBuilder("{");
         Player player = Game.instance != null ? Game.instance.player : null;
@@ -588,6 +600,13 @@ final class DevTools {
         out.append("\"fps\":").append(Gdx.graphics.getFramesPerSecond());
         out.append(",\"screen\":[").append(Gdx.graphics.getWidth()).append(',').append(Gdx.graphics.getHeight()).append(']');
         out.append(",\"debugView\":").append(main.filterView);
+        out.append(",\"gpuWorldMs\":").append(num(main.worldTimer.milliseconds())).append(",\"gpuFilterMs\":").append(num(main.filterTimer.milliseconds()))
+                .append(",\"modCpuMs\":").append(num(main.modMilliseconds()))
+                .append(",\"cpuBeforeMs\":").append(num(main.partMillis[0])).append(",\"cpuWorldMs\":").append(num(main.partMillis[1]))
+                .append(",\"cpuFilterMs\":").append(num(main.partMillis[2])).append(",\"worldCalls\":").append(num(main.worldCallsAverage))
+                .append(",\"steps\":").append(Prof.report())
+                .append(",\"gc\":").append(gcReport())
+                .append(",\"modKbPerFrame\":").append(num(main.modKbPerFrame)).append(",\"frameMs\":").append(num(Gdx.graphics.getDeltaTime() * 1000f));
         if (level != null) {
             out.append(",\"level\":{\"name\":").append(quote(level.levelName)).append(",\"file\":").append(quote(level.levelFileName))
                     .append(",\"theme\":").append(quote(level.theme)).append(",\"size\":[").append(level.width).append(',').append(level.height).append("]}");

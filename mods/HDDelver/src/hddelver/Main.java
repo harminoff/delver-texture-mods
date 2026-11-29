@@ -104,42 +104,123 @@ public final class Main implements Runnable {
         waiter.start();
     }
 
+    /** For the dev tools: the graphics card's time drawing the world and the filter, and the mod's own time a frame. */
+    final GpuTimer worldTimer = new GpuTimer(), filterTimer = new GpuTimer();
+    private long modNanos;
+    private float modMillis = -1f;
+    /** The same, by where it is spent: before the game runs, as the world is drawn (each time), as the filter starts. */
+    final long[] partNanos = new long[3];
+    final float[] partMillis = {-1f, -1f, -1f};
+    int worldCalls;
+    float worldCallsAverage;
+
+    float modMilliseconds() {
+        return modMillis;
+    }
+
+    /** For the dev tools: what the mod's own work allocates a frame, in bytes (the garbage the collector must clear). */
+    private static java.lang.management.ThreadMXBean threads;
+    private long modBytes;
+    float modKbPerFrame = -1f;
+
+    private long allocated() {
+        if (devTools == null) return 0;
+        try {
+            if (threads == null) threads = java.lang.management.ManagementFactory.getThreadMXBean();
+            return ((com.sun.management.ThreadMXBean) threads).getThreadAllocatedBytes(Thread.currentThread().getId());
+        } catch (Throwable unknown) {
+            return 0;
+        }
+    }
+
     private void everyFrame() {
+        long began = System.nanoTime();
+        long bytesBefore = allocated();
+        float kb = modBytes / 1024f;
+        modKbPerFrame = modKbPerFrame < 0f ? kb : modKbPerFrame * 0.95f + kb * 0.05f;
+        modBytes = 0;
+        // The mod's time over the last frame (here, as the world started, and as the filter started), averaged.
+        float last = modNanos / 1e6f;
+        modMillis = modMillis < 0f ? last : modMillis * 0.95f + last * 0.05f;
+        modNanos = 0;
+        for (int i = 0; i < 3; i++) {
+            float part = partNanos[i] / 1e6f;
+            partMillis[i] = partMillis[i] < 0f ? part : partMillis[i] * 0.95f + part * 0.05f;
+            partNanos[i] = 0;
+        }
+        worldCallsAverage = worldCallsAverage * 0.95f + worldCalls * 0.05f;
+        worldCalls = 0;
+        everyFrameWork();
+        modBytes += allocated() - bytesBefore;
+        long spent = System.nanoTime() - began;
+        modNanos += spent;
+        partNanos[0] += spent;
+    }
+
+    private void everyFrameWork() {
+        Prof.frame();
+        Prof.on = devTools != null;
+        Prof.start();
         // Before the game runs this frame, and so before it can save: the game's own drawings go back.
         try {
             torchModels.drawEnds();
+            Prof.mark("torchModels.drawEnds");
             itemModels.drawEnds();
+            Prof.mark("itemModels.drawEnds");
             projectileModels.drawEnds();
+            Prof.mark("projectileModels.drawEnds");
             roundModels.drawEnds();
+            Prof.mark("roundModels.drawEnds");
             fireFlames.drawEnds();
+            Prof.mark("fireFlames.drawEnds");
             grassModels.drawEnds();
+            Prof.mark("grassModels.drawEnds");
             smokePuffs.drawEnds();
+            Prof.mark("smokePuffs.drawEnds");
         } catch (Throwable problem) {
             System.out.println("[HD Delver] putting drawings back: " + problem);
         }
         try {
             giveFilterDepth();
+            Prof.mark("giveFilterDepth");
             watchWater();
+            Prof.mark("watchWater");
             watchEdges();
+            Prof.mark("watchEdges");
             watchWorld();
+            Prof.mark("watchWorld");
             shareFixedLights();
+            Prof.mark("shareFixedLights");
             shareFalls();
+            Prof.mark("shareFalls");
             trackRipples();
+            Prof.mark("trackRipples");
             makeIceSlippery();
+            Prof.mark("makeIceSlippery");
             if (GameManager.renderer != null) {
                 torchModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidTorches", 1f) > 0.5f, tuned("c_torchFlames", 1f) > 0f);
+                Prof.mark("torchModels.tick");
                 itemModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidItems", 1f) > 0.5f);
+                Prof.mark("itemModels.tick");
                 projectileModels.tick(GameManager.renderer.loadedLevel, tuned("c_projectiles", 1f) > 0.5f);
+                Prof.mark("projectileModels.tick");
                 roundModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidPots", 1f) > 0.5f);
+                Prof.mark("roundModels.tick");
                 fireFlames.tick(GameManager.renderer.loadedLevel, tuned("c_fireFlames", 1f) > 0f && tuned("c_torchFlames", 1f) > 0f);
+                Prof.mark("fireFlames.tick");
                 grassModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidPlants", 1f) > 0.5f);
+                Prof.mark("grassModels.tick");
                 smokePuffs.tick(GameManager.renderer.loadedLevel, tuned("c_puffs", 1f) > 0.5f);
+                Prof.mark("smokePuffs.tick");
             }
             reloadChangedShaders();
+            Prof.mark("reloadChangedShaders");
             if (testRoom != null) testRoom.everyFrame();
             else if (testLevel != null) lookAtWater();
             if (shotFolder != null) takeShots();
+            Prof.mark("takeShots");
             if (devTools != null) devTools.everyFrame();
+            Prof.mark("devTools.everyFrame");
             failures = 0;
         } catch (Throwable problem) {
             failures++;
@@ -155,6 +236,7 @@ public final class Main implements Runnable {
             @Override
             public void run() {
                 self.everyFrame();
+                Prof.mark("self.everyFrame");
             }
         });
     }
@@ -393,20 +475,42 @@ public final class Main implements Runnable {
 
     /** Called as the game starts drawing walls and floors from a sheet: hands over that sheet's maps. */
     void worldStarts(ShaderProgram shader) {
+        long began = System.nanoTime();
+        if (devTools != null && Gdx.graphics.getFrameId() != solidFrame) worldTimer.begin();
+        long bytesBefore = allocated();
+        worldStartsWork(shader);
+        modBytes += allocated() - bytesBefore;
+        long spent = System.nanoTime() - began;
+        modNanos += spent;
+        partNanos[1] += spent;
+        worldCalls++;
+    }
+
+    private void worldStartsWork(ShaderProgram shader) {
+        Prof.start();
         long frame = Gdx.graphics.getFrameId();
         if (frame != solidFrame) {
             // The frame is being drawn now: in go the solid models, until the frame is done.
             solidFrame = frame;
             torchModels.drawStarts();
+            Prof.mark("world:torchModels.drawStarts");
             itemModels.drawStarts(tuned("c_solidItems", 1f) > 0.5f, tuned("c_solidHeld", 1f) > 0.5f, GlRenderer.time);
+            Prof.mark("world:itemModels.drawStarts");
             projectileModels.drawStarts(tuned("c_projectiles", 1f) > 0.5f);
+            Prof.mark("world:projectileModels.drawStarts");
             roundModels.drawStarts(tuned("c_solidPots", 1f) > 0.5f);
+            Prof.mark("world:roundModels.drawStarts");
             fireFlames.drawStarts(tuned("c_fireFlames", 1f) > 0f && tuned("c_torchFlames", 1f) > 0f);
+            Prof.mark("world:fireFlames.drawStarts");
             grassModels.drawStarts(tuned("c_solidPlants", 1f) > 0.5f, GlRenderer.time);
+            Prof.mark("world:grassModels.drawStarts");
             smokePuffs.drawStarts(tuned("c_puffs", 1f) > 0.5f);
+            Prof.mark("world:smokePuffs.drawStarts");
         }
         addLavaLights();
+        Prof.mark("world:addLavaLights");
         shareSheet(shader);
+        Prof.mark("world:shareSheet");
         boolean on = false;
         if (!mapsOff && !worldHookFailed) {
             try {
@@ -414,6 +518,7 @@ public final class Main implements Runnable {
                 if (maps.length == 2) {
                     Float rough = sheetRough.get(boundSheet);
                     noteRough(rough == null ? 0f : rough);
+                    Prof.mark("world:noteRough");
                     maps[0].bind(NORMAL_UNIT);
                     maps[1].bind(SHINE_UNIT);
                     Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0);
@@ -1175,6 +1280,8 @@ public final class Main implements Runnable {
     private final Vector3 cornerA = new Vector3(), cornerB = new Vector3(), cornerC = new Vector3();
 
     /** Marks, in the parts of tiles a model's triangles cover, how low and how high the model reaches there. */
+    private final java.util.Map<com.badlogic.gdx.graphics.Mesh, Object[]> meshCopies = new java.util.WeakHashMap<com.badlogic.gdx.graphics.Mesh, Object[]>();
+
     private boolean sampleModel(com.interrupt.dungeoneer.entities.Entity e, com.interrupt.dungeoneer.gfx.drawables.DrawableMesh drawable) {
         if (drawable.meshFile == null || drawable.meshFile.startsWith("hd-")) return false;
         try {
@@ -1191,16 +1298,21 @@ public final class Main implements Runnable {
             com.badlogic.gdx.graphics.VertexAttribute position = mesh.getVertexAttribute(com.badlogic.gdx.graphics.VertexAttributes.Usage.Position);
             if (position == null) return false;
             int offset = position.offset / 4;
-            float[] vertices = new float[mesh.getNumVertices() * stride];
-            mesh.getVertices(vertices);
-            int corners = mesh.getNumIndices();
-            short[] indices = null;
-            if (corners > 0) {
-                indices = new short[corners];
-                mesh.getIndices(indices);
-            } else {
-                corners = mesh.getNumVertices();
+            // A model's corners don't change: copied out of it once, and kept (the map is remade every second).
+            Object[] copied = meshCopies.get(mesh);
+            if (copied == null) {
+                float[] all = new float[mesh.getNumVertices() * stride];
+                mesh.getVertices(all);
+                short[] order = null;
+                if (mesh.getNumIndices() > 0) {
+                    order = new short[mesh.getNumIndices()];
+                    mesh.getIndices(order);
+                }
+                meshCopies.put(mesh, copied = new Object[] {all, order});
             }
+            float[] vertices = (float[]) copied[0];
+            short[] indices = (short[]) copied[1];
+            int corners = indices != null ? indices.length : mesh.getNumVertices();
             for (int t = 0; t + 2 < corners; t += 3) {
                 corner(cornerA, vertices, indices != null ? indices[t] & 0xFFFF : t, stride, offset, place);
                 corner(cornerB, vertices, indices != null ? indices[t + 1] & 0xFFFF : t + 1, stride, offset, place);
@@ -1676,9 +1788,6 @@ public final class Main implements Runnable {
     }
 
     private boolean filterHookFailed;
-    private final java.nio.FloatBuffer depthRead = com.badlogic.gdx.utils.BufferUtils.newFloatBuffer(1);
-    private float focus = 8f, focusWanted = 8f;
-    private int focusAge;
     private final Vector3 prevEye = new Vector3();
     private final Matrix3 prevToView = new Matrix3();
     private boolean viewKept;
@@ -1687,27 +1796,19 @@ public final class Main implements Runnable {
      * How far away the thing in the middle of the view is, eased so that a glance past a pillar doesn't
      * snap the focus. The depth of one pixel is read back from the canvas every few frames.
      */
+    /**
+     * Whether the filter can focus: it has the depth of the picture. Where the eye is focused is worked out by
+     * the filter itself, from the depth in the middle of the view; reading it back here made the game wait
+     * for the card to finish each frame (about 8 ms a frame, measured).
+     */
     private float focusOn(PerspectiveCamera camera) {
         if ("0".equals(System.getenv("HDDELVER_FOCUS"))) return 0f;
         try {
             Object canvas = canvasField == null ? null : canvasField.get(GameManager.renderer);
-            if (canvas instanceof DepthCanvas && focusAge++ % 4 == 0) {
-                DepthCanvas ours = (DepthCanvas) canvas;
-                int reading = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL30.GL_READ_FRAMEBUFFER_BINDING);
-                org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_READ_FRAMEBUFFER, ours.getFramebufferHandle());
-                depthRead.clear();
-                org.lwjgl.opengl.GL11.glReadPixels(ours.getWidth() / 2, ours.getHeight() / 2, 1, 1,
-                        org.lwjgl.opengl.GL11.GL_DEPTH_COMPONENT, org.lwjgl.opengl.GL11.GL_FLOAT, depthRead);
-                org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_READ_FRAMEBUFFER, reading);
-                float depth = depthRead.get(0) * 2f - 1f;
-                float away = 2f * camera.near * camera.far / (camera.far + camera.near - depth * (camera.far - camera.near));
-                focusWanted = Math.max(0.5f, Math.min(away, 30f));
-            }
+            return canvas instanceof DepthCanvas ? 1f : 0f;
         } catch (Throwable unreadable) {
-            // The focus stays where it was.
+            return 0f;
         }
-        focus += (focusWanted - focus) * Math.min(Gdx.graphics.getDeltaTime() * 4f, 1f);
-        return focus;
     }
 
     private final ShadeHistory shadeHistory = new ShadeHistory();
@@ -2098,6 +2199,20 @@ public final class Main implements Runnable {
         figureCount = count;
     }
 
+    private static final int KIND_SKIPPED = 1, KIND_GLOWING = 2;
+    /** What each class of thing is, by its name, worked out once a class (asking a class its name makes a new string each time). */
+    private final java.util.Map<Class<?>, Integer> kinds = new java.util.HashMap<Class<?>, Integer>();
+
+    private int kindOf(Class<?> type) {
+        Integer known = kinds.get(type);
+        if (known != null) return known;
+        String name = type.getSimpleName();
+        int kind = (name.contains("Particle") || name.contains("Projectile") ? KIND_SKIPPED : 0)
+                | (name.contains("Torch") || name.contains("Fire") ? KIND_GLOWING : 0);
+        kinds.put(type, kind);
+        return kind;
+    }
+
     /** Adds the figures among these to the nearest few; returns how many are kept now. */
     private int gatherFigures(com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Entity> list, PerspectiveCamera camera, int count) {
         if (list == null) return count;
@@ -2116,11 +2231,11 @@ public final class Main implements Runnable {
                 ownModel = mesh.bbox;
             } else if (!(entity.drawable instanceof com.interrupt.dungeoneer.gfx.drawables.DrawableSprite)) continue;
             if (entity instanceof com.interrupt.dungeoneer.entities.Player) continue;
-            String kind = entity.getClass().getSimpleName();
-            if (kind.contains("Particle") || kind.contains("Projectile")) continue;
+            int kind = kindOf(entity.getClass());
+            if ((kind & KIND_SKIPPED) != 0) continue;
             // Torches and fires are flat pictures too, but they give the light: they cast no shadow, and are
             // only listed so the filter knows not to take their pictures for corners.
-            boolean glowing = kind.contains("Torch") || kind.contains("Fire") || entity.drawable.fullbrite;
+            boolean glowing = (kind & KIND_GLOWING) != 0 || entity.drawable.fullbrite;
             float scale = entity.drawable.scale * entity.scale;
             if (scale <= 0.05f) continue;
             float middle = entity.z + entity.yOffset;
@@ -2180,6 +2295,26 @@ public final class Main implements Runnable {
      * level's nearest fixed lights are as the eye sees them (across, up, away), for haze and shadows.
      */
     void filterStarts(ShaderProgram shader) {
+        long began = System.nanoTime();
+        if (devTools != null) {
+            worldTimer.end();
+            filterTimer.begin();
+        }
+        long bytesBefore = allocated();
+        filterStartsWork(shader);
+        modBytes += allocated() - bytesBefore;
+        long spent = System.nanoTime() - began;
+        modNanos += spent;
+        partNanos[2] += spent;
+    }
+
+    /** Called as the game finishes drawing with the filter. */
+    void filterEnds() {
+        if (devTools != null) filterTimer.end();
+    }
+
+    private void filterStartsWork(ShaderProgram shader) {
+        Prof.start();
         int count = 0;
         if (filterFailures < 3 && !torchesOffInFilter) {
             try {
@@ -2188,7 +2323,9 @@ public final class Main implements Runnable {
                 Vector3 up = camera.up, away = camera.direction;
                 across.set(away).crs(up).nor();
                 shareIce(shader, camera.position);
+                Prof.mark("filter:shareIce");
                 shareGrid(shader, camera.position);
+                Prof.mark("filter:shareGrid");
                 count = chosen.size;
                 for (int i = 0; i < count; i++) {
                     seen.set(fixedAt[i * 3], fixedAt[i * 3 + 1], fixedAt[i * 3 + 2]).sub(camera.position);
@@ -2201,9 +2338,13 @@ public final class Main implements Runnable {
                     shader.setUniform4fv("u_TorchColour", fixedColour, 0, FIXED * 4);
                 }
                 shareFigures(shader, camera, renderer.loadedLevel);
+                Prof.mark("filter:shareFigures");
                 shareFlames(shader, camera);
+                Prof.mark("filter:shareFlames");
                 shareBolts(shader, camera);
+                Prof.mark("filter:shareBolts");
                 sharePuffs(shader, camera);
+                Prof.mark("filter:sharePuffs");
                 filterFailures = 0;
             } catch (Throwable problem) {
                 count = 0;
@@ -2212,6 +2353,7 @@ public final class Main implements Runnable {
             }
         }
         shader.setUniformf("u_TorchCount", (float) count);
+        Prof.mark("filter:torchCount");
         // How high the eye is above the floor under it, and the level's fog colour, for the mist.
         float eyeHeight = 0f;
         try {
@@ -2225,6 +2367,7 @@ public final class Main implements Runnable {
             eyeHeight = 0f;
         }
         shader.setUniformf("u_eyeHeight", eyeHeight);
+        Prof.mark("filter:mist");
         // Which way is up in the level, as the eye sees it: floors are the surfaces that face it.
         try {
             PerspectiveCamera camera = GameManager.renderer.camera;
@@ -2235,12 +2378,16 @@ public final class Main implements Runnable {
             w[3] = camera.up.x; w[4] = camera.up.y; w[5] = camera.up.z;
             w[6] = camera.direction.x; w[7] = camera.direction.y; w[8] = camera.direction.z;
             shader.setUniformMatrix("u_toWorld", toWorld);
+            Prof.mark("filter:toWorld");
             shader.setUniformf("u_focus", focusOn(camera));
+            Prof.mark("filter:focus");
             if (!viewKept) keepView(camera);
             shader.setUniformf("u_prevEye", prevEye.x, prevEye.y, prevEye.z);
             shader.setUniformMatrix("u_prevToView", prevToView);
             keepView(camera);
+            Prof.mark("filter:keepView");
             findHeat(GameManager.renderer.loadedLevel, camera.position);
+            Prof.mark("filter:findHeat");
             for (int i = 0; i < heatCount; i++) {
                 seen.set(heatPlace[i * 4], heatPlace[i * 4 + 1], heatPlace[i * 4 + 2]).sub(camera.position);
                 heatSeen[i * 4] = seen.dot(across);
@@ -2273,17 +2420,25 @@ public final class Main implements Runnable {
             shader.setUniformf("u_up", 0f, 0f, 0f);
         }
         keepShade(shader);
+        Prof.mark("filter:keepShade");
         // The world is drawn, and the filter has been told what it needs of the solid models: the game's own
         // drawings go back now. Menus are drawn after this, and leaving the game from one (to the title, say)
         // saves it there and then, in the middle of the frame; with the models still in, they were saved.
         try {
             torchModels.drawEnds();
+            Prof.mark("filter:torchModels.drawEnds");
             itemModels.drawEnds();
+            Prof.mark("filter:itemModels.drawEnds");
             projectileModels.drawEnds();
+            Prof.mark("filter:projectileModels.drawEnds");
             roundModels.drawEnds();
+            Prof.mark("filter:roundModels.drawEnds");
             fireFlames.drawEnds();
+            Prof.mark("filter:fireFlames.drawEnds");
             grassModels.drawEnds();
+            Prof.mark("filter:grassModels.drawEnds");
             smokePuffs.drawEnds();
+            Prof.mark("filter:smokePuffs.drawEnds");
         } catch (Throwable problem) {
             System.out.println("[HD Delver] putting drawings back: " + problem);
         }

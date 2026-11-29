@@ -49,7 +49,7 @@ final class ItemModels {
     }
 
     private final Map<String, Made> made = new HashMap<String, Made>();
-    private final Map<Item, Swap> lying = new IdentityHashMap<Item, Swap>();
+    private final Map<Item, Swap> lying = new java.util.HashMap<Item, Swap>();
     private Item heldItem;
     private Swap held;
     private HeldMesh heldMesh;
@@ -92,7 +92,7 @@ final class ItemModels {
         }
     }
 
-    private final java.util.Set<Item> stillAbout = java.util.Collections.newSetFromMap(new IdentityHashMap<Item, Boolean>());
+    private final java.util.Set<Item> stillAbout = java.util.Collections.newSetFromMap(new java.util.HashMap<Item, Boolean>());
 
     private void take(Array<Entity> list) {
         if (list == null) return;

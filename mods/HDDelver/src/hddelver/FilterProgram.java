@@ -20,4 +20,10 @@ final class FilterProgram extends ShaderProgram {
         super.begin();
         owner.filterStarts(this);
     }
+
+    @Override
+    public void end() {
+        owner.filterEnds();
+        super.end();
+    }
 }

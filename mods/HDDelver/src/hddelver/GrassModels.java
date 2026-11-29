@@ -47,7 +47,7 @@ final class GrassModels {
     }
 
     private final Map<String, Made> made = new HashMap<String, Made>();
-    private final Map<Foliage, Swap> tufts = new IdentityHashMap<Foliage, Swap>();
+    private final Map<Foliage, Swap> tufts = new java.util.HashMap<Foliage, Swap>();
     private Level level;
     private int age;
     private boolean failed, announced;

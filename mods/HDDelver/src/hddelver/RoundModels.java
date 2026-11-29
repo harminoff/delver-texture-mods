@@ -50,7 +50,7 @@ final class RoundModels {
     }
 
     private final Map<String, Made> made = new HashMap<String, Made>();
-    private final Map<Breakable, Swap> round = new IdentityHashMap<Breakable, Swap>();
+    private final Map<Breakable, Swap> round = new java.util.HashMap<Breakable, Swap>();
     private Level level;
     private int age;
     private boolean failed, announced;
