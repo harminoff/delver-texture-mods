@@ -19,6 +19,22 @@ final class WorldProgram extends ShaderProgram {
     @Override
     public void begin() {
         super.begin();
-        owner.worldStarts(this);
+        if (!quiet) owner.worldStarts(this);
     }
+
+    /**
+     * Binds it for the mod's own use (setting its uniforms between frames) without telling the mod: the
+     * hook is for the game drawing. Told, the mod put its models in outside any frame, and the game saved
+     * them (with stairs taken, the save comes before the next frame is drawn).
+     */
+    static void beginQuietly(ShaderProgram shader) {
+        if (shader instanceof WorldProgram) ((WorldProgram) shader).quiet = true;
+        try {
+            shader.begin();
+        } finally {
+            if (shader instanceof WorldProgram) ((WorldProgram) shader).quiet = false;
+        }
+    }
+
+    private boolean quiet;
 }

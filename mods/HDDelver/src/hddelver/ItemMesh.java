@@ -9,7 +9,15 @@ import com.interrupt.dungeoneer.gfx.drawables.DrawableMesh;
  * glint becomes the mod's own for models (hd-magic-item, with the same colour), and any other shader for
  * pictures is left off, so the model is drawn as models are.
  */
-class ItemMesh extends DrawableMesh {
+public class ItemMesh extends DrawableMesh {
+    /**
+     * For the game's saves: should one ever catch an item with its model in, the save still loads (and the
+     * item is given its own drawing back, see ItemModels.repair) instead of the level failing to load.
+     */
+    public ItemMesh() {
+        super();
+    }
+
     ItemMesh(String mesh, String texture) {
         super(mesh, texture);
     }

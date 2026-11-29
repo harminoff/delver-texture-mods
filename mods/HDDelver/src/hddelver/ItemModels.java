@@ -119,7 +119,8 @@ final class ItemModels {
 
     /** Should a save ever have caught an item with its model in, it is given its own drawing back. */
     private static void repair(Item item) {
-        boolean ours = false;
+        // Here only when the mod's drawings are out: a model of ours on it is one left over (or loaded).
+        boolean ours = item.drawable instanceof ItemMesh;
         if (item.meshFile != null && item.meshFile.startsWith("hd-item/")) {
             item.meshFile = null;
             ours = true;
@@ -148,6 +149,12 @@ final class ItemModels {
     /** Called as a frame starts to be drawn: puts the models in. */
     void drawStarts(boolean lyingOn, boolean heldOn, float time) {
         if (failed) return;
+        // The game may have emptied its store of models since tick (a level loading in this frame): what was
+        // made is freed, so nothing goes in until tick has begun again.
+        if (Voxels.storeGeneration() != storeSeen) {
+            lying.clear();
+            return;
+        }
         try {
             if (lyingOn) {
                 for (Iterator<Map.Entry<Item, Swap>> each = lying.entrySet().iterator(); each.hasNext(); ) {
@@ -191,7 +198,9 @@ final class ItemModels {
     private void holdIn() {
         Player player = Game.instance != null ? Game.instance.player : null;
         Item item = player != null ? player.GetHeldItem() : null;
-        if (item == null || hasOwnModel(item)) return;
+        if (item == null || (held != null && held.in)) return;
+        repair(item);
+        if (hasOwnModel(item)) return;
         int frame = player.handAnimation != null ? player.handAnimation.getTexOffset() : 0;
         Made model = modelFor(item.getTextureAtlas(), item.getHeldTex() + frame, true);
         if (model == null) return;
@@ -212,6 +221,7 @@ final class ItemModels {
 
     /** Puts a model in, keeping what is to be put back. */
     private static void putIn(Item item, Swap swap, boolean inHand) {
+        if (swap.in) return;   // in already: what it keeps to put back would be our own model
         swap.drawable = item.drawable;
         swap.meshFile = item.meshFile;
         swap.viewMeshFile = item.viewMeshFile;

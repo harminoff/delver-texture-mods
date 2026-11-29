@@ -111,6 +111,9 @@ final class TorchModels {
     /** Called as a frame starts to be drawn: puts the models in, each showing the picture the game has it on. */
     void drawStarts() {
         if (failed) return;
+        // The game may have emptied its store of models since tick (a level loading in this frame): what was
+        // made is freed, so nothing goes in until tick has begun again.
+        if (Voxels.storeGeneration() != storeSeen) return;
         for (Map.Entry<Torch, Placed> each : torches.entrySet()) {
             Torch torch = each.getKey();
             Placed placed = each.getValue();

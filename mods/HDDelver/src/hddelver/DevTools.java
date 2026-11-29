@@ -310,6 +310,143 @@ final class DevTools {
                 return true;
             }
         };
+        if (path.equals("/leftover")) return new Job(ask) {
+            // Run as the mod's drawings are out (before the game runs): any thing still holding a drawing of the
+            // mod's would be caught by a save. Lists them, where they are, and what they are.
+            boolean step(DevTools tools) {
+                StringBuilder out = new StringBuilder();
+                Level level = Game.GetLevel();
+                if (level != null) {
+                    for (Array<com.interrupt.dungeoneer.entities.Entity> list : java.util.Arrays.asList(level.entities, level.non_collidable_entities, level.static_entities)) {
+                        if (list == null) continue;
+                        for (int i = 0; i < list.size; i++) leftover(list.get(i), "level", out);
+                    }
+                }
+                Player player = Game.instance != null ? Game.instance.player : null;
+                if (player != null) {
+                    leftover(player, "player", out);
+                    for (int i = 0; i < player.inventory.size; i++) leftover(player.inventory.get(i), "inventory", out);
+                    if (player.equippedItems != null) for (com.interrupt.dungeoneer.entities.Item item : player.equippedItems.values()) leftover(item, "equipped", out);
+                }
+                json("{\"left\":[" + out + "]}");
+                return true;
+            }
+        };
+        if (path.equals("/descend")) return new Job(ask) {
+            // Down the stairs to the next level, as taking them does (the game saves first). For the copy of
+            // the game used for pictures and tests.
+            boolean step(DevTools tools) {
+                if (Game.instance == null || Game.instance.player == null) {
+                    json("{\"error\":\"no game\"}");
+                    return true;
+                }
+                Game.instance.changeLevel(new com.interrupt.dungeoneer.entities.Stairs(com.interrupt.dungeoneer.entities.Stairs.StairDirection.down));
+                json("{\"going\":\"down\"}");
+                return true;
+            }
+        };
+        if (path.equals("/window")) return new Job(ask) {
+            boolean step(DevTools tools) {
+                int w = (int) f("w", 1920), h = (int) f("h", 1080);
+                boolean done = ((com.badlogic.gdx.backends.lwjgl.LwjglGraphics) Gdx.graphics).setWindowedMode(w, h);
+                json("{\"set\":" + done + ",\"w\":" + w + ",\"h\":" + h + "}");
+                return true;
+            }
+        };
+        if (path.equals("/hud")) return new Job(ask) {
+            boolean step(DevTools tools) {
+                com.interrupt.dungeoneer.game.Options.instance.hideUI = "0".equals(ask.get("on"));
+                json("{\"hidden\":" + com.interrupt.dungeoneer.game.Options.instance.hideUI + "}");
+                return true;
+            }
+        };
+        if (path.equals("/find")) return new Job(ask) {
+            // Where the water and the lava are in this level: how many tiles of each, and some of them, nearest
+            // the player first.
+            boolean step(DevTools tools) {
+                Level level = Game.GetLevel();
+                Player player = Game.instance != null ? Game.instance.player : null;
+                if (level == null || player == null) {
+                    json("{\"error\":\"no level\"}");
+                    return true;
+                }
+                StringBuilder out = new StringBuilder("{\"level\":" + quote(level.levelName) + ",\"theme\":" + quote(level.theme));
+                for (String kind : new String[] {"water", "lava"}) {
+                    java.util.List<float[]> found = new java.util.ArrayList<float[]>();
+                    for (int y = 0; y < level.height; y++) {
+                        for (int x = 0; x < level.width; x++) {
+                            com.interrupt.dungeoneer.tiles.Tile t = level.getTileOrNull(x, y);
+                            if (t == null || t.renderSolid || t.data == null) continue;
+                            if (kind.equals("water") ? t.data.isWater && !t.data.isLava : t.data.isLava) {
+                                float d = (float) Math.hypot(x + 0.5 - player.x, y + 0.5 - player.y);
+                                found.add(new float[] {x + 0.5f, y + 0.5f, d, t.floorHeight});
+                            }
+                        }
+                    }
+                    java.util.Collections.sort(found, (m, n) -> Float.compare(m[2], n[2]));
+                    out.append(",\"").append(kind).append("\":{\"tiles\":").append(found.size()).append(",\"near\":[");
+                    for (int i = 0; i < Math.min(found.size(), 12); i++) {
+                        if (i > 0) out.append(',');
+                        out.append('[').append(num(found.get(i)[0])).append(',').append(num(found.get(i)[1])).append(',').append(num(found.get(i)[3])).append(']');
+                    }
+                    out.append("]}");
+                }
+                json(out.append('}').toString());
+                return true;
+            }
+        };
+        if (path.equals("/tiles")) return new Job(ask) {
+            // The level round a place, a row a line: '#' solid, '~' water, '^' lava, '.' open; and each open
+            // tile's floor and ceiling heights. For choosing where to stand for a picture.
+            boolean step(DevTools tools) {
+                Level level = Game.GetLevel();
+                if (level == null) {
+                    json("{\"error\":\"no level\"}");
+                    return true;
+                }
+                int cx = (int) f("x", level.width / 2f), cy = (int) f("y", level.height / 2f), r = (int) f("r", 12);
+                StringBuilder rows = new StringBuilder(), floors = new StringBuilder();
+                for (int y = cy - r; y <= cy + r; y++) {
+                    if (rows.length() > 0) { rows.append(','); floors.append(','); }
+                    rows.append('"');
+                    floors.append('[');
+                    for (int x = cx - r; x <= cx + r; x++) {
+                        com.interrupt.dungeoneer.tiles.Tile t = level.getTileOrNull(x, y);
+                        char c = t == null || t.renderSolid ? '#' : t.data != null && t.data.isLava ? '^' : t.data != null && t.data.isWater ? '~' : '.';
+                        rows.append(c);
+                        if (x > cx - r) floors.append(',');
+                        floors.append(c == '#' ? "null" : "[" + num(t.floorHeight) + "," + num(t.ceilHeight) + "]");
+                    }
+                    rows.append('"');
+                    floors.append(']');
+                }
+                json("{\"x0\":" + (cx - r) + ",\"y0\":" + (cy - r) + ",\"rows\":[" + rows + "],\"heights\":[" + floors + "]}");
+                return true;
+            }
+        };
+        if (path.equals("/spawn")) return new Job(ask) {
+            // A monster of this level's kind (or one named) at a place, held still unless asked: for pictures.
+            boolean step(DevTools tools) {
+                Level level = Game.GetLevel();
+                if (level == null) {
+                    json("{\"error\":\"no level\"}");
+                    return true;
+                }
+                com.interrupt.managers.MonsterManager monsters = com.interrupt.managers.MonsterManager.instance;
+                String theme = has("theme") ? ask.get("theme") : level.theme;
+                com.interrupt.dungeoneer.entities.Monster made = has("name") ? monsters.GetMonster(theme, ask.get("name")) : monsters.GetRandomMonster(theme);
+                if (made == null) {
+                    json("{\"error\":" + quote("no monster for " + theme) + "}");
+                    return true;
+                }
+                made.x = f("x", 0);
+                made.y = f("y", 0);
+                made.z = has("z") ? f("z", 0) : floorAt(made.x, made.y, Float.NaN) + 0.5f;
+                level.SpawnEntity(made);
+                json("{\"spawned\":" + quote(made.name) + "}");
+                return true;
+            }
+        };
         if (path.equals("/quiet")) return new Job(ask) {
             // For testing in a copy of the game only: takes every monster out of the level.
             boolean step(DevTools tools) {
@@ -377,6 +514,21 @@ final class DevTools {
             }
         };
         return null;
+    }
+
+    private static void leftover(com.interrupt.dungeoneer.entities.Entity e, String where, StringBuilder out) {
+        if (e == null) return;
+        String what = e.drawable == null ? null : e.drawable.getClass().getName();
+        boolean ours = what != null && what.startsWith("hddelver");
+        if (e instanceof com.interrupt.dungeoneer.entities.Item) {
+            com.interrupt.dungeoneer.entities.Item item = (com.interrupt.dungeoneer.entities.Item) e;
+            ours |= item.meshFile != null && item.meshFile.startsWith("hd-");
+            ours |= item.viewMeshFile != null && item.viewMeshFile.startsWith("hd-");
+        }
+        if (!ours) return;
+        if (out.length() > 0) out.append(',');
+        out.append("{\"where\":").append(quote(where)).append(",\"class\":").append(quote(e.getClass().getSimpleName()))
+                .append(",\"name\":").append(quote(e instanceof com.interrupt.dungeoneer.entities.Item ? ((com.interrupt.dungeoneer.entities.Item) e).name : "")).append(",\"drawable\":").append(quote(what)).append('}');
     }
 
     /** Presses (or lets go of) the attack, as a game controller does. */

@@ -164,29 +164,38 @@ public final class Main implements Runnable {
         partNanos[0] += spent;
     }
 
+    /** Whether the mod sees each frame end (AfterFrame), and puts its drawings back there. */
+    private boolean afterFrames;
+    private boolean triedAfterFrames;
+
+    /** The game's own drawings go back in place of the mod's models: before anything can save the game. */
+    void putDrawingsBack(String where) {
+        try {
+            torchModels.drawEnds();
+            itemModels.drawEnds();
+            projectileModels.drawEnds();
+            roundModels.drawEnds();
+            fireFlames.drawEnds();
+            grassModels.drawEnds();
+            smokePuffs.drawEnds();
+            Prof.mark(where + "drawEnds");
+        } catch (Throwable problem) {
+            System.out.println("[HD Delver] putting drawings back: " + problem);
+        }
+    }
+
     private void everyFrameWork() {
         Prof.frame();
         Prof.on = devTools != null;
         Prof.start();
-        // Before the game runs this frame, and so before it can save: the game's own drawings go back.
-        try {
-            torchModels.drawEnds();
-            Prof.mark("torchModels.drawEnds");
-            itemModels.drawEnds();
-            Prof.mark("itemModels.drawEnds");
-            projectileModels.drawEnds();
-            Prof.mark("projectileModels.drawEnds");
-            roundModels.drawEnds();
-            Prof.mark("roundModels.drawEnds");
-            fireFlames.drawEnds();
-            Prof.mark("fireFlames.drawEnds");
-            grassModels.drawEnds();
-            Prof.mark("grassModels.drawEnds");
-            smokePuffs.drawEnds();
-            Prof.mark("smokePuffs.drawEnds");
-        } catch (Throwable problem) {
-            System.out.println("[HD Delver] putting drawings back: " + problem);
+        // Before the game runs this frame, and so before it can save: the game's own drawings go back (they
+        // are already, from the end of the last frame, where the game lets the mod see its frames end).
+        if (!triedAfterFrames) {
+            triedAfterFrames = true;
+            afterFrames = AfterFrame.wrap(this);
+            System.out.println(afterFrames ? "[HD Delver] drawings go back as each frame ends" : "[HD Delver] drawings go back as the next frame starts");
         }
+        putDrawingsBack("");
         try {
             giveFilterDepth();
             Prof.mark("giveFilterDepth");
@@ -299,12 +308,12 @@ public final class Main implements Runnable {
         float tanY = (float) Math.tan(Math.toRadians(camera.fieldOfView * 0.5));
         float tanX = tanY * camera.viewportWidth / Math.max(camera.viewportHeight, 1f);
 
-        shader.begin();
+        FilterProgram.beginQuietly(shader);
         shader.setUniformi("u_depth", DepthCanvas.UNIT);
         if (shader.hasUniform("u_depthOn")) shader.setUniformf("u_depthOn", filterView);
         if (shader.hasUniform("u_lens")) shader.setUniformf("u_lens", camera.near, camera.far, tanX, tanY);
         if (shader.hasUniform("u_fogReach")) shader.setUniformf("u_fogReach", GlRenderer.fogEnd);
-        shader.end();
+        FilterProgram.endQuietly(shader);
     }
 
     // ---- Settings changed while the game runs ------------------------------------------------------
@@ -1824,7 +1833,7 @@ public final class Main implements Runnable {
 
     private void tellFixedLights(ShaderProgram shader) {
         if (shader == null || !shader.isCompiled() || !shader.hasUniform("u_FixedCount")) return;
-        shader.begin();
+        WorldProgram.beginQuietly(shader);
         shader.setUniformf("u_FixedCount", (float) chosen.size);
         if (chosen.size > 0) {
             shader.setUniform3fv("u_FixedAt", fixedAt, 0, FIXED * 3);
@@ -2471,24 +2480,7 @@ public final class Main implements Runnable {
         // The world is drawn, and the filter has been told what it needs of the solid models: the game's own
         // drawings go back now. Menus are drawn after this, and leaving the game from one (to the title, say)
         // saves it there and then, in the middle of the frame; with the models still in, they were saved.
-        try {
-            torchModels.drawEnds();
-            Prof.mark("filter:torchModels.drawEnds");
-            itemModels.drawEnds();
-            Prof.mark("filter:itemModels.drawEnds");
-            projectileModels.drawEnds();
-            Prof.mark("filter:projectileModels.drawEnds");
-            roundModels.drawEnds();
-            Prof.mark("filter:roundModels.drawEnds");
-            fireFlames.drawEnds();
-            Prof.mark("filter:fireFlames.drawEnds");
-            grassModels.drawEnds();
-            Prof.mark("filter:grassModels.drawEnds");
-            smokePuffs.drawEnds();
-            Prof.mark("filter:smokePuffs.drawEnds");
-        } catch (Throwable problem) {
-            System.out.println("[HD Delver] putting drawings back: " + problem);
-        }
+        putDrawingsBack("filter:");
     }
 
     // ---- Water -------------------------------------------------------------------------------------

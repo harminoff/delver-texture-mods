@@ -18,12 +18,38 @@ final class FilterProgram extends ShaderProgram {
     @Override
     public void begin() {
         super.begin();
-        owner.filterStarts(this);
+        if (!quiet) owner.filterStarts(this);
     }
 
     @Override
     public void end() {
-        owner.filterEnds();
+        if (!quiet) owner.filterEnds();
         super.end();
+    }
+
+    /**
+     * Binds it for the mod's own use (setting its uniforms between frames) without telling the mod: the
+     * hook is for the game drawing. Told, the mod put its models in outside any frame, and the game saved
+     * them (with stairs taken, the save comes before the next frame is drawn).
+     */
+    static void beginQuietly(ShaderProgram shader) {
+        if (shader instanceof FilterProgram) ((FilterProgram) shader).quiet = true;
+        try {
+            shader.begin();
+        } finally {
+            if (shader instanceof FilterProgram) ((FilterProgram) shader).quiet = false;
+        }
+    }
+
+    private boolean quiet;
+
+    /** Unbinds it, as beginQuietly bound it. */
+    static void endQuietly(ShaderProgram shader) {
+        if (shader instanceof FilterProgram) ((FilterProgram) shader).quiet = true;
+        try {
+            shader.end();
+        } finally {
+            if (shader instanceof FilterProgram) ((FilterProgram) shader).quiet = false;
+        }
     }
 }

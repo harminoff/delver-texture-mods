@@ -252,6 +252,9 @@ final class ProjectileModels {
     /** Called as a frame starts to be drawn: puts the models in, and hides the pictures of magic. */
     void drawStarts(boolean on) {
         if (failed || !on) return;
+        // The game may have emptied its store of models since tick (a level loading in this frame): what was
+        // made is freed, so nothing goes in until tick has begun again.
+        if (Voxels.storeGeneration() != storeSeen) return;
         try {
             // Looked for again: what was cast or thrown out since the game last ran (a beam, a bolt, the ring
             // and sparks where one hit) is in the level now and would show as the game's picture for a frame.
@@ -357,6 +360,7 @@ final class ProjectileModels {
     }
 
     private static void putIn(Missile missile, Swap swap) {
+        if (swap.in) return;   // in already: what it keeps to put back would be our own model
         swap.drawable = missile.drawable;
         swap.meshFile = missile.meshFile;
         swap.textureFile = missile.textureFile;

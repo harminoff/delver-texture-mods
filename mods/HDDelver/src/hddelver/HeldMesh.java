@@ -13,7 +13,7 @@ import com.interrupt.dungeoneer.gfx.drawables.DrawableMesh;
  * picture faces, turned the same quarter-and-a-bit round, swung by the same turns in the same order, and
  * as big. The renderer sets where it is and how the hand is swinging just before it is drawn.
  */
-final class HeldMesh extends ItemMesh {
+public final class HeldMesh extends ItemMesh {
     /** How far the picture is turned round its upright, as the game turns it: 150 for decorations, 100 else. */
     float turn = 100f;
     /** How big the picture is drawn, beyond the item's own size: half of its sheet's. */
@@ -22,6 +22,11 @@ final class HeldMesh extends ItemMesh {
     private static java.lang.reflect.Field placing;
     private final Quaternion facing = new Quaternion();
     private final Vector3 across = new Vector3(), up = new Vector3();
+
+    /** For the game's saves, as ItemMesh's. */
+    public HeldMesh() {
+        super();
+    }
 
     HeldMesh(String mesh, String texture) {
         super(mesh, texture);

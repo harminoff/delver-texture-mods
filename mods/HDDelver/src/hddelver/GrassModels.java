@@ -106,13 +106,16 @@ final class GrassModels {
     /** Called as a frame starts to be drawn: puts the models in for the plants near the eye. */
     void drawStarts(boolean on, float time) {
         if (failed || !on) return;
+        // The game may have emptied its store of models since tick (a level loading in this frame): what was
+        // made is freed, so nothing goes in until tick has begun again.
+        if (Voxels.storeGeneration() != storeSeen) return;
         try {
             Vector3 eye = com.interrupt.dungeoneer.GameManager.renderer.camera.position;
             int count = 0;
             for (Map.Entry<Foliage, Swap> entry : tufts.entrySet()) {
                 Foliage plant = entry.getKey();
                 Swap swap = entry.getValue();
-                if (!plant.isActive || plant.tex != swap.tex || plant.drawable == null) continue;
+                if (swap.in || !plant.isActive || plant.tex != swap.tex || plant.drawable == null) continue;
                 if (eye.dst(plant.x, eye.y, plant.y) > NEAR) continue;
                 swap.drawable = plant.drawable;
                 swap.shader = plant.shader;

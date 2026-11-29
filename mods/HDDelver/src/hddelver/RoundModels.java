@@ -109,11 +109,15 @@ final class RoundModels {
     /** Called as a frame starts to be drawn: puts the round shapes in. */
     void drawStarts(boolean on) {
         if (failed || !on) return;
+        // The game may have emptied its store of models since tick (a level loading in this frame): what was
+        // made is freed, so nothing goes in until tick has begun again.
+        if (Voxels.storeGeneration() != storeSeen) return;
         try {
             for (Iterator<Map.Entry<Breakable, Swap>> each = round.entrySet().iterator(); each.hasNext(); ) {
                 Map.Entry<Breakable, Swap> entry = each.next();
                 Breakable pot = entry.getKey();
                 Swap swap = entry.getValue();
+                if (swap.in) continue;   // in already: what it keeps to put back would be our own model
                 if (!pot.isActive || pot.tex != swap.tex || !pot.drawAsSprite || (pot.drawable != null && !(pot.drawable instanceof DrawableSprite))) {
                     each.remove();   // broken, gone, or changed: found again if it is still about
                     continue;
