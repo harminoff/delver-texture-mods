@@ -18,7 +18,7 @@ import java.lang.reflect.Field;
  *
  *   HDDELVER_ROOM=1                 make the room
  *   HDDELVER_VIEW=name              where to look from: hall (default), torch, pool, pillar, ledge, lamp,
- *                                   figures, backlit, lava, fire, waterfall, lavafall, ice, channel, bend, missiles, pots, beams
+ *                                   figures, backlit, lava, fire, waterfall, lavafall, ice, channel, bend, missiles, pots, beams, puffs
  *   HDDELVER_VIEW=all               each view in turn, one to a picture (with HDDELVER_SHOT)
  *   HDDELVER_VIEW=x,y,h,x,y,h       or the eye's place and the place it looks at, in tiles (h is height)
  *
@@ -56,8 +56,9 @@ final class TestRoom {
         {4.4f, 6.3f, 0.25f, 6.6f, 5.9f, 0.0f},       // missiles: two arrows and a bolt of magic, held in the air
         {6.6f, 9.7f, 0.1f, 6.6f, 11.6f, -0.35f},     // pots: pots and spider eggs by the south wall
         {3.0f, 6.5f, 0.35f, 10.0f, 6.5f, 0.05f},     // beams: the Storm wand's lightning and a staff's beam, held still
+        {12.5f, 10.6f, 0.0f, 12.5f, 7.5f, -0.35f},   // puffs: puffs of dust and smoke on the floor and in the air, held still
     };
-    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice", "channel", "bend", "missiles", "pots", "beams"};
+    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice", "channel", "bend", "missiles", "pots", "beams", "puffs"};
 
     private boolean built;
     /** A figure that wades round the pool, for ripples. */
@@ -279,6 +280,14 @@ final class TestRoom {
             flying.add(spark);
         }
         ProjectileModels.testBurst = new float[] {6.6f, 0.0f, 6.5f, 0.45f, 0.6f, 1.0f};
+        // Puffs of dust and smoke, held still: a cluster on the floor as a landing or a blast leaves them, of
+        // the three puff pictures, big and small, new and nearly worn away; and one in the air.
+        float[][] puffs = {
+            {12.2f, 8.0f, -0.38f, 0, 1.25f, 1.0f}, {12.6f, 8.15f, -0.36f, 1, 1.0f, 0.85f}, {12.9f, 7.9f, -0.38f, 2, 1.25f, 0.65f},
+            {12.4f, 7.7f, -0.3f, 1, 0.75f, 0.45f}, {12.75f, 7.6f, -0.28f, 0, 0.6f, 0.25f}, {12.0f, 7.75f, -0.4f, 2, 0.9f, 0.9f},
+            {13.2f, 8.2f, 0.25f, 0, 1.0f, 0.8f},
+        };
+        for (float[] f : puffs) flying.add(new StillPuff(f[0], f[1], f[2], (int) f[3], f[4], f[5]));
         // Two beams across the room, held still: the Storm wand's white lightning, and the Demonhorn Staff's
         // purple beam the other way.
         flying.add(beam(5.0f, 8.4f, 0.15f, 11.5f, 5.2f, 0.3f, com.interrupt.dungeoneer.entities.items.Weapon.DamageType.LIGHTNING,
@@ -375,6 +384,27 @@ final class TestRoom {
         @Override
         public void tick(Level level, float delta) {
             updateDrawable();
+        }
+    }
+
+    /** A puff of dust held still, as far worn away as asked (1 new, 0 gone). */
+    private static final class StillPuff extends com.interrupt.dungeoneer.entities.Particle {
+        StillPuff(float x, float y, float z, int picture, float size, float left) {
+            super(x, y, z, 0f, 0f, 0f, picture, new Color(0.85f, 0.82f, 0.78f, left), false);
+            shader = "dust";
+            spriteAtlas = "dust_puffs";
+            scale = size;
+            startScale = size;
+            endScale = size;
+            floating = true;
+            checkCollision = false;
+            lifetime = 50f * left + 1f;
+            starttime = 50f;
+            initialized = true;
+        }
+
+        @Override
+        public void tick(Level level, float delta) {
         }
     }
 

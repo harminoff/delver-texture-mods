@@ -113,6 +113,7 @@ public final class Main implements Runnable {
             roundModels.drawEnds();
             fireFlames.drawEnds();
             grassModels.drawEnds();
+            smokePuffs.drawEnds();
         } catch (Throwable problem) {
             System.out.println("[HD Delver] putting drawings back: " + problem);
         }
@@ -132,6 +133,7 @@ public final class Main implements Runnable {
                 roundModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidPots", 1f) > 0.5f);
                 fireFlames.tick(GameManager.renderer.loadedLevel, tuned("c_fireFlames", 1f) > 0f && tuned("c_torchFlames", 1f) > 0f);
                 grassModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidPlants", 1f) > 0.5f);
+                smokePuffs.tick(GameManager.renderer.loadedLevel, tuned("c_puffs", 1f) > 0.5f);
             }
             reloadChangedShaders();
             if (testRoom != null) testRoom.everyFrame();
@@ -401,6 +403,7 @@ public final class Main implements Runnable {
             roundModels.drawStarts(tuned("c_solidPots", 1f) > 0.5f);
             fireFlames.drawStarts(tuned("c_fireFlames", 1f) > 0f && tuned("c_torchFlames", 1f) > 0f);
             grassModels.drawStarts(tuned("c_solidPlants", 1f) > 0.5f, GlRenderer.time);
+            smokePuffs.drawStarts(tuned("c_puffs", 1f) > 0.5f);
         }
         addLavaLights();
         shareSheet(shader);
@@ -1918,6 +1921,30 @@ public final class Main implements Runnable {
     private final RoundModels roundModels = new RoundModels();
     private final FireFlames fireFlames = new FireFlames();
     private final GrassModels grassModels = new GrassModels();
+    private final SmokePuffs smokePuffs = new SmokePuffs();
+    private final float[] puffWorld = new float[SmokePuffs.PUFFS * 4];
+    private final float[] puffSeen = new float[SmokePuffs.PUFFS * 4];
+    private final float[] puffColour = new float[SmokePuffs.PUFFS * 4];
+    private final float[] puffInfo = new float[SmokePuffs.PUFFS * 2];
+
+    /** The puffs of dust and smoke hidden this frame, as the eye sees them, for the filter to draw. */
+    private void sharePuffs(ShaderProgram shader, PerspectiveCamera camera) {
+        if (!shader.hasUniform("u_PuffCount")) return;
+        int count = tuned("c_puffs", 1f) > 0.5f ? smokePuffs.puffs(puffWorld, puffColour, puffInfo) : 0;
+        for (int i = 0; i < count; i++) {
+            figureWork.set(puffWorld[i * 4], puffWorld[i * 4 + 1], puffWorld[i * 4 + 2]).sub(camera.position);
+            puffSeen[i * 4] = figureWork.dot(across);
+            puffSeen[i * 4 + 1] = figureWork.dot(camera.up);
+            puffSeen[i * 4 + 2] = figureWork.dot(camera.direction);
+            puffSeen[i * 4 + 3] = puffWorld[i * 4 + 3];
+        }
+        if (count > 0) {
+            shader.setUniform4fv("u_PuffAt", puffSeen, 0, SmokePuffs.PUFFS * 4);
+            shader.setUniform4fv("u_PuffColour", puffColour, 0, SmokePuffs.PUFFS * 4);
+            shader.setUniform2fv("u_PuffInfo", puffInfo, 0, SmokePuffs.PUFFS * 2);
+        }
+        shader.setUniformf("u_PuffCount", (float) count);
+    }
     private final float[] boltWorld = new float[ProjectileModels.BOLTS * 4];
     private final float[] boltWay = new float[ProjectileModels.BOLTS * 3];
     private final float[] boltColour = new float[ProjectileModels.BOLTS * 3];
@@ -2176,6 +2203,7 @@ public final class Main implements Runnable {
                 shareFigures(shader, camera, renderer.loadedLevel);
                 shareFlames(shader, camera);
                 shareBolts(shader, camera);
+                sharePuffs(shader, camera);
                 filterFailures = 0;
             } catch (Throwable problem) {
                 count = 0;
@@ -2255,6 +2283,7 @@ public final class Main implements Runnable {
             roundModels.drawEnds();
             fireFlames.drawEnds();
             grassModels.drawEnds();
+            smokePuffs.drawEnds();
         } catch (Throwable problem) {
             System.out.println("[HD Delver] putting drawings back: " + problem);
         }

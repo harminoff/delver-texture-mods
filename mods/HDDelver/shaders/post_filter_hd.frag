@@ -64,6 +64,10 @@ uniform vec4 u_BeamAt[6];
 uniform vec4 u_BeamTail[6];
 uniform vec4 u_BeamColour[6];
 uniform float u_BeamCount;
+uniform vec4 u_PuffAt[24];
+uniform vec4 u_PuffColour[24];
+uniform vec2 u_PuffInfo[24];
+uniform float u_PuffCount;
 uniform vec2 u_FlameBeat[16];   // how the game's halo round each flame is swelling (about -1 to 1); its own time
 // Which way is up in the level, as the eye sees it; all zero without the code half.
 uniform vec3 u_up;
@@ -144,6 +148,7 @@ const float c_solidHeld = 0.0;    // 1 makes what is held in the hand a solid mo
 const float c_solidPots = 1.0;    // 1 makes pots, urns and eggs round solid shapes wrapped in their own picture; 0 leaves them flat pictures; read by the code half
 const float c_solidPlants = 1.0;  // 1 makes grass, weeds and hanging plants near the eye two crossed solid layers of their picture, the same from every side; 0 leaves them flat pictures; read by the code half
 const float c_fireFlames = 1.0;   // fires burning on the floor get the living flames of torches (a tall tongue and two smaller) in place of their flat picture; 0 leaves the picture; read by the code half
+const float c_puffs = 1.0;         // 1 draws puffs of dust and smoke as soft lumpy balls of smoke, thinning out where they meet a wall or the floor; 0 leaves the game's flat puffs; read by the code half
 const float c_projectiles = 1.0;   // 1 makes arrows and thrown things solid, pointing the way they fly, and bolts of magic glowing cores with streaks behind them; 0 leaves them flat pictures; read by the code half too
 const float c_solidTorches = 1.0; // 1 makes torches solid little models with depth, lit like the walls; 0 leaves them flat pictures; read by the code half
 const float c_slide = 0.8;        // how slippery ice is to walk on, 0 not at all; read by the code half, which sets it
@@ -804,6 +809,79 @@ vec3 beams(vec2 at, float behind) {
     return sum * c_projectiles;
 }
 
+// Smooth lumps for smoke: a value noise in three directions, from 0 to 1.
+float lumps(vec3 p) {
+    vec3 cell = floor(p);
+    vec3 f = p - cell;
+    f = f * f * (3.0 - 2.0 * f);
+    float a = mix(chance(cell), chance(cell + vec3(1.0, 0.0, 0.0)), f.x);
+    float b = mix(chance(cell + vec3(0.0, 1.0, 0.0)), chance(cell + vec3(1.0, 1.0, 0.0)), f.x);
+    float c = mix(chance(cell + vec3(0.0, 0.0, 1.0)), chance(cell + vec3(1.0, 0.0, 1.0)), f.x);
+    float d = mix(chance(cell + vec3(0.0, 1.0, 1.0)), chance(cell + vec3(1.0, 1.0, 1.0)), f.x);
+    return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
+}
+
+// Puffs of dust and smoke, drawn in place of their flat pictures: each a lumpy ball of smoke, lit as the
+// place it is in and paler on top, which wears away from the inside as the game fades it (as its picture
+// does) and thins out where it meets a wall or the floor. The line of sight through each is followed a
+// few steps. Returns the smoke's light (already weighed by how much it hides) and how much it hides.
+// behind is how far ahead the surface seen here is.
+vec4 puffs(vec2 at, float behind) {
+    vec3 ray = normalize(vec3((at * 2.0 - 1.0) * u_lens.zw, 1.0));
+    float sceneT = behind / max(ray.z, 0.001);
+    vec3 light = vec3(0.0);
+    float hides = 0.0;
+    for (int i = 0; i < 24; i++) {
+        if (float(i) < u_PuffCount) {
+            vec3 middle = u_PuffAt[i].xyz;
+            float r = u_PuffAt[i].w;
+            float t0 = dot(middle, ray);
+            float apart2 = dot(middle, middle) - t0 * t0;
+            if (t0 > 0.05 && apart2 < r * r) {
+                float half_ = sqrt(r * r - apart2);
+                float tIn = max(t0 - half_, 0.05);
+                float tOut = min(t0 + half_, sceneT);
+                if (tOut > tIn) {
+                    float seed = u_PuffInfo[i].x;
+                    float age = u_PuffInfo[i].y;
+                    float left = u_PuffColour[i].a;
+                    float thick = 0.0;
+                    float up = 0.0;
+                    float face = -1.0;
+                    for (int k = 0; k < 3; k++) {
+                        float t = mix(tIn, tOut, (float(k) + 0.5) / 3.0);
+                        vec3 q = (ray * t - middle) / r;
+                        // Lumps that roll slowly upward as the puff lives, its own for each puff.
+                        vec3 l = q * 2.2 + vec3(seed * 1.37, seed * 0.71 - age * 1.5, seed * 2.13);
+                        float lumpy = lumps(l) * 0.65 + lumps(l * 2.3 + 7.1) * 0.35;
+                        // A ball with a lumpy edge, not a smooth one.
+                        float body = clamp(1.0 - dot(q, q) + (lumpy - 0.5) * 0.7, 0.0, 1.0);
+                        // Worn away as it fades, as the game's picture is: its thickest parts go first (the
+                        // middle, then the lumps), so it thins to a ragged ring before it is gone.
+                        float dense = body * 0.75 + lumpy * 0.45;
+                        float stays = 1.0 - smoothstep(left * 1.2 - 0.06, left * 1.2 + 0.02, dense);
+                        float here_ = smoothstep(0.0, 0.12, body) * stays;
+                        thick += here_ * 1.4;
+                        up += q.y;
+                        // The swirl of the picture, light and dark, on the nearest part seen.
+                        if (face < 0.0 && here_ > 0.5) face = lumpy;
+                    }
+                    // How much it hides: by how much smoke the line of sight passes, over the depth it goes.
+                    float through = (tOut - tIn) / r;
+                    float a = 1.0 - exp(-thick / 3.0 * through * 10.0);
+                    // Paler on top and darker beneath, as the picture is drawn.
+                    float shade = (0.75 + 0.4 * clamp(up / 3.0 * 0.6 + 0.5, 0.0, 1.0)) * (0.82 + 0.3 * max(face, 0.5));
+                    // Dust is pale: it takes the light's tint only in part.
+                    vec3 own = mix(u_PuffColour[i].rgb, vec3(dot(u_PuffColour[i].rgb, vec3(0.299, 0.587, 0.114))), 0.4) * shade;
+                    light += (1.0 - hides) * own * a;
+                    hides += (1.0 - hides) * a;
+                }
+            }
+        }
+    }
+    return vec4(light, hides) * c_puffs;
+}
+
 // Bursts where a bolt hit something: a flash that swells and fades at once, and a shell of light that
 // spreads out round it as a sphere does (brightest at its edge, where it is seen side on), fading as it
 // goes. The front of it is hidden by what stands in front.
@@ -1287,6 +1365,7 @@ void main() {
     vec3 air = vec3(0.0);
     vec3 motes = vec3(0.0);
     vec3 flames = vec3(0.0);
+    vec4 smoke = vec4(0.0);
     float veil = 0.0;
     if (u_depthOn > 0.5) {
         bool sky = texture2D(u_depth, v_texCoords).r > 0.99999;
@@ -1411,6 +1490,11 @@ void main() {
         if (u_SparkCount > 0.5 && c_projectiles > 0.0) flames += sparks(v_texCoords, sky ? 1000.0 : here.z);
         if (u_BurstCount > 0.5 && c_projectiles > 0.0) flames += bursts(v_texCoords, sky ? 1000.0 : here.z);
         if (u_BeamCount > 0.5 && c_projectiles > 0.0) flames += beams(v_texCoords, sky ? 1000.0 : here.z);
+        if (u_PuffCount > 0.5 && c_puffs > 0.0) {
+            // Smoke hides what is behind it, and is shaded with the room as the game's own puff would be.
+            smoke = puffs(v_texCoords, sky ? 1000.0 : here.z);
+            colour = colour * (1.0 - smoke.a) + smoke.rgb;
+        }
         if (u_FlameCount > 0.5 && c_torchFlames > 0.0) {
             flames += torchFlames(v_texCoords, sky ? 1000.0 : here.z);
         }

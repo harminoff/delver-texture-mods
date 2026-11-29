@@ -5,7 +5,7 @@ left flat on purpose for now.
 
 Done: the level, torches, items lying about (decorations count as items), arrows and thrown things, bolts
 of magic with their sparks and bursts, beams (lightning), lava and water, pots, urns and spider eggs (barrels and crates were
-already models in the game), fires burning on the floor, grass and plants.
+already models in the game), fires burning on the floor, grass and plants, puffs of dust and smoke.
 
 - [x] **Pots, urns and spider eggs** (the game's breakables drawn as pictures): spun into round shapes from
       their outline, wrapped in their own picture. Barrels and crates were already models.
@@ -19,4 +19,8 @@ already models in the game), fires burning on the floor, grass and plants.
       wands, potion, food, scroll, skull, bones, lantern, book, note and arrows, against the game's pictures.
       Fixed on the way: magic items drawn black (now glinting), models losing their texture when a level
       loads, and the lights on the held model. (No empty hand: the game draws nothing when nothing is held.)
-- [ ] **Dust and smoke puffs**: soft volumes in place of flat puffs (low priority: they read well already). *(next)*
+- [x] **Dust and smoke puffs**: lumpy balls of smoke drawn by the filter in place of the flat puffs, lit, wearing
+      away as the game's do, soft where they meet walls and floors.
+
+Nothing is left on this list but monsters, NPCs and corpses (left flat on purpose), the bush, and the game's
+star and square hit flashes (dust_puffs pictures 4 and 5).
