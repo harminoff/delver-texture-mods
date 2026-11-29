@@ -60,6 +60,10 @@ uniform float u_SparkCount;
 uniform vec4 u_BurstAt[4];
 uniform vec3 u_BurstColour[4];
 uniform float u_BurstCount;
+uniform vec4 u_BeamAt[6];
+uniform vec4 u_BeamTail[6];
+uniform vec4 u_BeamColour[6];
+uniform float u_BeamCount;
 uniform vec2 u_FlameBeat[16];   // how the game's halo round each flame is swelling (about -1 to 1); its own time
 // Which way is up in the level, as the eye sees it; all zero without the code half.
 uniform vec3 u_up;
@@ -697,6 +701,109 @@ vec3 sparks(vec2 at, float behind) {
     return sum * c_projectiles;
 }
 
+// How far a beam's line is pushed aside, a distance s along it: lightning jumps to a new jagged path many
+// times a second. seed is the beam's own number, strand which line of it (its main path or a fork).
+float lightningAside(float s, float seed, float step, float strand) {
+    float sum = 0.0;
+    float scale = 2.6;
+    float weight = 1.0;
+    for (int o = 0; o < 3; o++) {
+        float x = s * scale;
+        float cell = floor(x);
+        float f = x - cell;
+        float a = chance(vec3(cell, seed + strand * 17.0, step)) * 2.0 - 1.0;
+        float b = chance(vec3(cell + 1.0, seed + strand * 17.0, step)) * 2.0 - 1.0;
+        // Straight between the kinks: lightning's sharp corners, not a soft wave.
+        sum += mix(a, b, f) * weight;
+        scale *= 2.3;
+        weight *= 0.45;
+    }
+    return sum;
+}
+
+// Beams of magic, drawn whole in place of their flat strips: lightning a white-hot crooked line that jumps
+// to a new path many times a second with a thinner fork beside it, other beams a rippling core; both inside
+// a glow of their colour. It runs from where it was cast to its head, dims after it hits, and what stands in
+// front of it hides it. behind is how far ahead the surface seen here is.
+vec3 beams(vec2 at, float behind) {
+    vec3 ray = normalize(vec3((at * 2.0 - 1.0) * u_lens.zw, 1.0));
+    vec3 sum = vec3(0.0);
+    const float nearest = 0.35;
+    float jump = floor(u_clock * 18.0);
+    for (int i = 0; i < 6; i++) {
+        if (float(i) < u_BeamCount) {
+            vec3 head = u_BeamAt[i].xyz;
+            vec3 tail = u_BeamTail[i].xyz;
+            float fade = u_BeamTail[i].w;
+            float lightning = mod(u_BeamColour[i].w, 2.0) > 0.5 ? 1.0 : 0.0;
+            float seed = floor(u_BeamColour[i].w * 0.5);
+            // Only in front of the eye: a beam loosed from the hand starts just at the eye, so what is nearer
+            // than a little way off is left out, and it comes in softly from there.
+            if (head.z < nearest && tail.z < nearest) continue;
+            if (tail.z < nearest) tail = mix(tail, head, (nearest - tail.z) / (head.z - tail.z));
+            if (head.z < nearest) head = mix(head, tail, (nearest - head.z) / (tail.z - head.z));
+            vec3 run = tail - head;
+            float long_ = length(run);
+            vec3 along = long_ > 0.0001 ? run / long_ : vec3(0.0, 0.0, 1.0);
+            float facing = dot(ray, along);
+            float s = 0.0;
+            if (long_ > 0.0001) {
+                float denominator = 1.0 - facing * facing;
+                s = denominator > 0.0001 ? clamp((facing * dot(head, ray) - dot(head, along)) / denominator, 0.0, long_) : 0.0;
+            }
+            vec3 point = head + along * s;
+            float t = dot(point, ray);
+            if (t > 0.05) {
+                vec3 miss = ray * t - point;
+                // Pushed aside across the line of sight, so the crooks show from wherever it is seen.
+                vec3 aside = cross(along, ray);
+                float asideLength = length(aside);
+                aside = asideLength > 0.0001 ? aside / asideLength : vec3(1.0, 0.0, 0.0);
+                float width = u_BeamAt[i].w * mix(0.45, 1.0, fade);
+                // Its ends are held still: at the hand and where it strikes.
+                float held = smoothstep(0.0, 0.35, s) * smoothstep(0.0, 0.35, long_ - s);
+                float push = 0.0;
+                float fork = 0.0;
+                float forkOn = 0.0;
+                if (lightning > 0.5) {
+                    push = lightningAside(s, seed, jump, 0.0) * 0.07 * held;
+                    fork = lightningAside(s, seed, jump, 1.0) * 0.16 * held;
+                    forkOn = step(0.45, chance(vec3(seed, jump, 3.0)));
+                } else {
+                    push = (sin(s * 7.0 - u_clock * 18.0 + seed) * 0.6 + sin(s * 13.0 + u_clock * 11.0) * 0.4) * 0.02 * held;
+                }
+                float missMain = length(miss - aside * push);
+                float missFork = length(miss - aside * fork);
+                float seen = 1.0 - smoothstep(-0.05, 0.08, t * ray.z - behind);
+                float near_ = smoothstep(nearest, nearest + 0.4, t * ray.z);
+                // Never thinner than about a pixel, so a far beam still shows whole.
+                float pixel = t * 1.5 * u_lens.w / u_resolution.y * 2.0;
+                float coreWidth = max(width * 0.28, pixel);
+                float flicker = lightning > 0.5 ? 0.75 + 0.25 * chance(vec3(seed, jump, 7.0)) : 0.9 + 0.1 * sin(u_clock * 31.0 + seed);
+                float core = exp(-pow(missMain / coreWidth, 2.0));
+                float glow = exp(-missMain / (width * 1.8));
+                float forked = exp(-pow(missFork / max(coreWidth * 0.6, pixel), 2.0)) * forkOn * 0.6
+                             * smoothstep(0.1, 0.6, s / max(long_, 0.001));
+                vec3 tint = max(u_BeamColour[i].rgb, vec3(0.05));
+                // White lightning is given the faint blue of a real spark in its glow.
+                float white = smoothstep(0.75, 0.95, min(tint.r, min(tint.g, tint.b)));
+                vec3 glowTint = mix(tint, vec3(0.55, 0.7, 1.0), white * lightning);
+                float bright = flicker * pow(fade, 1.5);
+                sum += (mix(glowTint, vec3(1.0), 0.6) * (core + forked) * 1.6 + glowTint * glow * 0.5) * bright * seen * near_;
+                // A hot spot where it strikes.
+                if (u_BeamAt[i].z > nearest) {
+                    vec3 tip = u_BeamAt[i].xyz;
+                    float struck = length(ray * dot(tip, ray) - tip);
+                    float spot = exp(-struck / (width * 1.5)) * 0.5 + exp(-pow(struck / (width * 0.6), 2.0));
+                    float spotSeen = 1.0 - smoothstep(-0.05, 0.08, tip.z - behind - 0.05);
+                    sum += mix(glowTint, vec3(1.0), 0.5) * spot * bright * spotSeen * 0.8;
+                }
+            }
+        }
+    }
+    return sum * c_projectiles;
+}
+
 // Bursts where a bolt hit something: a flash that swells and fades at once, and a shell of light that
 // spreads out round it as a sphere does (brightest at its edge, where it is seen side on), fading as it
 // goes. The front of it is hidden by what stands in front.
@@ -1303,6 +1410,7 @@ void main() {
         if (u_BoltCount > 0.5 && c_projectiles > 0.0) flames += bolts(v_texCoords, sky ? 1000.0 : here.z);
         if (u_SparkCount > 0.5 && c_projectiles > 0.0) flames += sparks(v_texCoords, sky ? 1000.0 : here.z);
         if (u_BurstCount > 0.5 && c_projectiles > 0.0) flames += bursts(v_texCoords, sky ? 1000.0 : here.z);
+        if (u_BeamCount > 0.5 && c_projectiles > 0.0) flames += beams(v_texCoords, sky ? 1000.0 : here.z);
         if (u_FlameCount > 0.5 && c_torchFlames > 0.0) {
             flames += torchFlames(v_texCoords, sky ? 1000.0 : here.z);
         }

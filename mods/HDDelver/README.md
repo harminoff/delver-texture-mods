@@ -98,7 +98,12 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   bolt hits, the game's flat flash and ring are hidden and the filter draws a burst instead: a flash that
   swells and fades at once, and a shell of light spreading round it as a sphere does, brightest at its
   edge. The glowing sparks thrown out (and any others near by, the nearest 32) are each drawn as a hot
-  point streaked along the way it flies, fading as the spark dies. Their light and halo stay the game's. Nothing of it is saved with a game (`c_projectiles`, needs the
+  point streaked along the way it flies, fading as the spark dies. Beams (the Storm wand's lightning and the
+  Demonhorn Staff's beam), which the game draws as a flat strip from the hand, are drawn whole by the filter
+  from where they were cast to their head: lightning a white-hot crooked line that jumps to a new path many
+  times a second, now and then with a fork beside it, the staff's beam a rippling core, each in a glow of its
+  colour with a hot spot where it strikes. A beam bursts where it hits and dims away after. Their light and
+  halo stay the game's. Nothing of it is saved with a game (`c_projectiles`, needs the
   code half; 0 leaves them flat).
 - **Lava falls** pour. Each part of the fall is carried straight down at the speed it has reached, a slow
   pour over the lip that quickens as it falls (worked out from how long each part has been falling, so it

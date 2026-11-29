@@ -18,7 +18,7 @@ import java.lang.reflect.Field;
  *
  *   HDDELVER_ROOM=1                 make the room
  *   HDDELVER_VIEW=name              where to look from: hall (default), torch, pool, pillar, ledge, lamp,
- *                                   figures, backlit, lava, fire, waterfall, lavafall, ice, channel, bend, missiles
+ *                                   figures, backlit, lava, fire, waterfall, lavafall, ice, channel, bend, missiles, pots, beams
  *   HDDELVER_VIEW=all               each view in turn, one to a picture (with HDDELVER_SHOT)
  *   HDDELVER_VIEW=x,y,h,x,y,h       or the eye's place and the place it looks at, in tiles (h is height)
  *
@@ -55,8 +55,9 @@ final class TestRoom {
         {4.6f, 9.5f, 1.05f, 1.2f, 10.4f, -0.3f},     // bend: along the arm where it turns into the channel
         {4.4f, 6.3f, 0.25f, 6.6f, 5.9f, 0.0f},       // missiles: two arrows and a bolt of magic, held in the air
         {6.6f, 9.7f, 0.1f, 6.6f, 11.6f, -0.35f},     // pots: pots and spider eggs by the south wall
+        {3.0f, 6.5f, 0.35f, 10.0f, 6.5f, 0.05f},     // beams: the Storm wand's lightning and a staff's beam, held still
     };
-    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice", "channel", "bend", "missiles", "pots"};
+    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice", "channel", "bend", "missiles", "pots", "beams"};
 
     private boolean built;
     /** A figure that wades round the pool, for ripples. */
@@ -278,6 +279,12 @@ final class TestRoom {
             flying.add(spark);
         }
         ProjectileModels.testBurst = new float[] {6.6f, 0.0f, 6.5f, 0.45f, 0.6f, 1.0f};
+        // Two beams across the room, held still: the Storm wand's white lightning, and the Demonhorn Staff's
+        // purple beam the other way.
+        flying.add(beam(5.0f, 8.4f, 0.15f, 11.5f, 5.2f, 0.3f, com.interrupt.dungeoneer.entities.items.Weapon.DamageType.LIGHTNING,
+                new Color(1f, 1f, 1f, 1f)));
+        flying.add(beam(5.0f, 4.8f, 0.0f, 11.0f, 7.8f, 0.2f, com.interrupt.dungeoneer.entities.items.Weapon.DamageType.MAGIC,
+                new Color(0.6172f, 0.0937f, 0.7695f, 1f)));
         // Pots and spider eggs along the south wall, east of the lava, and an egg hanging above them.
         float[][] pots = {{5.4f, 11.5f, 4f}, {6.0f, 11.7f, 5f}, {6.6f, 11.4f, 6f}};
         for (float[] p : pots) flying.add(pot(p[0], p[1], "dungeon_sprite", (int) p[2], -0.125f));
@@ -378,6 +385,32 @@ final class TestRoom {
             lifetime = 100f;
             starttime = 150f;
             initialized = true;
+        }
+
+        @Override
+        public void tick(Level level, float delta) {
+        }
+    }
+
+    /** A beam cast from one place, its head held still at another (the game draws it no longer than 10). */
+    private static com.interrupt.dungeoneer.entities.projectiles.BeamProjectile beam(float fromX, float fromY, float fromZ,
+            float toX, float toY, float toZ, com.interrupt.dungeoneer.entities.items.Weapon.DamageType type, Color colour) {
+        float dx = toX - fromX, dy = toY - fromY, dz = toZ - fromZ;
+        float length = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+        float speed = 0.9f / length;
+        com.interrupt.dungeoneer.entities.projectiles.BeamProjectile beam = new StillBeam(fromX, fromY, fromZ,
+                dx * speed, dy * speed, dz * speed, 1, type, colour);
+        beam.scale = 1.5f;
+        beam.x = toX;
+        beam.y = toY;
+        beam.z = toZ;
+        return beam;
+    }
+
+    /** A beam held still: the room's level isn't run. */
+    private static final class StillBeam extends com.interrupt.dungeoneer.entities.projectiles.BeamProjectile {
+        StillBeam(float x, float y, float z, float xa, float ya, float za, int damage, com.interrupt.dungeoneer.entities.items.Weapon.DamageType type, Color colour) {
+            super(x, y, z, xa, ya, za, damage, type, colour, null);
         }
 
         @Override

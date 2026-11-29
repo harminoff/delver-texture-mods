@@ -1978,7 +1978,32 @@ public final class Main implements Runnable {
             shader.setUniform3fv("u_BurstColour", burstColour, 0, ProjectileModels.BURSTS * 3);
         }
         shader.setUniformf("u_BurstCount", (float) bursts);
+        if (!shader.hasUniform("u_BeamCount")) return;
+        int beams = on ? projectileModels.beams(beamWorld, beamTail, beamColour, camera.position, 24f) : 0;
+        for (int i = 0; i < beams; i++) {
+            figureWork.set(beamWorld[i * 4], beamWorld[i * 4 + 1], beamWorld[i * 4 + 2]).sub(camera.position);
+            beamSeen[i * 4] = figureWork.dot(across);
+            beamSeen[i * 4 + 1] = figureWork.dot(camera.up);
+            beamSeen[i * 4 + 2] = figureWork.dot(camera.direction);
+            beamSeen[i * 4 + 3] = beamWorld[i * 4 + 3];
+            figureWork.set(beamTail[i * 4], beamTail[i * 4 + 1], beamTail[i * 4 + 2]).sub(camera.position);
+            beamTailSeen[i * 4] = figureWork.dot(across);
+            beamTailSeen[i * 4 + 1] = figureWork.dot(camera.up);
+            beamTailSeen[i * 4 + 2] = figureWork.dot(camera.direction);
+            beamTailSeen[i * 4 + 3] = beamTail[i * 4 + 3];
+        }
+        if (beams > 0) {
+            shader.setUniform4fv("u_BeamAt", beamSeen, 0, ProjectileModels.BEAMS * 4);
+            shader.setUniform4fv("u_BeamTail", beamTailSeen, 0, ProjectileModels.BEAMS * 4);
+            shader.setUniform4fv("u_BeamColour", beamColour, 0, ProjectileModels.BEAMS * 4);
+        }
+        shader.setUniformf("u_BeamCount", (float) beams);
     }
+    private final float[] beamWorld = new float[ProjectileModels.BEAMS * 4];
+    private final float[] beamTail = new float[ProjectileModels.BEAMS * 4];
+    private final float[] beamColour = new float[ProjectileModels.BEAMS * 4];
+    private final float[] beamSeen = new float[ProjectileModels.BEAMS * 4];
+    private final float[] beamTailSeen = new float[ProjectileModels.BEAMS * 4];
     private final float[] sparkWorld = new float[ProjectileModels.SPARKS * 4];
     private final float[] sparkWay = new float[ProjectileModels.SPARKS * 3];
     private final float[] sparkColour = new float[ProjectileModels.SPARKS * 3];

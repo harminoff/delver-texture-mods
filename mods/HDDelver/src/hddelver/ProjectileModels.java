@@ -38,6 +38,7 @@ final class ProjectileModels {
     static final int BOLTS = 8;
     static final int SPARKS = 32;
     static final int BURSTS = 4;
+    static final int BEAMS = 6;
     /** How long a burst lasts, in seconds. */
     static final float BURST_TIME = 0.5f;
     /** For the test room: where a burst goes off, again and again (across, up, along, and r, g, b). */
@@ -61,6 +62,11 @@ final class ProjectileModels {
     private final Map<Missile, Swap> missiles = new IdentityHashMap<Missile, Swap>();
     private final java.util.Set<Missile> missilesAbout = java.util.Collections.newSetFromMap(new IdentityHashMap<Missile, Boolean>());
     private final Array<Projectile> magic = new Array<Projectile>();
+    /** Beams of magic (the Storm wand's lightning, the Demonhorn Staff's beam): drawn whole by the filter. */
+    private final Array<com.interrupt.dungeoneer.entities.projectiles.BeamProjectile> beams = new Array<com.interrupt.dungeoneer.entities.projectiles.BeamProjectile>();
+    /** The beams that have hit something (and so burst), and the way each was last seen going. */
+    private final java.util.Set<Projectile> burstBeams = java.util.Collections.newSetFromMap(new IdentityHashMap<Projectile, Boolean>());
+    private final Map<Projectile, float[]> beamWays = new IdentityHashMap<Projectile, float[]>();
     private final Array<Projectile> hidden = new Array<Projectile>();
     /** Each bolt seen last frame, and where it was and its colour: one gone since has hit something. */
     private final Map<Projectile, float[]> lastBolts = new IdentityHashMap<Projectile, float[]>();
@@ -90,8 +96,11 @@ final class ProjectileModels {
                 missiles.clear();
             }
             magic.clear();
+            beams.clear();
             glowing.clear();
             if (!on) {
+                burstBeams.clear();
+                beamWays.clear();
                 missiles.clear();
                 lastBolts.clear();
                 return;
@@ -110,6 +119,26 @@ final class ProjectileModels {
                 if (!seenBolts.contains(each.getKey())) burst(each.getValue());
             }
             lastBolts.clear();
+            // A beam bursts where it hits, as it hits (it lingers, fading, a while after).
+            seenBolts.clear();
+            for (int i = 0; i < beams.size; i++) {
+                com.interrupt.dungeoneer.entities.projectiles.BeamProjectile beam = beams.get(i);
+                seenBolts.add(beam);
+                if (beam.xa != 0f || beam.ya != 0f || beam.za != 0f) {
+                    float[] way = beamWays.get(beam);
+                    if (way == null) beamWays.put(beam, way = new float[3]);
+                    work.set(beam.xa, beam.za, beam.ya).nor();
+                    way[0] = work.x;
+                    way[1] = work.y;
+                    way[2] = work.z;
+                }
+                if (beam.destroyTimer != null && burstBeams.add(beam)) {
+                    com.badlogic.gdx.graphics.Color c = beam.color != null ? beam.color : com.badlogic.gdx.graphics.Color.WHITE;
+                    burst(new float[] {beam.x, beam.z + beam.yOffset, beam.y, c.r, c.g, c.b});
+                }
+            }
+            burstBeams.retainAll(seenBolts);
+            beamWays.keySet().retainAll(seenBolts);
             for (int i = 0; i < magic.size; i++) {
                 Projectile bolt = magic.get(i);
                 com.badlogic.gdx.graphics.Color c = bolt.color != null ? bolt.color : com.badlogic.gdx.graphics.Color.WHITE;
@@ -143,6 +172,8 @@ final class ProjectileModels {
                 swap.mesh.bbox = model.mesh.calculateBoundingBox();
                 swap.mesh.scaleVector = new Vector3(1f, 1f, 1f);
                 missiles.put(missile, swap);
+            } else if (entity instanceof com.interrupt.dungeoneer.entities.projectiles.BeamProjectile && !entity.hidden) {
+                beams.add((com.interrupt.dungeoneer.entities.projectiles.BeamProjectile) entity);
             } else if (entity instanceof Projectile && entity.fullbrite && !entity.hidden) {
                 magic.add((Projectile) entity);
             } else if (entity instanceof com.interrupt.dungeoneer.entities.Particle && entity.fullbrite && !entity.hidden) {
@@ -234,6 +265,12 @@ final class ProjectileModels {
                 bolt.hidden = true;
                 hidden.add(bolt);
             }
+            for (int i = 0; i < beams.size; i++) {
+                Projectile beam = beams.get(i);
+                if (!beam.isActive || beam.hidden) continue;
+                beam.hidden = true;
+                hidden.add(beam);
+            }
             // The nearest sparks are drawn by the filter instead, and near a burst still going off the game's
             // flat flash and ring are hidden: the filter's burst is drawn in their place.
             Vector3 eye = com.interrupt.dungeoneer.GameManager.renderer.camera.position;
@@ -276,7 +313,7 @@ final class ProjectileModels {
                 chosenSparks[i].hidden = true;
                 hiddenGlow.add(chosenSparks[i]);
             }
-            if (!announced && (!missiles.isEmpty() || hidden.size > 0)) {
+            if (!announced && (!missiles.isEmpty() || hidden.size > 0 || beams.size > 0)) {
                 announced = true;
                 System.out.println("[HD Delver] things in flight are solid");
             }
@@ -357,6 +394,61 @@ final class ProjectileModels {
             colour[slot * 3] = c.r;
             colour[slot * 3 + 1] = c.g;
             colour[slot * 3 + 2] = c.b;
+        }
+        return count;
+    }
+
+    /**
+     * The nearest beams, for the HD filter: where its head is (across, up, along) and how thick (w); where it
+     * starts, as the game draws it (no further back than its length), and how bright it still is (w: 1 in
+     * flight, fading to 0 after it hits); its colour, and w: twice a number of its own (so it keeps its
+     * shape from frame to frame), plus 1 for lightning.
+     */
+    int beams(float[] head, float[] tail, float[] colour, Vector3 eye, float reach) {
+        int count = 0;
+        float[] distances = new float[BEAMS];
+        for (int i = 0; i < beams.size; i++) {
+            com.interrupt.dungeoneer.entities.projectiles.BeamProjectile beam = beams.get(i);
+            if (!beam.isActive) continue;
+            float[] way = beamWays.get(beam);
+            if (way == null) continue;
+            float x = beam.x, up = beam.z + beam.yOffset, along = beam.y;
+            float length = Math.min(beam.startPos.dst(beam.x, beam.y, beam.z), beam.length);
+            // Near enough if any of it is: the nearest of its head, its middle and its start.
+            float distance = Math.min(eye.dst(x, up, along), Math.min(
+                    eye.dst(x - way[0] * length * 0.5f, up - way[1] * length * 0.5f, along - way[2] * length * 0.5f),
+                    eye.dst(x - way[0] * length, up - way[1] * length, along - way[2] * length)));
+            if (distance > reach) continue;
+            int slot = count < BEAMS ? count++ : -1;
+            if (slot < 0) {
+                float furthest = distance;
+                for (int k = 0; k < BEAMS; k++) {
+                    if (distances[k] > furthest) {
+                        furthest = distances[k];
+                        slot = k;
+                    }
+                }
+                if (slot < 0) continue;
+            }
+            distances[slot] = distance;
+            head[slot * 4] = x;
+            head[slot * 4 + 1] = up;
+            head[slot * 4 + 2] = along;
+            head[slot * 4 + 3] = 0.05f * Math.max(beam.scale, 0.5f);
+            tail[slot * 4] = x - way[0] * length;
+            tail[slot * 4 + 1] = up - way[1] * length;
+            tail[slot * 4 + 2] = along - way[2] * length;
+            float fade = 1f;
+            if (beam.destroyTimer != null && beam.destroyDelay != null && beam.destroyDelay > 0f) {
+                fade = Math.max(0f, Math.min(1f, beam.destroyTimer / beam.destroyDelay));
+            }
+            tail[slot * 4 + 3] = fade;
+            com.badlogic.gdx.graphics.Color c = beam.color != null ? beam.color : com.badlogic.gdx.graphics.Color.WHITE;
+            colour[slot * 4] = c.r;
+            colour[slot * 4 + 1] = c.g;
+            colour[slot * 4 + 2] = c.b;
+            boolean lightning = beam.damageType == com.interrupt.dungeoneer.entities.items.Weapon.DamageType.LIGHTNING;
+            colour[slot * 4 + 3] = (System.identityHashCode(beam) % 61) * 2f + (lightning ? 1f : 0f);
         }
         return count;
     }
