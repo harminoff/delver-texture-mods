@@ -365,16 +365,19 @@ final class ProjectileModels {
         for (int i = 0; i < sparkCount; i++) {
             com.interrupt.dungeoneer.entities.Particle p = chosenSparks[i];
             if (p == null || !p.isActive) continue;
+            // The game shrinks a spark to nothing well before it is gone: it fades and shrinks with it.
+            float shrink = Math.min(1f, p.scale / Math.max(p.startScale, 0.01f));
+            if (p.scale < 0.02f || shrink < 0.02f) continue;
             at[count * 4] = p.x;
             at[count * 4 + 1] = p.z + p.yOffset;
             at[count * 4 + 2] = p.y;
-            at[count * 4 + 3] = 0.014f * Math.max(p.scale, 0.15f);
+            at[count * 4 + 3] = 0.014f * p.scale;
             way[count * 3] = p.xa * 4f;
             way[count * 3 + 1] = p.za * 4f;
             way[count * 3 + 2] = p.ya * 4f;
             float left = p.starttime > 0f ? Math.max(0f, Math.min(1f, p.lifetime / p.starttime)) : 1f;
             com.badlogic.gdx.graphics.Color c = p.color != null ? p.color : com.badlogic.gdx.graphics.Color.WHITE;
-            float bright = c.a * (0.3f + 0.7f * left);
+            float bright = c.a * (0.3f + 0.7f * left) * shrink;
             colour[count * 3] = c.r * bright;
             colour[count * 3 + 1] = c.g * bright;
             colour[count * 3 + 2] = c.b * bright;

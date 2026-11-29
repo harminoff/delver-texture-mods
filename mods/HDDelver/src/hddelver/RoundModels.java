@@ -303,7 +303,7 @@ final class RoundModels {
         for (int k = 0; k < ringCount - 1; k++) {
             for (int s = 0; s < SIDES; s++) {
                 short a = (short) (k * (SIDES + 1) + s), b = (short) (a + 1), c = (short) (a + SIDES + 1), d = (short) (c + 1);
-                indices.addAll(a, c, b, b, c, d);
+                indices.addAll(a, b, c, b, d, c);   // wound so the outside faces out (the game culls the back)
             }
         }
         // The ends: flat discs, coloured from the middle of the top and bottom rows.
@@ -320,8 +320,8 @@ final class RoundModels {
             }
             for (int s = 0; s < SIDES; s++) {
                 short a = (short) (centre + 1 + s), b = (short) (a + 1);
-                if (end == 0) indices.addAll(centre, b, a);
-                else indices.addAll(centre, a, b);
+                if (end == 0) indices.addAll(centre, a, b);
+                else indices.addAll(centre, b, a);
             }
         }
         Mesh mesh = new Mesh(true, vertices.size / 8, indices.size,
