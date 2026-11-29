@@ -624,6 +624,12 @@ vec3 bolts(vec2 at, float behind) {
             float long_ = length(trail);
             // The nearest the line of sight comes to the streak, from the head back along it.
             vec3 along = long_ > 0.0001 ? trail / long_ : vec3(0.0, 0.0, 1.0);
+            // Only in front of the eye: a bolt just loosed from the hand trails back past it, and a line that
+            // close is drawn out across the whole screen. The streak stops short of the eye, and the bolt
+            // comes in as it leaves the hand.
+            if (head.z < 0.3) continue;
+            if (along.z < 0.0) long_ = min(long_, (head.z - 0.3) / -along.z);
+            float near_ = smoothstep(0.3, 0.8, head.z);
             float facing = dot(ray, along);
             float t0 = dot(head, ray);
             float s = 0.0;
@@ -643,7 +649,7 @@ vec3 bolts(vec2 at, float behind) {
                 float core = exp(-pow(miss / (width * 0.45), 2.0)) * fade * fade;
                 float glow = exp(-miss / (width * 1.6)) * (0.35 + 0.65 * fade);
                 vec3 tint = max(u_BoltColour[i], vec3(0.05));
-                sum += (mix(tint, vec3(1.0), 0.55) * core * 1.5 + tint * glow * 0.55) * seen;
+                sum += (mix(tint, vec3(1.0), 0.55) * core * 1.5 + tint * glow * 0.55) * seen * near_;
             }
         }
     }
@@ -662,6 +668,12 @@ vec3 sparks(vec2 at, float behind) {
             vec3 trail = -u_SparkWay[i];
             float long_ = length(trail);
             vec3 along = long_ > 0.0001 ? trail / long_ : vec3(0.0, 0.0, 1.0);
+            // Only in front of the eye: a bolt just loosed from the hand trails back past it, and a line that
+            // close is drawn out across the whole screen. The streak stops short of the eye, and the bolt
+            // comes in as it leaves the hand.
+            if (head.z < 0.3) continue;
+            if (along.z < 0.0) long_ = min(long_, (head.z - 0.3) / -along.z);
+            float near_ = smoothstep(0.3, 0.8, head.z);
             float facing = dot(ray, along);
             float s = 0.0;
             if (long_ > 0.0001) {
@@ -678,7 +690,7 @@ vec3 sparks(vec2 at, float behind) {
                 float width = max(size, t * 1.5 * u_lens.w / u_resolution.y * 2.0);
                 float core = exp(-pow(miss / width, 2.0)) * fade;
                 float glow = exp(-miss / (width * 3.0)) * fade * 0.25;
-                sum += (mix(u_SparkColour[i], vec3(dot(u_SparkColour[i], vec3(0.5))), 0.3) * core * 1.1 + u_SparkColour[i] * glow * 0.6) * seen;
+                sum += (mix(u_SparkColour[i], vec3(dot(u_SparkColour[i], vec3(0.5))), 0.3) * core * 1.1 + u_SparkColour[i] * glow * 0.6) * seen * near_;
             }
         }
     }
