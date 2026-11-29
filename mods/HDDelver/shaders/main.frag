@@ -8,6 +8,8 @@ precision mediump float;
 uniform sampler2D u_texture;
 uniform vec4 u_FogColor;
 uniform float u_time;
+// Set only for a magic item made solid (the hd-magic-item shaders): the colour of its glint; 0 otherwise.
+uniform vec4 u_magic_color;
 uniform mat4 u_projectionViewMatrix;
 
 uniform vec4 u_LightColors[{{MAX_DYNAMIC_LIGHTS}}];
@@ -418,5 +420,13 @@ void main() {
     // Light past full brightness rolls off instead of being cut off at the top: right by a torch the
     // stone keeps its detail rather than going flat yellow.
     color.rgb = mix(color.rgb, rolledOff(color.rgb), c_highlights * tex_Color.a);
+    // A magic item made solid glints as its picture does: pixels catching a shimmer that runs over it.
+    if (u_magic_color.r + u_magic_color.g + u_magic_color.b > 0.0) {
+        vec2 texel = floor(v_texCoords * 32.0);
+        float run = 0.5 + 0.5 * sin(v_eyeDistance * 4.0 + u_time * 2.0 + texel.x * 0.7 + texel.y * 1.3);
+        float sparkle = 0.5 + 0.5 * sin(u_time * 10.0 + texel.x * 3.0 + texel.y * 4.0);
+        float glint = (pow(run, 4.0) * 0.8 + sparkle * 0.15) * (1.0 + cos(u_time + texel.x * 0.5));
+        color.rgb += u_magic_color.rgb * glint * 1.6;
+    }
     gl_FragColor = mix(u_FogColor, color, v_fogFactor);
 }

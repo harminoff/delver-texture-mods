@@ -102,7 +102,8 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   Demonhorn Staff's beam), which the game draws as a flat strip from the hand, are drawn whole by the filter
   from where they were cast to their head: lightning a white-hot crooked line that jumps to a new path many
   times a second, now and then with a fork beside it, the staff's beam a rippling core, each in a glow of its
-  colour with a hot spot where it strikes. A beam bursts where it hits and dims away after. Their light and
+  colour with a hot spot where it strikes; one cast by the player runs from the tip of the wand in the hand.
+  A beam bursts where it hits and dims away after. Their light and
   halo stay the game's. Nothing of it is saved with a game (`c_projectiles`, needs the
   code half; 0 leaves them flat).
 - **Lava falls** pour. Each part of the fall is carried straight down at the speed it has reached, a slow
@@ -167,8 +168,11 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
 - **Solid items.** With the code half, items lying about are small solid models made from their own picture,
   every solid pixel a little block, lit as the room is, each turning slowly where it lies as dropped things do
   in Minecraft (`c_solidItems`). What you hold can be one too, posed exactly as the game poses its picture
-  in the hand, swings included (`c_solidHeld`; new, so off to start with). Items the game or another mod
-  already gives a model are left to it.
+  in the hand, swings included (`c_solidHeld`; new, so off to start with). Checked with every kind of thing
+  that can be held, swung, drawn, cast, drunk, eaten, read or thrown: each is held, used and moves as the
+  game's picture does. A magic item keeps its glint, as a shimmer over the model in the glint's colour; the
+  moving lights reach the held model where they are (the game draws what is held with a view of its own).
+  Items the game or another mod already gives a model are left to it.
 
   None of the solid models is ever saved with a game. The game saves each thing's drawing with it, so the
   models are only put in while a frame is being drawn and the game's own are put back before the game next

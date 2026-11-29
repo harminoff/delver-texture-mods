@@ -73,6 +73,9 @@ final class TorchModels {
      * Called once a frame; with on false, torches go back to the game's pictures. flames says whether the
      * filter draws living flames, so the models leave theirs out.
      */
+    /** The store of textures and models the models were made in (see Voxels.storeGeneration). */
+    private int storeSeen = -1;
+
     void tick(Level now, boolean on, boolean flames) {
         if (failed || now == null) return;
         try {
@@ -83,7 +86,10 @@ final class TorchModels {
                 age = 0;
                 if (!on) return;
             }
-            if (now != level) {
+            // A new level, or the game has emptied its store of textures and models (as a level loads): begin again.
+            int store = Voxels.storeGeneration();
+            if (now != level || store != storeSeen) {
+                storeSeen = store;
                 // A new level: the game clears its cached textures between levels, so begin again.
                 level = now;
                 made.clear();

@@ -3,5 +3,45 @@
 		"name": "post_filter_HD",
 		"vertex": "post_filter_hd.vert",
 		"fragment": "post_filter_hd.frag"
+	},
+	{
+		"name": "hd-magic-item",
+		"vertex": "main-dynamic.vert",
+		"fragment": "main.frag",
+		"attributes": {
+			"u_magic_color": { "class": "com.badlogic.gdx.graphics.Color", "r": 0.0, "g": 0.05, "b": 0.3, "a": 1.0 }
+		}
+	},
+	{
+		"name": "hd-magic-item-red",
+		"vertex": "main-dynamic.vert",
+		"fragment": "main.frag",
+		"attributes": {
+			"u_magic_color": { "class": "com.badlogic.gdx.graphics.Color", "r": 0.3, "g": 0.05, "b": 0.0, "a": 1.0 }
+		}
+	},
+	{
+		"name": "hd-magic-item-white",
+		"vertex": "main-dynamic.vert",
+		"fragment": "main.frag",
+		"attributes": {
+			"u_magic_color": { "class": "com.badlogic.gdx.graphics.Color", "r": 0.3, "g": 0.3, "b": 0.3, "a": 1.0 }
+		}
+	},
+	{
+		"name": "hd-magic-item-green",
+		"vertex": "main-dynamic.vert",
+		"fragment": "main.frag",
+		"attributes": {
+			"u_magic_color": { "class": "com.badlogic.gdx.graphics.Color", "r": 0.0, "g": 0.3, "b": 0.05, "a": 1.0 }
+		}
+	},
+	{
+		"name": "hd-magic-item-purple",
+		"vertex": "main-dynamic.vert",
+		"fragment": "main.frag",
+		"attributes": {
+			"u_magic_color": { "class": "com.badlogic.gdx.graphics.Color", "r": 0.305, "g": 0.045, "b": 0.37, "a": 1.0 }
+		}
 	}
 ]

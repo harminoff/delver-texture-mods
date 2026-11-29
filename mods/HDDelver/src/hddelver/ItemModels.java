@@ -57,11 +57,17 @@ final class ItemModels {
     private int age;
     private boolean failed, announced;
 
+    /** The store of textures and models the models were made in (see Voxels.storeGeneration). */
+    private int storeSeen = -1;
+
     /** Called once a frame with the game's own drawings back in place: finds items lying about. */
     void tick(Level now, boolean lyingOn) {
         if (failed || now == null) return;
         try {
-            if (now != level) {
+            // A new level, or the game has emptied its store of textures and models (as a level loads): begin again.
+            int store = Voxels.storeGeneration();
+            if (now != level || store != storeSeen) {
+                storeSeen = store;
                 level = now;
                 made.clear();
                 lying.clear();
@@ -104,7 +110,7 @@ final class ItemModels {
             Swap swap = new Swap();
             swap.made = model;
             swap.tex = item.tex;
-            swap.mesh = new DrawableMesh(model.name, model.texture);
+            swap.mesh = new ItemMesh(model.name, model.texture);
             swap.mesh.loadedMesh = model.mesh;
             swap.mesh.bbox = model.mesh.calculateBoundingBox();
             lying.put(item, swap);
@@ -235,6 +241,7 @@ final class ItemModels {
 
     /** Called before the game runs again (and so before it can save): puts its own drawings back. */
     void drawEnds() {
+        HeldMesh.putLightsBack();
         for (Map.Entry<Item, Swap> each : lying.entrySet()) putBack(each.getKey(), each.getValue());
         if (heldItem != null && held != null) putBack(heldItem, held);
         heldItem = null;
@@ -255,7 +262,7 @@ final class ItemModels {
             Voxels.Picture picture = Voxels.read(sheet, atlas.columns, tex);
             if (picture != null) {
                 String textureName = "hd-item/" + atlas.name + "/" + tex;
-                if (!Art.cachedTextures.containsKey(textureName)) Voxels.texture(picture, textureName);
+                Voxels.ensureTexture(picture, textureName);
                 Mesh mesh;
                 if (inHand) {
                     mesh = Voxels.mesh(picture, 1f, picture.size * 0.5f, picture.size * 0.5f, 1f);

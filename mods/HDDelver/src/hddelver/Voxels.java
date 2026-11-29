@@ -61,6 +61,22 @@ final class Voxels {
         texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         own.dispose();
         Art.cachedTextures.put(name, texture);
+        made.put(texture, Boolean.TRUE);
+    }
+
+    /** The textures the mod has made (a texture under one of its names that isn't among them isn't its own). */
+    private static final java.util.Map<Texture, Boolean> made = new java.util.WeakHashMap<Texture, Boolean>();
+
+    /**
+     * Makes sure the picture's texture is in the store under the name, made by the mod. The game, asked to
+     * draw a model whose texture isn't in its store (between its emptying the store as a level loads and
+     * the mod making its models again), tries to load a file of that name, finds none and keeps a 2 by 2
+     * stand-in under the name instead: a texture found there that the mod didn't make is replaced.
+     */
+    static void ensureTexture(Picture picture, String name) {
+        Texture there = Art.cachedTextures.get(name);
+        if (there != null && made.containsKey(there)) return;
+        texture(picture, name);
     }
 
     /**
@@ -160,6 +176,27 @@ final class Voxels {
             for (int x = 0; x < picture.size; x++) if (picture.solid[y * picture.size + x]) return y;
         }
         return -1;
+    }
+
+    private static com.badlogic.gdx.graphics.Texture storeMark;
+    private static int storeGeneration;
+
+    /**
+     * A number that changes each time the game empties its store of textures and models (it does as a
+     * level loads, more than once, and disposes of all in it): a model made before then is gone, its texture
+     * freed and perhaps reused for something else. Those who make models compare it with the number they
+     * last saw and make them again when it has changed. Kept by a small mark of the mod's own in the store.
+     */
+    static int storeGeneration() {
+        com.badlogic.gdx.graphics.Texture there = Art.cachedTextures.get("hd-store-mark");
+        if (there == null || there != storeMark) {
+            Pixmap one = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
+            storeMark = new com.badlogic.gdx.graphics.Texture(one);
+            one.dispose();
+            Art.cachedTextures.put("hd-store-mark", storeMark);
+            storeGeneration++;
+        }
+        return storeGeneration;
     }
 
     /** Puts a model into the game's own store of models under a name, so things that ask for it find it. */

@@ -1979,7 +1979,12 @@ public final class Main implements Runnable {
         }
         shader.setUniformf("u_BurstCount", (float) bursts);
         if (!shader.hasUniform("u_BeamCount")) return;
-        int beams = on ? projectileModels.beams(beamWorld, beamTail, beamColour, camera.position, 24f) : 0;
+        int beams = on ? projectileModels.beams(beamWorld, beamTail, beamColour, beamFromHand, camera.position, 24f) : 0;
+        // Where the tip of a wand in the hand is, as the eye sees it: the game draws what is held with a view
+        // of its own (60 degrees high, the screen's shape), the tip a little right of the middle and above it
+        // (0.43 of the screen's half-height across per unit of its shape, 0.24 of it up). Found from pictures.
+        float tanUp = (float) Math.tan(Math.toRadians(camera.fieldOfView * 0.5f));
+        float handAway = 0.7f;
         for (int i = 0; i < beams; i++) {
             figureWork.set(beamWorld[i * 4], beamWorld[i * 4 + 1], beamWorld[i * 4 + 2]).sub(camera.position);
             beamSeen[i * 4] = figureWork.dot(across);
@@ -1991,6 +1996,17 @@ public final class Main implements Runnable {
             beamTailSeen[i * 4 + 1] = figureWork.dot(camera.up);
             beamTailSeen[i * 4 + 2] = figureWork.dot(camera.direction);
             beamTailSeen[i * 4 + 3] = beamTail[i * 4 + 3];
+            if (beamFromHand[i] > 0.5f) {
+                // The game casts it a little above the eye: while its head is still close that puts it high
+                // over the middle of the screen (straight up from the wand, the frame it is cast). Close to,
+                // its head is drawn on the line of sight; from a few tiles off, where it really is.
+                float near = Math.max(0f, Math.min(1f, (beamSeen[i * 4 + 2] - 0.5f) / 2.5f));
+                beamSeen[i * 4] *= near;
+                beamSeen[i * 4 + 1] *= near;
+                beamTailSeen[i * 4] = 0.43f * tanUp * handAway;
+                beamTailSeen[i * 4 + 1] = 0.24f * tanUp * handAway;
+                beamTailSeen[i * 4 + 2] = handAway;
+            }
         }
         if (beams > 0) {
             shader.setUniform4fv("u_BeamAt", beamSeen, 0, ProjectileModels.BEAMS * 4);
@@ -2004,6 +2020,7 @@ public final class Main implements Runnable {
     private final float[] beamColour = new float[ProjectileModels.BEAMS * 4];
     private final float[] beamSeen = new float[ProjectileModels.BEAMS * 4];
     private final float[] beamTailSeen = new float[ProjectileModels.BEAMS * 4];
+    private final float[] beamFromHand = new float[ProjectileModels.BEAMS];
     private final float[] sparkWorld = new float[ProjectileModels.SPARKS * 4];
     private final float[] sparkWay = new float[ProjectileModels.SPARKS * 3];
     private final float[] sparkColour = new float[ProjectileModels.SPARKS * 3];

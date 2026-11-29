@@ -52,11 +52,17 @@ final class GrassModels {
     private int age;
     private boolean failed, announced;
 
+    /** The store of textures and models the models were made in (see Voxels.storeGeneration). */
+    private int storeSeen = -1;
+
     /** Called once a frame with the game's own drawings back in place: finds the plants. */
     void tick(Level now, boolean on) {
         if (failed || now == null) return;
         try {
-            if (now != level) {
+            // A new level, or the game has emptied its store of textures and models (as a level loads): begin again.
+            int store = Voxels.storeGeneration();
+            if (now != level || store != storeSeen) {
+                storeSeen = store;
                 level = now;
                 made.clear();
                 tufts.clear();
@@ -165,7 +171,7 @@ final class GrassModels {
                     }
                 }
                 String textureName = "hd-item/plant/" + atlas.name + "/" + tex;
-                if (!Art.cachedTextures.containsKey(textureName)) Voxels.texture(picture, textureName);
+                Voxels.ensureTexture(picture, textureName);
                 // As RoundModels: the cropped picture as tall as the atlas says, its middle at the atlas's
                 // offset (not scaled) below the thing's height.
                 float tall = atlas.getClippedSizeMod()[tex].y * atlas.scale;

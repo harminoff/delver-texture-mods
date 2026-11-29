@@ -86,11 +86,17 @@ final class ProjectileModels {
     private boolean failed, announced;
     private final Vector3 work = new Vector3();
 
+    /** The store of textures and models the models were made in (see Voxels.storeGeneration). */
+    private int storeSeen = -1;
+
     /** Called once a frame with the game's own drawings back in place: finds what is flying. */
     void tick(Level now, boolean on) {
         if (failed || now == null) return;
         try {
-            if (now != level) {
+            // A new level, or the game has emptied its store of textures and models (as a level loads): begin again.
+            int store = Voxels.storeGeneration();
+            if (now != level || store != storeSeen) {
+                storeSeen = store;
                 level = now;
                 made.clear();
                 missiles.clear();
@@ -119,26 +125,7 @@ final class ProjectileModels {
                 if (!seenBolts.contains(each.getKey())) burst(each.getValue());
             }
             lastBolts.clear();
-            // A beam bursts where it hits, as it hits (it lingers, fading, a while after).
-            seenBolts.clear();
-            for (int i = 0; i < beams.size; i++) {
-                com.interrupt.dungeoneer.entities.projectiles.BeamProjectile beam = beams.get(i);
-                seenBolts.add(beam);
-                if (beam.xa != 0f || beam.ya != 0f || beam.za != 0f) {
-                    float[] way = beamWays.get(beam);
-                    if (way == null) beamWays.put(beam, way = new float[3]);
-                    work.set(beam.xa, beam.za, beam.ya).nor();
-                    way[0] = work.x;
-                    way[1] = work.y;
-                    way[2] = work.z;
-                }
-                if (beam.destroyTimer != null && burstBeams.add(beam)) {
-                    com.badlogic.gdx.graphics.Color c = beam.color != null ? beam.color : com.badlogic.gdx.graphics.Color.WHITE;
-                    burst(new float[] {beam.x, beam.z + beam.yOffset, beam.y, c.r, c.g, c.b});
-                }
-            }
-            burstBeams.retainAll(seenBolts);
-            beamWays.keySet().retainAll(seenBolts);
+            noteBeams();
             for (int i = 0; i < magic.size; i++) {
                 Projectile bolt = magic.get(i);
                 com.badlogic.gdx.graphics.Color c = bolt.color != null ? bolt.color : com.badlogic.gdx.graphics.Color.WHITE;
@@ -228,10 +215,50 @@ final class ProjectileModels {
         }
     }
 
+    /**
+     * The way each beam runs and whether it has hit: the way is from where it was cast to its head (a beam
+     * that hits something at once stops before it is ever seen moving), else the way it moves. A beam bursts
+     * where it hits, as it hits; it lingers, fading, a while after.
+     */
+    private void noteBeams() {
+        java.util.Set<Projectile> seen = java.util.Collections.newSetFromMap(new IdentityHashMap<Projectile, Boolean>());
+        for (int i = 0; i < beams.size; i++) {
+            com.interrupt.dungeoneer.entities.projectiles.BeamProjectile beam = beams.get(i);
+            seen.add(beam);
+            work.set(beam.x - beam.startPos.x, beam.z - beam.startPos.z, beam.y - beam.startPos.y);
+            if (work.len2() < 0.05f * 0.05f) work.set(beam.xa, beam.za, beam.ya);
+            if (!work.isZero(0.000001f)) {
+                float[] way = beamWays.get(beam);
+                if (way == null) beamWays.put(beam, way = new float[3]);
+                work.nor();
+                way[0] = work.x;
+                way[1] = work.y;
+                way[2] = work.z;
+            }
+            if (beam.destroyTimer != null && burstBeams.add(beam)) {
+                com.badlogic.gdx.graphics.Color c = beam.color != null ? beam.color : com.badlogic.gdx.graphics.Color.WHITE;
+                burst(new float[] {beam.x, beam.z + beam.yOffset, beam.y, c.r, c.g, c.b});
+            }
+        }
+        burstBeams.retainAll(seen);
+        beamWays.keySet().retainAll(seen);
+    }
+
     /** Called as a frame starts to be drawn: puts the models in, and hides the pictures of magic. */
     void drawStarts(boolean on) {
         if (failed || !on) return;
         try {
+            // Looked for again: what was cast or thrown out since the game last ran (a beam, a bolt, the ring
+            // and sparks where one hit) is in the level now and would show as the game's picture for a frame.
+            if (level != null) {
+                magic.clear();
+                beams.clear();
+                glowing.clear();
+                take(level.entities);
+                take(level.non_collidable_entities);
+                take(level.static_entities);
+                noteBeams();
+            }
             for (Iterator<Map.Entry<Missile, Swap>> each = missiles.entrySet().iterator(); each.hasNext(); ) {
                 Map.Entry<Missile, Swap> entry = each.next();
                 Missile missile = entry.getKey();
@@ -404,7 +431,7 @@ final class ProjectileModels {
      * flight, fading to 0 after it hits); its colour, and w: twice a number of its own (so it keeps its
      * shape from frame to frame), plus 1 for lightning.
      */
-    int beams(float[] head, float[] tail, float[] colour, Vector3 eye, float reach) {
+    int beams(float[] head, float[] tail, float[] colour, float[] fromHand, Vector3 eye, float reach) {
         int count = 0;
         float[] distances = new float[BEAMS];
         for (int i = 0; i < beams.size; i++) {
@@ -448,6 +475,9 @@ final class ProjectileModels {
             colour[slot * 4 + 1] = c.g;
             colour[slot * 4 + 2] = c.b;
             boolean lightning = beam.damageType == com.interrupt.dungeoneer.entities.items.Weapon.DamageType.LIGHTNING;
+            // Cast by the player: the game starts it at the eye; it is drawn from the wand in the hand instead.
+            fromHand[slot] = com.interrupt.dungeoneer.game.Game.instance != null && beam.owner != null
+                    && beam.owner == com.interrupt.dungeoneer.game.Game.instance.player ? 1f : 0f;
             colour[slot * 4 + 3] = (System.identityHashCode(beam) % 61) * 2f + (lightning ? 1f : 0f);
         }
         return count;
@@ -515,7 +545,7 @@ final class ProjectileModels {
             Voxels.Picture picture = Voxels.read(sheet, atlas.columns, tex);
             if (picture != null) {
                 String textureName = "hd-item/missile/" + key;
-                if (!Art.cachedTextures.containsKey(textureName)) Voxels.texture(picture, textureName);
+                Voxels.ensureTexture(picture, textureName);
                 Mesh mesh = Voxels.mesh(picture, 1f, picture.size * 0.5f, picture.size * 0.5f, 1f);
                 if (mesh != null) {
                     Voxels.alignLongWay(mesh, picture);

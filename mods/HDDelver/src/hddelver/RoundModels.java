@@ -55,11 +55,17 @@ final class RoundModels {
     private int age;
     private boolean failed, announced;
 
+    /** The store of textures and models the models were made in (see Voxels.storeGeneration). */
+    private int storeSeen = -1;
+
     /** Called once a frame with the game's own drawings back in place: finds pots and the like about. */
     void tick(Level now, boolean on) {
         if (failed || now == null) return;
         try {
-            if (now != level) {
+            // A new level, or the game has emptied its store of textures and models (as a level loads): begin again.
+            int store = Voxels.storeGeneration();
+            if (now != level || store != storeSeen) {
+                storeSeen = store;
                 level = now;
                 made.clear();
                 round.clear();
@@ -174,7 +180,7 @@ final class RoundModels {
             Voxels.Picture picture = Voxels.read(sheet, atlas.columns, tex);
             if (picture != null && symmetric(picture)) {
                 String textureName = "hd-item/round/" + key;
-                if (!Art.cachedTextures.containsKey(textureName)) Voxels.texture(picture, textureName);
+                Voxels.ensureTexture(picture, textureName);
                 // Placed as the game places the picture: its middle at the thing's height less the sheet's offset.
                 // As big and as high as the game draws the picture: cropped to what is drawn in it, that is as
                 // tall as the atlas says, scaled by the thing's scale (applied to the model when drawn), with its

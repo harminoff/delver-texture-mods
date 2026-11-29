@@ -41,7 +41,18 @@ import java.util.concurrent.TimeUnit;
  * Each request becomes a job done between frames on the game's own thread, so it never races the game.
  */
 final class DevTools {
-    static final int PORT = 47811;
+    /** The port asked on: HDDELVER_DEV_PORT, so a second copy of the game can run its own tools beside the first. */
+    static final int PORT = portWanted();
+
+    private static int portWanted() {
+        try {
+            String wanted = System.getenv("HDDELVER_DEV_PORT");
+            if (wanted != null && !wanted.trim().isEmpty()) return Integer.parseInt(wanted.trim());
+        } catch (NumberFormatException notNumber) {
+            // The usual port.
+        }
+        return 47811;
+    }
 
     private final Main main;
     private final ConcurrentLinkedQueue<Job> jobs = new ConcurrentLinkedQueue<Job>();
@@ -293,6 +304,71 @@ final class DevTools {
                 return true;
             }
         };
+        if (path.equals("/give")) return new Job(ask) {
+            boolean step(DevTools tools) {
+                json(tools.give(ask.get("name"), ask.get("also")));
+                return true;
+            }
+        };
+        if (path.equals("/quiet")) return new Job(ask) {
+            // For testing in a copy of the game only: takes every monster out of the level.
+            boolean step(DevTools tools) {
+                Level level = Game.GetLevel();
+                int gone = 0;
+                if (level != null) {
+                    for (int i = 0; i < level.entities.size; i++) {
+                        Entity e = level.entities.get(i);
+                        if (e instanceof com.interrupt.dungeoneer.entities.Monster && e.isActive) {
+                            e.isActive = false;
+                            gone++;
+                        }
+                    }
+                }
+                // And whatever is open over the game (a note being read) is closed, and the player is well.
+                if (com.interrupt.dungeoneer.overlays.OverlayManager.instance != null) com.interrupt.dungeoneer.overlays.OverlayManager.instance.clear();
+                Player player = Game.instance != null ? Game.instance.player : null;
+                if (player != null) player.hp = player.getMaxHp();
+                json("{\"monstersTakenOut\":" + gone + "}");
+                return true;
+            }
+        };
+        if (path.equals("/use")) return new Job(ask) {
+            // Holds the attack down for "hold" frames, lets go, and watches "after" frames more; every "every"
+            // frames a picture goes to the folder "out" (named prefix-frame.png), and the hand is noted.
+            StringBuilder notes = new StringBuilder();
+            int before = -1;
+
+            boolean step(DevTools tools) throws Exception {
+                Player player = Game.instance != null ? Game.instance.player : null;
+                if (player == null) {
+                    json("{\"error\":\"no player\"}");
+                    return true;
+                }
+                int hold = (int) f("hold", 20), after = (int) f("after", 40), every = (int) f("every", 4);
+                if (frame == 0) before = tools.thingsAbout();
+                pressAttack(frame < hold);
+                if (has("out") && frame % every == 0) {
+                    String name = ask.get("prefix") != null ? ask.get("prefix") : "use";
+                    File out = new File(ask.get("out"), name + "-" + (frame < 10 ? "0" : "") + frame + ".png");
+                    out.getParentFile().mkdirs();
+                    Files.write(out.toPath(), tools.picture(f("scale", 0.5f)));
+                }
+                com.interrupt.dungeoneer.entities.Item held = player.GetHeldItem();
+                if (frame % every == 0) {
+                    notes.append(notes.length() > 0 ? "," : "").append("{\"frame\":").append(frame)
+                            .append(",\"held\":").append(quote(held == null ? "nothing" : held.name))
+                            .append(",\"drawable\":").append(quote(held == null || held.drawable == null ? "none" : held.drawable.getClass().getSimpleName()))
+                            .append(",\"viewMesh\":").append(quote(held == null ? "" : String.valueOf(held.viewMeshFile)))
+                            .append(",\"playing\":").append(player.handAnimation != null && player.handAnimation.playing)
+                            .append(",\"texOffset\":").append(player.handAnimation != null ? player.handAnimation.getTexOffset() : 0)
+                            .append(",\"charge\":").append(num(player.attackCharge)).append("}");
+                }
+                if (frame < hold + after) return false;
+                pressAttack(false);
+                json("{\"thingsBefore\":" + before + ",\"thingsAfter\":" + tools.thingsAbout() + ",\"frames\":[" + notes + "]}");
+                return true;
+            }
+        };
         if (path.equals("/debug")) return new Job(ask) {
             boolean step(DevTools tools) {
                 tools.main.filterView = Main.filterViewFor(ask.get("view"));
@@ -301,6 +377,51 @@ final class DevTools {
             }
         };
         return null;
+    }
+
+    /** Presses (or lets go of) the attack, as a game controller does. */
+    private static void pressAttack(boolean down) {
+        if (Game.gamepadManager != null && Game.gamepadManager.controllerState != null) Game.gamepadManager.controllerState.attack = down;
+    }
+
+    /** How many things are in the level: what an attack throws or casts adds to it. */
+    private int thingsAbout() {
+        Level level = Game.GetLevel();
+        if (level == null) return 0;
+        return level.entities.size + level.non_collidable_entities.size;
+    }
+
+    /** The items given by /give, taken back when the next is given so the bag never fills. */
+    private final Array<com.interrupt.dungeoneer.entities.Item> given = new Array<com.interrupt.dungeoneer.entities.Item>();
+
+    /**
+     * Makes the item of that name (as the game names it in its item lists) and puts it in the player's
+     * hand, taking back what was given before; "also" is another to put in the bag with it (arrows for a bow).
+     */
+    private String give(String name, String also) {
+        Player player = Game.instance != null ? Game.instance.player : null;
+        if (player == null) return "{\"error\":\"no player\"}";
+        if (name == null) return "{\"error\":\"give needs a name\"}";
+        for (int i = 0; i < given.size; i++) player.removeFromInventory(given.get(i));
+        given.clear();
+        player.godMode = true;   // monsters about don't end the test
+        com.interrupt.dungeoneer.entities.Item item = Game.GetItemManager().FindItem(name, com.interrupt.dungeoneer.entities.Item.ItemCondition.normal);
+        if (item == null) return "{\"error\":" + quote("no item called " + name) + "}";
+        if (also != null && !also.isEmpty()) {
+            com.interrupt.dungeoneer.entities.Item extra = Game.GetItemManager().FindItem(also, com.interrupt.dungeoneer.entities.Item.ItemCondition.normal);
+            if (extra != null && player.addToInventory(extra, false)) given.add(extra);
+        }
+        // The hand's own place on the bar: free it first if the bar is full.
+        if (!player.hasFreeInventorySpace() && player.inventory.size >= player.inventorySize) {
+            return "{\"error\":\"the bag is full\"}";
+        }
+        if (!player.addToInventory(item, false)) return "{\"error\":\"could not put it in the bag\"}";
+        given.add(item);
+        player.ChangeHeldItem(player.inventory.indexOf(item, true), false);
+        com.interrupt.dungeoneer.entities.Item held = player.GetHeldItem();
+        return "{\"held\":" + quote(held == null ? "nothing" : held.name) + ",\"class\":" + quote(item.getClass().getSimpleName())
+                + ",\"tex\":" + item.tex + ",\"heldTex\":" + item.getHeldTex() + ",\"sheet\":" + quote(String.valueOf(item.spriteAtlas))
+                + ",\"mesh\":" + quote(String.valueOf(item.meshFile)) + ",\"viewMesh\":" + quote(String.valueOf(item.viewMeshFile)) + "}";
     }
 
     /**
