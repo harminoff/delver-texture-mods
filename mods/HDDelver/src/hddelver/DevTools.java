@@ -340,7 +340,7 @@ final class DevTools {
                     json("{\"error\":\"no game\"}");
                     return true;
                 }
-                Game.instance.changeLevel(new com.interrupt.dungeoneer.entities.Stairs(com.interrupt.dungeoneer.entities.Stairs.StairDirection.down));
+                Game.instance.changeLevel(new com.interrupt.dungeoneer.entities.Stairs("1".equals(ask.get("up")) ? com.interrupt.dungeoneer.entities.Stairs.StairDirection.up : com.interrupt.dungeoneer.entities.Stairs.StairDirection.down));
                 json("{\"going\":\"down\"}");
                 return true;
             }

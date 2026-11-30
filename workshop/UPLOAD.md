@@ -15,8 +15,10 @@ is what's committed (it warns if not).
 
 ## Upload
 
-1. Start **DelvEdit** (`DelvEdit.exe` in Delver's folder) with Steam running.
-2. **File > Upload Mod to Workshop**.
+1. **Close Delver** (and anything else that started the game's Steam library, such as a test run), then start
+   **DelvEdit** (`DelvEdit.exe` in Delver's folder) with Steam running. DelvEdit only shows its Mods menu when
+   it can reach Steam, and it can't while the game has Steam's library file open.
+2. **Mods > Upload Mod to Workshop**.
 3. **Pick Mod Folder**: `dist\Workshop\HDDelver`.
 4. **Title**: `HD Delver`.
 5. **Preview Image > Choose Image**: `dist\Workshop\HDDelver\modPreview.png`.
@@ -30,9 +32,12 @@ until you do).
 ## On the item's Steam page
 
 1. **Visibility: Hidden** at first, to test it as a subscriber before anyone else sees it.
-2. **Description**: paste `workshop\description.txt`, with `ITEMID` replaced by the item's id (the number in
-   the page's address). Also put the id into `workshop\files\README.txt` the same way.
-3. Screenshots: torchlight and shadows, water, lava, solid torches and items, the settings app.
+2. **Description** (Edit title & description): paste all of `workshop\description.txt` (the id 3848328436 is
+   already in it).
+3. **Add/edit images & videos** > upload the files in `workshop\screenshots`, in their numbered order: eight
+   1080p shots from real levels (lightning over water, lava falls, a lava pool, two water rooms, torches and
+   pots), then four of the settings app. `alt-preview-lava.png` is a second choice of preview image.
+   The preview (the square image with the title) is `mods\HDDelver\modPreview.png`, which DelvEdit uploads.
 
 ## Test it as a subscriber (item hidden)
 
@@ -64,5 +69,5 @@ and started the game; the mod put saved settings back into its shaders as the ga
 ## Updating later
 
 1. Commit, then `.\tools\package-workshop.ps1`.
-2. DelvEdit > Upload Mod to Workshop > pick `dist\Workshop\HDDelver` > **Update Mod**.
+2. DelvEdit > Mods > Upload Mod to Workshop > pick `dist\Workshop\HDDelver` > **Update Mod**.
 3. Players need do nothing: their next start from Steam picks it up.

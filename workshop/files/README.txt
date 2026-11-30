@@ -11,9 +11,9 @@ TWO WAYS TO USE IT
 
 2. Everything (recommended): one line in Steam, once
    In Steam: right-click Delver > Properties > General > Launch Options, and paste the line from the
-   Workshop page. It looks like this (the number is this item's):
+   Workshop page, which is this:
 
-     jre-x64-windows\bin\javaw.exe -jar ..\..\workshop\content\249630\ITEM\DelverHD\DelverHD.jar launch %command%
+     jre-x64-windows\bin\javaw.exe -jar ..\..\workshop\content\249630\3848328436\DelverHD\DelverHD.jar launch %command%
 
    From then on, each time you start Delver from Steam, HD Delver checks, in a moment, that it is set up:
    it puts in the code mod loader it needs (and again after a Delver update takes it out), chooses the
