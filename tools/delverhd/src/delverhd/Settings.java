@@ -46,6 +46,8 @@ final class Settings {
     }
 
     private static final String[] WORLD = {"shaders/main.frag", "shaders/main-transparent.frag"};
+    /** Walls, floors and ceilings only: what see-through ones (main-transparent) don't do. */
+    private static final String MAIN = "shaders/main.frag";
     private static final String FILTER = "shaders/post_filter_hd.frag";
     private static final String WATER = "shaders/water.frag";
     private static final String SPRITE = "shaders/sprite.frag";
@@ -92,7 +94,7 @@ final class Settings {
         add("Light", "Soft highlights", "c_highlights", 0, 1, false, "Light past full brightness rolls off, so stone right by a torch keeps its detail instead of going flat.", LIT);
 
         add("Surfaces", "Smooth texture pixels", "c_texSmooth", 0, 1, true, "Slanted lines in textures are smooth instead of stepped, and distant ones don't sparkle; 0 is hard pixels.", WORLD);
-        add("Surfaces", "Light by texture pixel", "c_texelLight", 0, 1, true, "Each pixel of a wall or floor texture is lit as one, so light and its edges fall in the art's own blocky steps and don't crawl across it as you move.", WORLD);
+        add("Surfaces", "Light by texture pixel", "c_texelLight", 0, 1, true, "Each pixel of a wall or floor texture is lit as one, so light and its edges fall in the art's own blocky steps and don't crawl across it as you move.", MAIN);
         add("Surfaces", "Light from above", "c_upLight", 0, 0.3, false, "Floors a little brighter than walls, ceilings a little darker.", WORLD);
         add("Surfaces", "Relief", "c_relief", 0, 0.15, false, "How deep the light and dark of a texture are taken to be.", WORLD);
         add("Surfaces", "Relief from a pack's own maps", "c_mapRelief", 0, 6, true, "For texture packs converted with normal maps.", WORLD);
@@ -252,7 +254,12 @@ final class Settings {
                     shader = Game.read(on);
                 }
                 Matcher found = line(setting.name).matcher(shader);
-                if (!found.find()) throw new IOException("the installed Delver HD has no " + setting.label + " setting; install it again from the Setup page");
+                if (!found.find()) {
+                    // Missing from the shader the setting is read from: an older copy. From a second shader it
+                    // shares with others: that one doesn't do it, and the rest are still written.
+                    if (file.equals(setting.files[0])) throw new IOException("the installed Delver HD has no " + setting.label + " setting; install it again from the Setup page");
+                    continue;
+                }
                 shaders.put(file, shader.substring(0, found.start(2)) + number(value) + shader.substring(found.end(2)));
             }
         }
