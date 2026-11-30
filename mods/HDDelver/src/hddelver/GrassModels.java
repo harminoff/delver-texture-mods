@@ -80,7 +80,7 @@ final class GrassModels {
             }
         } catch (Throwable problem) {
             failed = true;
-            System.out.println("[HD Delver] plants stay flat: " + problem);
+            System.out.println("[Delver HD] plants stay flat: " + problem);
         }
     }
 
@@ -132,12 +132,12 @@ final class GrassModels {
             }
             if (!announced && count > 0) {
                 announced = true;
-                System.out.println("[HD Delver] plants are solid");
+                System.out.println("[Delver HD] plants are solid");
             }
         } catch (Throwable problem) {
             failed = true;
             drawEnds();
-            System.out.println("[HD Delver] plants stay flat: " + problem);
+            System.out.println("[Delver HD] plants stay flat: " + problem);
         }
     }
 

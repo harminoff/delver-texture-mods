@@ -1,6 +1,6 @@
-# HD Delver on the Steam Workshop: plan
+# Delver HD on the Steam Workshop: plan
 
-How HD Delver gets to players through the Workshop, what they do to use it, and what has to change first.
+How Delver HD gets to players through the Workshop, what they do to use it, and what has to change first.
 Nothing here uploads anything: uploading is done by hand, from Delver's editor, with your own Steam account,
 as for Doom Delver (`Doom Delver\workshop\UPLOAD.md`).
 
@@ -29,7 +29,7 @@ as for Doom Delver (`Doom Delver\workshop\UPLOAD.md`).
 The setup is one line in Delver's Steam launch options (`workshop\description.txt` has it), which runs the
 DelverHD app from the Workshop item, on Delver's own Java, each time the game is started from Steam: it puts
 the loader in (again after a game update), chooses the HD filter, writes the saved settings into the
-Workshop copy (again after a Workshop update), switches a mods-folder copy off, adds "HD Delver" to the
+Workshop copy (again after a Workshop update), switches a mods-folder copy off, adds "Delver HD" to the
 Start menu the first time, then starts the game and waits for it. The mod itself also puts the saved
 settings back as the game starts, and only one copy of it ever runs. Settings live in
 `save\hd-settings.txt`. Steps to upload and test: `workshop\UPLOAD.md`. The sections below are the plan as
@@ -37,9 +37,9 @@ first written.
 
 ## How players would use it
 
-1. **Subscribe** to HD Delver on the Workshop. Start Delver, Options > Graphics, post processing filter: **HD**.
+1. **Subscribe** to Delver HD on the Workshop. Start Delver, Options > Graphics, post processing filter: **HD**.
    That gives the shader effects.
-2. **For everything**: run **`Set up HD Delver.bat`** in the item's folder (the Workshop page links how to find
+2. **For everything**: run **`Set up Delver HD.bat`** in the item's folder (the Workshop page links how to find
    it, and Steam's "Browse local files" opens Delver's folder). It opens the DelverHD app, on the Java that
    comes with Delver, nothing to install. The app's Setup page installs the loader (keeping the untouched jar
    as `delver.jar.original`), chooses the filter, and from then on the HD settings, texture packs and Play all
@@ -56,13 +56,13 @@ players who don't use the Workshop; it installs its own copy of the mod into `mo
    game loads, before the shaders are built (it is started before the game builds them). The app writes that
    file and, with the game running, the shader files too as now. Without the loader the player gets the
    settings as shipped.
-2. **The app knows a Workshop copy.** Find HD Delver in the Workshop folder (by its `modInfo.json` id) and treat
+2. **The app knows a Workshop copy.** Find Delver HD in the Workshop folder (by its `modInfo.json` id) and treat
    it as the installed mod: settings, version, Setup and Play use it; nothing is installed into `mods\HDDelver`;
    if a local copy is also there, Play switches the local one off (and Setup offers to remove it).
 3. **Only one copy runs.** The code half refuses to start a second time (a static guard), whichever copy loads
    first, and says so in the log.
 4. **The item itself**: `modInfo.json` (title, image, and the item's id once it exists) and `modPreview.png`
-   at the mod's root; a short player README; `Set up HD Delver.bat` and the app's jar in a `DelverHD` folder
+   at the mod's root; a short player README; `Set up Delver HD.bat` and the app's jar in a `DelverHD` folder
    inside the item.
 5. **A packaging script**, `tools\package-workshop.ps1`, as Doom Delver's: builds the code and the app, writes
    `dist\Workshop\HDDelver` from what is committed (the `java`, `shaders` and `data` folders, the README,

@@ -1,4 +1,4 @@
-HD Delver
+Delver HD
 =========
 
 Light, shadow, water, lava and solid things for Delver, made with shaders and a little code.
@@ -15,20 +15,20 @@ TWO WAYS TO USE IT
 
      jre-x64-windows\bin\javaw.exe -jar ..\..\workshop\content\249630\3848328436\DelverHD\DelverHD.jar launch %command%
 
-   From then on, each time you start Delver from Steam, HD Delver checks, in a moment, that it is set up:
+   From then on, each time you start Delver from Steam, Delver HD checks, in a moment, that it is set up:
    it puts in the code mod loader it needs (and again after a Delver update takes it out), chooses the
    HD filter, and puts back your settings (a Workshop update puts the mod's files back as they ship).
-   Then it starts the game. The first time, it also adds "HD Delver" to your Start menu.
+   Then it starts the game. The first time, it also adds "Delver HD" to your Start menu.
 
 SETTINGS
 
-"HD Delver" in the Start menu (or "HD Delver settings.bat" in this item's DelverHD folder) opens the
-DelverHD app: HD Delver's strengths (with configs you can save and share), Minecraft texture packs made
+"Delver HD" in the Start menu (or "Delver HD settings.bat" in this item's DelverHD folder) opens the
+DelverHD app: Delver HD's strengths (with configs you can save and share), Minecraft texture packs made
 into Delver ones, and the setup. Changes show in a running game within a second.
 
 WHAT THE SETUP CHANGES
 
-The code half of HD Delver is Java, which Delver only runs with a code mod loader. The loader is two small
+The code half of Delver HD is Java, which Delver only runs with a code mod loader. The loader is two small
 files added to delver.jar; the untouched jar is kept beside it as delver.jar.original. With it in, any mod
 you switch on that has a "java" folder runs code with the same access to your PC as the game: switch on
 only mods you trust. To undo it: the app's Setup page > Remove the loader, and take the line out of

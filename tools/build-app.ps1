@@ -1,6 +1,6 @@
 # Builds the DelverHD app: dist\DelverHD\DelverHD.jar and DelverHD.bat.
 #
-# The jar holds the app, the Minecraft pack converter, the compiled code mod loader and the HD Delver mod,
+# The jar holds the app, the Minecraft pack converter, the compiled code mod loader and the Delver HD mod,
 # so it is the one file a player needs. It is built for Java 8 and runs on the Java that comes with Delver.
 # None of the game's own code or art goes into it; the game's jar is only compiled against.
 #

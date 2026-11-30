@@ -1,4 +1,4 @@
-// HD Delver: monsters, items and other flat pictures. Delver's own, with one addition: where each
+// Delver HD: monsters, items and other flat pictures. Delver's own, with one addition: where each
 // corner is in the level, so the fragment shader can tell which side the torches are on.
 uniform mat4 u_projectionViewMatrix;
 uniform float u_fogStart;

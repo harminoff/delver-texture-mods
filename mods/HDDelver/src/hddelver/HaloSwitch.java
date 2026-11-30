@@ -52,11 +52,11 @@ final class HaloSwitch {
             ours.hidden = !shown;
             if (!shown && !announced) {
                 announced = true;
-                System.out.println("[HD Delver] the game's halos round lights are off");
+                System.out.println("[Delver HD] the game's halos round lights are off");
             }
         } catch (Throwable problem) {
             failed = true;
-            System.out.println("[HD Delver] the game's halos stay as they are: " + problem);
+            System.out.println("[Delver HD] the game's halos stay as they are: " + problem);
         }
     }
 }

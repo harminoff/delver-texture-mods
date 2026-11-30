@@ -1,4 +1,4 @@
-// HD Delver: see-through surfaces, lit per pixel with relief and shine. The lighting is the same as
+// Delver HD: see-through surfaces, lit per pixel with relief and shine. The lighting is the same as
 // main.frag's; only the last step differs, as it does in Delver's own pair of shaders.
 // See hd-lighting.glsl.txt for how it works.
 #ifdef GL_ES

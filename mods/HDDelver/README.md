@@ -1,4 +1,4 @@
-# HD Delver
+# Delver HD
 
 A shader mod for Delver: the game's art and levels are untouched, and the way they are drawn changes.
 
@@ -254,7 +254,7 @@ game a canvas whose depth can be read and tell the filter where it is. Nothing i
 if the code fails it switches itself off.
 
 Without the loader everything else in the mod works as before; only the shade where surfaces meet is missing.
-The game's console says `[HD Delver] depth is available to filters` when the code half is running, and
+The game's console says `[Delver HD] depth is available to filters` when the code half is running, and
 `modloader-log.txt` beside the game lists what the loader started.
 
 ## Changing strengths while the game runs
@@ -313,7 +313,7 @@ Minecraft packs, work alongside it.
 
 ## Dev tools (for making the mod)
 
-An MCP server lets an AI helper (or you) drive the running game while working on HD Delver: take pictures, move
+An MCP server lets an AI helper (or you) drive the running game while working on Delver HD: take pictures, move
 the view, walk a line taking a picture each step, try a shader constant at several values, and see what the HD
 filter was given (the figures casting shaped shadows, the torches it shades with).
 

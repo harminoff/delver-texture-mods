@@ -1,4 +1,4 @@
-// HD Delver: the full-screen filter draws one rectangle over the screen.
+// Delver HD: the full-screen filter draws one rectangle over the screen.
 attribute vec4 a_position;
 attribute vec2 a_texCoord0;
 attribute vec4 a_color;

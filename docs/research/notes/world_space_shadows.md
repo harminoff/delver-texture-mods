@@ -1,4 +1,4 @@
-# World-space shadow techniques for HD Delver (tile grid, static point lights, GL 2.x / GLSL 1.20)
+# World-space shadow techniques for Delver HD (tile grid, static point lights, GL 2.x / GLSL 1.20)
 
 Scope: shadows from walls, floors, ceilings and props that do not depend on the camera, for a 2D tile grid (up to about 64x64) where each cell has a floor and a ceiling height, with static point torches (range about 3-8 tiles). Target: libGDX + LWJGL2, GLSL ~1.20, FBOs; float and depth textures are not guaranteed; no compute.
 

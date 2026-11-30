@@ -77,10 +77,10 @@ final class DevTools {
                 }
             });
             server.start();
-            System.out.println("[HD Delver] dev tools listening on 127.0.0.1:" + PORT);
+            System.out.println("[Delver HD] dev tools listening on 127.0.0.1:" + PORT);
             return tools;
         } catch (Throwable problem) {
-            System.out.println("[HD Delver] dev tools could not start: " + problem);
+            System.out.println("[Delver HD] dev tools could not start: " + problem);
             return null;
         }
     }

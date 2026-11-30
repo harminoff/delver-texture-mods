@@ -1,4 +1,4 @@
-// HD Delver: pictures that give their own light (torch flames, fires, fireballs, glowing things).
+// Delver HD: pictures that give their own light (torch flames, fires, fireballs, glowing things).
 //
 // Delver's flames are still pictures that swap between a few frames. Here the fire-coloured part of a
 // picture sways and licks upward all the time, more towards its top, and its brightness wavers. What

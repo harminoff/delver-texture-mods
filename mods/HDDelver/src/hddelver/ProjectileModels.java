@@ -136,7 +136,7 @@ final class ProjectileModels {
             if (testBurst != null && com.interrupt.dungeoneer.gfx.GlRenderer.time - testBurstAt > BURST_TIME * 1.77f) burst(testBurst);
         } catch (Throwable problem) {
             failed = true;
-            System.out.println("[HD Delver] things in flight stay flat: " + problem);
+            System.out.println("[Delver HD] things in flight stay flat: " + problem);
         }
     }
 
@@ -350,12 +350,12 @@ final class ProjectileModels {
             }
             if (!announced && (!missiles.isEmpty() || hidden.size > 0 || beams.size > 0)) {
                 announced = true;
-                System.out.println("[HD Delver] things in flight are solid");
+                System.out.println("[Delver HD] things in flight are solid");
             }
         } catch (Throwable problem) {
             failed = true;
             drawEnds();
-            System.out.println("[HD Delver] things in flight stay flat: " + problem);
+            System.out.println("[Delver HD] things in flight stay flat: " + problem);
         }
     }
 

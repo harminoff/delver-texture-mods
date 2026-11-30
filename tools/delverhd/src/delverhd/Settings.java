@@ -11,7 +11,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * HD Delver's strengths. Each is a number written near the top of one of the mod's shader files, as
+ * Delver HD's strengths. Each is a number written near the top of one of the mod's shader files, as
  * "const float c_name = 0.5;". The app changes those numbers in the installed mod, which works with or
  * without the code mod loader, and the game reads them the next time it starts.
  *
@@ -248,11 +248,11 @@ final class Settings {
                 String shader = shaders.get(file);
                 if (shader == null) {
                     File on = new File(game.hdFolder(), file);
-                    if (!on.isFile()) throw new IOException("HD Delver is not installed, or is an older copy: " + file + " is missing");
+                    if (!on.isFile()) throw new IOException("Delver HD is not installed, or is an older copy: " + file + " is missing");
                     shader = Game.read(on);
                 }
                 Matcher found = line(setting.name).matcher(shader);
-                if (!found.find()) throw new IOException("the installed HD Delver has no " + setting.label + " setting; install it again from the Setup page");
+                if (!found.find()) throw new IOException("the installed Delver HD has no " + setting.label + " setting; install it again from the Setup page");
                 shaders.put(file, shader.substring(0, found.start(2)) + number(value) + shader.substring(found.end(2)));
             }
         }

@@ -83,7 +83,7 @@ final class RoundModels {
             }
         } catch (Throwable problem) {
             failed = true;
-            System.out.println("[HD Delver] pots stay flat: " + problem);
+            System.out.println("[Delver HD] pots stay flat: " + problem);
         }
     }
 
@@ -146,12 +146,12 @@ final class RoundModels {
             }
             if (!announced && !round.isEmpty()) {
                 announced = true;
-                System.out.println("[HD Delver] pots are round");
+                System.out.println("[Delver HD] pots are round");
             }
         } catch (Throwable problem) {
             failed = true;
             drawEnds();
-            System.out.println("[HD Delver] pots stay flat: " + problem);
+            System.out.println("[Delver HD] pots stay flat: " + problem);
         }
     }
 

@@ -8,7 +8,7 @@ import com.badlogic.gdx.Gdx;
  * moment each frame is drawn. The game saves from the start of a frame (taking stairs, leaving to the
  * title) as well as from its middle: a frame that drew the world without the filter (the level-change
  * screen draws a level behind its text) left the models in until the next frame, and the save that frame
- * made had them in it, which no copy of the game without HD Delver can load.
+ * made had them in it, which no copy of the game without Delver HD can load.
  */
 final class AfterFrame implements ApplicationListener {
     private final ApplicationListener game;

@@ -327,8 +327,8 @@ public final class Main {
         String summary = drawn + " cells redrawn, " + partial + " redrawn without one of their details, " + kept
                 + " kept as Delver's because the pack lacks the block";
         String mapSummary = mapped == 0
-                ? "The pack has no normal and shine maps for these blocks; HD Delver will work relief and shine out from the pictures."
-                : mapped + " cells have the pack's normal and shine maps, which HD Delver uses with its code half running.";
+                ? "The pack has no normal and shine maps for these blocks; Delver HD will work relief and shine out from the pictures."
+                : mapped + " cells have the pack's normal and shine maps, which Delver HD uses with its code half running.";
         PrintWriter writer = new PrintWriter(new File(modDir, "mcpack2delver-report.txt"), "UTF-8");
         try {
             writer.println("Made by mcpack2delver from: " + labels(packs));
@@ -389,7 +389,7 @@ public final class Main {
      * follow the LabPBR standard keep them beside the texture as name_n.png and name_s.png:
      *   _n  red and green: which way the surface tilts, across and up; blue: how open it is to light.
      *   _s  red: smoothness; green: how mirror-like (230 and over is metal); alpha under 255: glow.
-     * They are written out for HD Delver as:
+     * They are written out for Delver HD as:
      *   normal sheet  red, green: tilt; blue: openness; alpha 255 (alpha 0 marks a cell with no maps).
      *   shine sheet   red: smoothness; green: mirror-likeness; blue: glow; alpha: depth (255 at the surface).
      * Nothing is blended between pixels: a tilt averaged with its neighbour's is a different tilt.

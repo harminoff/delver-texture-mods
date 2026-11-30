@@ -1,4 +1,4 @@
-// HD Delver: the edges of water and lava, where they meet the floor and walls.
+// Delver HD: the edges of water and lava, where they meet the floor and walls.
 //
 // The game draws these from a small strip of pixel art (a pale wavy band for water, a dark one for
 // lava), pushed about by noise. Its hard steps and the noise's big jumps show as jagged white teeth

@@ -104,7 +104,7 @@ final class TorchModels {
             }
         } catch (Throwable problem) {
             failed = true;
-            System.out.println("[HD Delver] torches stay flat: " + problem);
+            System.out.println("[Delver HD] torches stay flat: " + problem);
         }
     }
 
@@ -214,7 +214,7 @@ final class TorchModels {
             torches.put(torch, placed);
             if (!announced) {
                 announced = true;
-                System.out.println("[HD Delver] torches are solid");
+                System.out.println("[Delver HD] torches are solid");
             }
         }
     }

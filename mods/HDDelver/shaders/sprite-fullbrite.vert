@@ -1,4 +1,4 @@
-// HD Delver: Delver's own shader for pictures that give their own light, with one addition: where
+// Delver HD: Delver's own shader for pictures that give their own light, with one addition: where
 // each corner is in the level, which gives each flame a time of its own.
 uniform mat4 u_projectionViewMatrix;
 uniform float u_fogStart;

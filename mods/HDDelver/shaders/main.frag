@@ -1,4 +1,4 @@
-// HD Delver: walls, floors, ceilings and 3D models, lit per pixel with relief and shine.
+// Delver HD: walls, floors, ceilings and 3D models, lit per pixel with relief and shine.
 // See hd-lighting.glsl.txt for how it works.
 #ifdef GL_ES
 #extension GL_OES_standard_derivatives : enable

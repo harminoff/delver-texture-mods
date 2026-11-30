@@ -116,7 +116,7 @@ final class ShadeHistory {
             failed = true;
             shader.setUniformf("u_pass", 0f);
             shader.setUniformf("u_shadeOn", 0f);
-            System.out.println("[HD Delver] shade isn't kept from frame to frame: " + problem);
+            System.out.println("[Delver HD] shade isn't kept from frame to frame: " + problem);
         }
     }
 
@@ -159,7 +159,7 @@ final class ShadeHistory {
         height = h;
         made = true;
         kept = false;
-        System.out.println("[HD Delver] shade is kept from frame to frame (" + w + "x" + h + ")");
+        System.out.println("[Delver HD] shade is kept from frame to frame (" + w + "x" + h + ")");
     }
 
     void dispose() {

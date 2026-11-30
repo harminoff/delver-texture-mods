@@ -1,4 +1,4 @@
-// HD Delver: the game's own shader for the edges of water, but for also passing on where in the sheet
+// Delver HD: the game's own shader for the edges of water, but for also passing on where in the sheet
 // each point is before the game's wobble moves it, which water-edges.frag uses to draw its foam.
 uniform mat4 u_projectionViewMatrix;
 uniform float u_fogStart;

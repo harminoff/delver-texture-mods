@@ -51,7 +51,7 @@ final class Mods {
             return key.equals(MAPS);
         }
 
-        /** Something that makes the game draw differently: a converted pack, or HD Delver's maps. */
+        /** Something that makes the game draw differently: a converted pack, or Delver HD's maps. */
         boolean isLook() {
             return pack || isMaps();
         }
@@ -129,7 +129,7 @@ final class Mods {
     }
 
     /**
-     * What a look comes to in the game's list: that pack on and the other packs off, and HD Delver's
+     * What a look comes to in the game's list: that pack on and the other packs off, and Delver HD's
      * maps of Delver's own textures on only when no pack is (they are made for Delver's own sheets).
      */
     static Map<String, Boolean> switchesFor(List<Mod> mods, Mod pack) {
@@ -171,14 +171,14 @@ final class Mods {
         if (game.hdFromWorkshop()) {
             Mod local = find(mods, Game.HD_MOD);
             if (local != null && local.on && !local.missing()) {
-                notes.add(new Note(Kind.FIX, "HD Delver is in the mods folder as well as from the Workshop; both would run. Play switches the mods folder's off."));
+                notes.add(new Note(Kind.FIX, "Delver HD is in the mods folder as well as from the Workshop; both would run. Play switches the mods folder's off."));
             }
         }
         if (hdOn) {
             String version = game.hdVersion();
-            if (version == null) notes.add(new Note(Kind.FIX, "HD Delver isn't installed yet. Play installs it."));
+            if (version == null) notes.add(new Note(Kind.FIX, "Delver HD isn't installed yet. Play installs it."));
             else if (!game.hdFromWorkshop() && !version.equals(Game.payloadVersion())) {
-                notes.add(new Note(Kind.FIX, "The HD Delver in the game is an older build than this app's. Play updates it, keeping your settings."));
+                notes.add(new Note(Kind.FIX, "The Delver HD in the game is an older build than this app's. Play updates it, keeping your settings."));
             }
             if (!game.loaderInstalled()) {
                 notes.add(new Note(Kind.FIX, "The code mod loader isn't in the game, so most HD effects can't run. Play installs it."));
@@ -247,8 +247,8 @@ final class Mods {
         if (waiting) reasons.add("your mod choices are waiting for it");
         Mod hd = find(mods, game.hdKey());
         boolean hdOn = hd == null || hd.on;
-        if (hdOn && (game.hdVersion() == null || (!game.hdFromWorkshop() && !game.hdVersion().equals(Game.payloadVersion())))) reasons.add("HD Delver needs updating");
-        else if (hdOn && newest(new File(game.hdFolder(), "java")) > started) reasons.add("HD Delver's code was updated");
+        if (hdOn && (game.hdVersion() == null || (!game.hdFromWorkshop() && !game.hdVersion().equals(Game.payloadVersion())))) reasons.add("Delver HD needs updating");
+        else if (hdOn && newest(new File(game.hdFolder(), "java")) > started) reasons.add("Delver HD's code was updated");
         if (hdOn && !game.loaderCurrent()) reasons.add("the code mod loader needs installing");
         else if (game.jar().lastModified() > started) reasons.add("the code mod loader changed");
         if (hdOn && !game.filterChosen()) reasons.add("the HD filter needs choosing");
@@ -289,7 +289,7 @@ final class Mods {
     }
 
     /**
-     * For each mod (by key) other than HD Delver and the look: how it gets along with the mods that are on,
+     * For each mod (by key) other than Delver HD and the look: how it gets along with the mods that are on,
      * as the game loads them (in the order of the list, a later one showing where two change the same
      * picture). A mod that is off is judged as it would be if it were switched on.
      */

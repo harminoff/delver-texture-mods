@@ -1,4 +1,4 @@
-// HD Delver: walls, floors and ceilings. The moving lights are added per pixel in the fragment shader;
+// Delver HD: walls, floors and ceilings. The moving lights are added per pixel in the fragment shader;
 // see hd-lighting.glsl.txt.
 uniform mat4 u_projectionViewMatrix;
 uniform float u_fogStart;

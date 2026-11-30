@@ -1,4 +1,4 @@
-// HD Delver: water and lava. Smooth ripples in place of Delver's blocky ones, a second layer that drifts
+// Delver HD: water and lava. Smooth ripples in place of Delver's blocky ones, a second layer that drifts
 // underneath for depth, glints where ripples meet, and a brighter surface seen at a low angle.
 //
 // This pairs with the mod's water.vert, which is the game's own but for laying lava flat.

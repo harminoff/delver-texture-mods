@@ -1,4 +1,4 @@
-# HD Delver: optimization pass
+# Delver HD: optimization pass
 
 What was looked into, what was measured in the game, and what was changed. Measured in a copy of the game
 (its own saves) at 2752x1152, through the dev tools, on the Wilderness save looking past a torch at the
@@ -26,7 +26,7 @@ green crystals, and in the test room's views.
   many lights each covering little of it ([clustered shading](https://github.com/DaveH355/clustered-shading),
   [GameDev.net: is clustered shading worth it](https://gamedev.net/forums/topic/637023-is-clustered-forward-shading-worth-implementing/5026688/)).
   Expensive screen-space effects (ambient occlusion) are best worked out at half size and kept from frame to
-  frame, which HD Delver already does.
+  frame, which Delver HD already does.
 
 ## What was measured
 

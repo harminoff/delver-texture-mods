@@ -1,4 +1,4 @@
-# HD Delver: what is still flat
+# Delver HD: what is still flat
 
 Things the game still draws as flat pictures, in the order they are planned. Monsters, NPCs and corpses are
 left flat on purpose for now.

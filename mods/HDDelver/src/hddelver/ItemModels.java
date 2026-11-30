@@ -88,7 +88,7 @@ final class ItemModels {
             }
         } catch (Throwable problem) {
             failed = true;
-            System.out.println("[HD Delver] items stay flat: " + problem);
+            System.out.println("[Delver HD] items stay flat: " + problem);
         }
     }
 
@@ -174,12 +174,12 @@ final class ItemModels {
             if (heldOn) holdIn();
             if (!announced && (!lying.isEmpty() || held != null)) {
                 announced = true;
-                System.out.println("[HD Delver] items are solid");
+                System.out.println("[Delver HD] items are solid");
             }
         } catch (Throwable problem) {
             failed = true;
             drawEnds();
-            System.out.println("[HD Delver] items stay flat: " + problem);
+            System.out.println("[Delver HD] items stay flat: " + problem);
         }
     }
 

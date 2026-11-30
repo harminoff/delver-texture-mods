@@ -1,4 +1,4 @@
-[h1]HD Delver[/h1]
+[h1]Delver HD[/h1]
 
 Light, shadow, water, lava and solid things for Delver, and your favourite Minecraft texture packs made into Delver ones. Every level, hand-made or generated, with no change to the levels.
 
@@ -21,7 +21,7 @@ Light, shadow, water, lava and solid things for Delver, and your favourite Minec
 
 [code]jre-x64-windows\bin\javaw.exe -jar ..\..\workshop\content\249630\3848328436\DelverHD\DelverHD.jar launch %command%[/code]
 
-Then start Delver as usual. Each time, HD Delver checks in a moment that it is set up (and puts it right after a Delver update or a Workshop update), then starts the game. The first time, it also adds [b]HD Delver[/b] to your Start menu: that opens the settings app.
+Then start Delver as usual. Each time, Delver HD checks in a moment that it is set up (and puts it right after a Delver update or a Workshop update), then starts the game. The first time, it also adds [b]Delver HD[/b] to your Start menu: that opens the settings app.
 
 This works when Delver and its Workshop items are in the same Steam library, which is where Steam puts them. Nothing else to download: the app runs on the Java that comes with Delver.
 
@@ -30,7 +30,7 @@ This works when Delver and its Workshop items are in the same Steam library, whi
 The settings app turns a [b]Minecraft Java Edition resource pack[/b] into a Delver texture mod: the walls, floors and ceilings, the items and the small things that stand in the levels (torches, plants, cobwebs, pots) are redrawn from the pack's blocks and items.
 
 [olist]
-[*]Open [b]HD Delver[/b] from the Start menu and go to [b]Texture packs[/b].
+[*]Open [b]Delver HD[/b] from the Start menu and go to [b]Texture packs[/b].
 [*]Next to [i]Resource pack[/i], click [b]Choose a file...[/b] and pick the pack: a .zip as you downloaded it, an unzipped pack folder, or a Minecraft version .jar.
 [*]Optional: [i]Fills gaps from[/i] takes any block the first pack lacks from a second pack, as Minecraft does. A default Minecraft .jar there means nothing is left as Delver's own.
 [*]Optional: a name for the mod, and the texture size. "As the pack is" keeps the pack's own size, from 32 up to 128.
@@ -46,7 +46,7 @@ The settings app turns a [b]Minecraft Java Edition resource pack[/b] into a Delv
 [list]
 [*]Monsters, doors, props (posts, bridges, barrels) and the HUD keep Delver's art. So do wands, rings, amulets, shields and the unique weapons, which have no Minecraft match.
 [*]Weapons are matched by material (wood, stone, iron, diamond).
-[*]Animated textures stand still; HD Delver animates the water and lava itself.
+[*]Animated textures stand still; Delver HD animates the water and lava itself.
 [*]Bedrock packs and the single-picture packs from before Minecraft 1.5 can't be read.
 [*]Your converted packs are listed on the Texture packs page with the day each was made, and each can be deleted.
 [*]Texture packs are their makers' art. Convert them for your own play, and keep to each pack's licence before sharing what you make.
@@ -54,8 +54,8 @@ The settings app turns a [b]Minecraft Java Edition resource pack[/b] into a Delv
 
 [h2]The settings app[/h2]
 [list]
-[*][b]Play:[/b] whether all is ready, the textures and their config, and your other mods in the order the game loads them, with whether each gets along with HD Delver.
-[*][b]HD settings:[/b] HD Delver on or off, your config, and every effect in tabs (Lighting and shadows, Things, Water and lava, Surfaces, Air, Picture), Simple or Expert. With the game windowed beside it, move a slider and watch the game change within a second.
+[*][b]Play:[/b] whether all is ready, the textures and their config, and your other mods in the order the game loads them, with whether each gets along with Delver HD.
+[*][b]HD settings:[/b] Delver HD on or off, your config, and every effect in tabs (Lighting and shadows, Things, Water and lava, Surfaces, Air, Picture), Simple or Expert. With the game windowed beside it, move a slider and watch the game change within a second.
 [*][b]Texture packs:[/b] the converter, the maps for Delver's own textures, and your converted packs.
 [*][b]Setup:[/b] what is in place, and buttons to install, update or remove everything.
 [/list]
@@ -64,15 +64,15 @@ Configs are small text files you can share: [b]Share...[/b] copies yours, and [b
 
 [h2]What the setup does[/h2]
 
-The code half of HD Delver is Java, which Delver only runs with a [b]code mod loader[/b]: two small files added to delver.jar, with the untouched jar kept beside it as delver.jar.original. None of the game's own code is changed. With it in, any mod you switch on that has a "java" folder runs code with the same access to your PC as the game, so switch on only mods you trust.
+The code half of Delver HD is Java, which Delver only runs with a [b]code mod loader[/b]: two small files added to delver.jar, with the untouched jar kept beside it as delver.jar.original. None of the game's own code is changed. With it in, any mod you switch on that has a "java" folder runs code with the same access to your PC as the game, so switch on only mods you trust.
 
-To undo it: [b]HD Delver[/b] in the Start menu > Setup > Remove the loader, and take the line out of Delver's launch options.
+To undo it: [b]Delver HD[/b] in the Start menu > Setup > Remove the loader, and take the line out of Delver's launch options.
 
 [h2]Notes[/h2]
 [list]
 [*]Windows. The setup line uses the Java that comes with Delver on Windows.
-[*]Works with other mods. Texture mods and HD Delver get along; the Play page lists your mods and says so for each.
-[*]If you also have HD Delver in Delver's own mods folder, the setup switches that copy off so only one runs.
+[*]Works with other mods. Texture mods and Delver HD get along; the Play page lists your mods and says so for each.
+[*]If you also have Delver HD in Delver's own mods folder, the setup switches that copy off so only one runs.
 [*]Too heavy for your PC? Choose the [i]Performance[/i] or [i]Balanced[/i] config on HD settings, or turn effects off one by one.
 [*]If something doesn't look right, save\hd-launch.txt in Delver's folder says what the setup did last.
 [/list]

@@ -1,4 +1,4 @@
-# Pixel-art-preserving lighting in modern low-res 3D games and Minecraft shader packs: lessons for HD Delver
+# Pixel-art-preserving lighting in modern low-res 3D games and Minecraft shader packs: lessons for Delver HD
 
 Research date: 2026-11-28. Primary sources were preferred. Where only secondary or weak sources exist, the note says so. "GL2" below means OpenGL 2.0/2.1 with GLSL 1.10/1.20, the level the libGDX Delver renderer targets.
 
@@ -40,7 +40,7 @@ Modern packs split lighting into two systems. The sun and moon get a real shadow
 - Source: [shaderLABS: LabPBR Material Standard](https://shaderlabs.org/wiki/LabPBR_Material_Standard)
 
 ### Inferences
-- **Texel snapping is the single most transferable technique.** It runs per fragment, needs only `dFdx`/`dFdy` (core in GLSL 1.10 fragment shaders; GLES2 needs `OES_standard_derivatives`) and a uniform for the texture or atlas size, because `textureSize()` is GLSL 1.30+. It applies to any interpolated lighting input in HD Delver's per-wall and per-sprite shaders: world position fed to torch-direction and shadow tests, normals, and screen-space shadow or AO lookup coordinates. Every effect then quantizes to the source texture's pixel grid and does not swim across it. With HD (16× and up) Minecraft textures, `PIXEL_SCALE`-style coarsening, for example snapping to a 16- or 32-texel grid per tile, can keep lighting at "Delver resolution" while the albedo stays HD.
+- **Texel snapping is the single most transferable technique.** It runs per fragment, needs only `dFdx`/`dFdy` (core in GLSL 1.10 fragment shaders; GLES2 needs `OES_standard_derivatives`) and a uniform for the texture or atlas size, because `textureSize()` is GLSL 1.30+. It applies to any interpolated lighting input in Delver HD's per-wall and per-sprite shaders: world position fed to torch-direction and shadow tests, normals, and screen-space shadow or AO lookup coordinates. Every effect then quantizes to the source texture's pixel grid and does not swim across it. With HD (16× and up) Minecraft textures, `PIXEL_SCALE`-style coarsening, for example snapping to a 16- or 32-texel grid per tile, can keep lighting at "Delver resolution" while the albedo stays HD.
 - **In a pure post-process filter, texel snapping is not possible.** Atlas UVs are gone by then, unless the scene pass writes a UV or texel-ID buffer. The snapping therefore belongs in the geometry shaders, with post effects sampling inputs that were already snapped.
 - **Delver can precompute the flood-fill colour volume on the CPU.** Static torches on a tile grid make the GPU ping-pong unnecessary. A BFS over tiles with per-channel decay, stored as a tiny 2D texture (tilesX × tilesZ, with height packed or ignored) or a GL1.2-core 3D texture, can be sampled in the wall shader. Nearest filtering gives one light value per tile (very retro). Bilinear filtering plus texel snapping gives smooth but pixel-locked light.
 - **Corner leaks are the known artifact.** Complementary needed a manual filtered fetch for them. On a tile grid the walls are known, so the filter can mask out wall-tile samples.
@@ -82,7 +82,7 @@ Teardown keeps a world-sized 1-bit volume and ray-marches it for shadows, AO, sp
 ### Inferences
 - **Delver's tile grid is already a coarse occupancy volume.** A GL2 fragment shader can ray-march a 2D tile map texture (DDA over tiles, 1 texel per tile, wall = 1) from each fragment toward each nearby torch. That gives grid-exact, popping-free torch shadows that do not depend on the screen. It is the Teardown idea reduced to 2D, like GZDoom's 1D maps below, and far more robust than screen-space torch shadows, which fail off-screen and at depth discontinuities.
 - **Jitter only if temporal accumulation exists.** Teardown's stochastic single-ray approach needs TAA or a denoiser. Without a history buffer and motion vectors, Delver should use deterministic analytic soft edges instead, such as a distance-to-wall-edge penumbra or a few fixed taps.
-- **The screen-space-then-grid hybrid maps onto HD Delver.** Keep the existing screen-space contact shadows and AO for small detail (sprites, voxelized items). Use the tile grid for the long shadow.
+- **The screen-space-then-grid hybrid maps onto Delver HD.** Keep the existing screen-space contact shadows and AO for small detail (sprites, voxelized items). Use the tile grid for the long shadow.
 - **Bloom pyramid and fog are cheap and GL2-compatible.** The motion blur, TAA and blue-noise dithering stack is costly and blurs pixel art, so it is a poor fit.
 
 ### Gaps
@@ -142,7 +142,7 @@ Cheap and robust: texel-snapped per-fragment lighting, CPU-precomputed grid ligh
 - The texel-snap helper uses only derivatives and arithmetic, and returns 0 at degenerate angles to avoid artifacts. — [pixelation.glsl](https://github.com/ComplementaryDevelopment/ComplementaryReimagined/blob/main/shaders/lib/misc/pixelation.glsl)
 
 ### Inferences
-**GL2 capability flags for HD Delver**
+**GL2 capability flags for Delver HD**
 - OK under GL2: `dFdx`/`dFdy`, `texture2D`, small 3D textures (core since GL 1.2; `texture3D` in GLSL 1.10), FBO post passes via the common extension, and float textures only via `ARB_texture_float`. Prefer RGBA8 encoding for light grids.
 - Needs GL3+: `textureSize`, `texelFetch`, integer textures. Pass texel size as a uniform and use nearest-filtered `texture2D` at texel centres instead.
 - Needs GL4.3: compute and image stores, which per-frame flood fill and Ironwail-style GPU lightmaps require.
@@ -153,7 +153,7 @@ Cheap and robust: texel-snapped per-fragment lighting, CPU-precomputed grid ligh
 - Temporal accumulation without proper reprojection, which ghosts.
 - Hard per-tile light changes without interpolation when the player moves, if the grid volume is camera-relative. Delver's static, level-space grid avoids this.
 
-**Recommended priority for HD Delver**
+**Recommended priority for Delver HD**
 1. Texel-snap the position, normal and lighting inputs in wall and sprite shaders. Snap to the HD texel, or to a coarser "logical pixel" grid such as 16 or 32 per tile.
 2. Use a CPU-built per-torch visibility source: 1D angular maps, or a tile-map texture DDA in shader. This replaces or backs up screen-space torch shadows.
 3. Optionally add a CPU flood-fill colour grid texture for coloured torch, lava and water light bleed, sampled with snapped positions.

@@ -26,7 +26,7 @@ import com.interrupt.dungeoneer.tiles.Tile;
 import java.lang.reflect.Field;
 
 /**
- * HD Delver's code half. It needs a code mod loader (see the README); without one the mod's shaders
+ * Delver HD's code half. It needs a code mod loader (see the README); without one the mod's shaders
  * still work and this class is simply never run.
  *
  * What it does: once a frame, before the game draws, it makes sure the game is drawing into a canvas
@@ -73,18 +73,18 @@ public final class Main implements Runnable {
             GlRenderer.lightPositions = new float[LIGHTS * 3];
             GlRenderer.lightColors = new float[LIGHTS * 4];
             GlRenderer.MAX_DYNAMIC_LIGHTS = LIGHTS;
-            System.out.println("[HD Delver] up to " + LIGHTS + " moving lights at once");
+            System.out.println("[Delver HD] up to " + LIGHTS + " moving lights at once");
         } catch (Throwable problem) {
-            System.out.println("[HD Delver] the limit on moving lights stays as it was: " + problem);
+            System.out.println("[Delver HD] the limit on moving lights stays as it was: " + problem);
         }
     }
 
     @Override
     public void run() {
-        // HD Delver in the mods folder and from the Workshop, both switched on, would both start: only the first
+        // Delver HD in the mods folder and from the Workshop, both switched on, would both start: only the first
         // does. (The DelverHD app switches the mods folder's copy off when there is a Workshop one.)
         if (System.getProperty("hddelver.started") != null) {
-            System.out.println("[HD Delver] another copy of HD Delver is already running; this one stays off");
+            System.out.println("[Delver HD] another copy of Delver HD is already running; this one stays off");
             return;
         }
         System.setProperty("hddelver.started", "1");
@@ -106,7 +106,7 @@ public final class Main implements Runnable {
                     // The game is closing.
                 }
             }
-        }, "HD Delver");
+        }, "Delver HD");
         waiter.setDaemon(true);
         waiter.start();
     }
@@ -180,7 +180,7 @@ public final class Main implements Runnable {
             smokePuffs.drawEnds();
             Prof.mark(where + "drawEnds");
         } catch (Throwable problem) {
-            System.out.println("[HD Delver] putting drawings back: " + problem);
+            System.out.println("[Delver HD] putting drawings back: " + problem);
         }
     }
 
@@ -193,7 +193,7 @@ public final class Main implements Runnable {
         if (!triedAfterFrames) {
             triedAfterFrames = true;
             afterFrames = AfterFrame.wrap(this);
-            System.out.println(afterFrames ? "[HD Delver] drawings go back as each frame ends" : "[HD Delver] drawings go back as the next frame starts");
+            System.out.println(afterFrames ? "[Delver HD] drawings go back as each frame ends" : "[Delver HD] drawings go back as the next frame starts");
         }
         putDrawingsBack("");
         try {
@@ -241,10 +241,10 @@ public final class Main implements Runnable {
             failures = 0;
         } catch (Throwable problem) {
             failures++;
-            System.out.println("[HD Delver] " + problem);
+            System.out.println("[Delver HD] " + problem);
             if (testRoom != null) problem.printStackTrace(System.out);   // the test room is for finding these
             if (failures >= 3) {
-                System.out.println("[HD Delver] switched off after repeated failures; the shaders still work.");
+                System.out.println("[Delver HD] switched off after repeated failures; the shaders still work.");
                 return;
             }
         }
@@ -278,7 +278,7 @@ public final class Main implements Runnable {
             canvas = ours;
             if (!announced) {
                 announced = true;
-                System.out.println("[HD Delver] depth is available to filters (" + ours.getWidth() + "x" + ours.getHeight() + ")");
+                System.out.println("[Delver HD] depth is available to filters (" + ours.getWidth() + "x" + ours.getHeight() + ")");
             }
         }
         ((DepthCanvas) canvas).bindDepth();
@@ -351,9 +351,9 @@ public final class Main implements Runnable {
                     changed++;
                 }
             }
-            if (changed > 0) System.out.println("[HD Delver] your settings put back into " + changed + " shader file(s)");
+            if (changed > 0) System.out.println("[Delver HD] your settings put back into " + changed + " shader file(s)");
         } catch (Throwable problem) {
-            System.out.println("[HD Delver] your saved settings couldn't be put back: " + problem);
+            System.out.println("[Delver HD] your saved settings couldn't be put back: " + problem);
         }
     }
     private int reloadTick;
@@ -425,7 +425,7 @@ public final class Main implements Runnable {
                     : old instanceof FilterProgram ? new FilterProgram(useVertex, useFragment, this)
                     : new ShaderProgram(useVertex, useFragment);
             if (!made.isCompiled()) {
-                System.out.println("[HD Delver] a changed shader would not build and was left as it was: " + made.getLog());
+                System.out.println("[Delver HD] a changed shader would not build and was left as it was: " + made.getLog());
                 made.dispose();
                 if (newVertex != null) failed.add(vertex);
                 if (newFragment != null) failed.add(fragment);
@@ -444,7 +444,7 @@ public final class Main implements Runnable {
         for (java.util.Map.Entry<String, String> each : newer.entrySet()) {
             if (!failed.contains(each.getKey())) shaderTexts.put(names.get(each.getKey()), each.getValue());
         }
-        if (rebuilt > 0) System.out.println("[HD Delver] settings changed: " + rebuilt + " shader(s) rebuilt");
+        if (rebuilt > 0) System.out.println("[Delver HD] settings changed: " + rebuilt + " shader(s) rebuilt");
     }
 
     private String tunedFrom;
@@ -583,7 +583,7 @@ public final class Main implements Runnable {
                 }
             } catch (Throwable problem) {
                 worldHookFailed = true;
-                System.out.println("[HD Delver] normal and shine maps are off: " + problem);
+                System.out.println("[Delver HD] normal and shine maps are off: " + problem);
             }
         }
         shader.setUniformf("u_pbrOn", on ? 1f : 0f);
@@ -607,7 +607,7 @@ public final class Main implements Runnable {
                 if (maps.length == 2) sheetRough.put(atlas.texture, roughness(atlas));
                 if (maps.length == 2 && !mapsAnnounced) {
                     mapsAnnounced = true;
-                    System.out.println("[HD Delver] using normal and shine maps that came with a texture mod (" + atlas.filename + ")");
+                    System.out.println("[Delver HD] using normal and shine maps that came with a texture mod (" + atlas.filename + ")");
                 }
             }
             return maps;
@@ -643,7 +643,7 @@ public final class Main implements Runnable {
             shader.setUniformf("u_sheetSize", 0f, 0f, 0f);
         } catch (Throwable problem) {
             sheetFailed = true;
-            System.out.println("[HD Delver] texture pixels stay hard: " + problem);
+            System.out.println("[Delver HD] texture pixels stay hard: " + problem);
         }
     }
 
@@ -847,12 +847,12 @@ public final class Main implements Runnable {
                 GlRenderer.usedLights = Math.max(GlRenderer.usedLights, game + picked);
                 if (!lavaAnnounced) {
                     lavaAnnounced = true;
-                    System.out.println("[HD Delver] lava gives light (" + lavaPatches.size / 4 + " patches in this level)");
+                    System.out.println("[Delver HD] lava gives light (" + lavaPatches.size / 4 + " patches in this level)");
                 }
             }
         } catch (Throwable problem) {
             lavaFailed = true;
-            System.out.println("[HD Delver] lava gives no light of its own: " + problem);
+            System.out.println("[Delver HD] lava gives no light of its own: " + problem);
         }
     }
 
@@ -937,7 +937,7 @@ public final class Main implements Runnable {
         }
         if (fallCount > 0 && !fallsAnnounced) {
             fallsAnnounced = true;
-            System.out.println("[HD Delver] falls churn the water below them (" + falls.size / 4 + " in this level)");
+            System.out.println("[Delver HD] falls churn the water below them (" + falls.size / 4 + " in this level)");
         }
     }
 
@@ -1026,7 +1026,7 @@ public final class Main implements Runnable {
         rippleSize[slot] = size;
         if (!ripplesAnnounced) {
             ripplesAnnounced = true;
-            System.out.println("[HD Delver] things moving in water make ripples");
+            System.out.println("[Delver HD] things moving in water make ripples");
         }
     }
 
@@ -1069,7 +1069,7 @@ public final class Main implements Runnable {
             shader.setUniformf("u_iceOrigin", (float) iceX, (float) iceY, 1f);
         } catch (Throwable problem) {
             iceFailed = true;
-            System.out.println("[HD Delver] no ice or frost: " + problem);
+            System.out.println("[Delver HD] no ice or frost: " + problem);
         }
     }
 
@@ -1127,11 +1127,11 @@ public final class Main implements Runnable {
             }
             if (count > 0 && !slipAnnounced) {
                 slipAnnounced = true;
-                System.out.println("[HD Delver] ice is slippery (" + count + " tiles of it in this level, grip " + grip + ")");
+                System.out.println("[Delver HD] ice is slippery (" + count + " tiles of it in this level, grip " + grip + ")");
             }
         } catch (Throwable problem) {
             slipFailed = true;
-            System.out.println("[HD Delver] ice keeps its grip: " + problem);
+            System.out.println("[Delver HD] ice keeps its grip: " + problem);
         }
     }
 
@@ -1181,7 +1181,7 @@ public final class Main implements Runnable {
             shader.setUniformf("u_gridOrigin", (float) gridX, (float) gridY, 1f);
         } catch (Throwable problem) {
             gridFailed = true;
-            System.out.println("[HD Delver] shadows come from the screen alone: " + problem);
+            System.out.println("[Delver HD] shadows come from the screen alone: " + problem);
         }
     }
 
@@ -1235,7 +1235,7 @@ public final class Main implements Runnable {
         }
         if (!gridAnnounced) {
             gridAnnounced = true;
-            System.out.println("[HD Delver] torch shadows follow the level's tiles (" + open + " open tiles round the eye, " + models + " models)");
+            System.out.println("[Delver HD] torch shadows follow the level's tiles (" + open + " open tiles round the eye, " + models + " models)");
         }
     }
 
@@ -1466,7 +1466,7 @@ public final class Main implements Runnable {
         }
         if (!iceAnnounced) {
             iceAnnounced = true;
-            System.out.println("[HD Delver] ice and frost in this place (" + ice + " tiles of ice near by)");
+            System.out.println("[Delver HD] ice and frost in this place (" + ice + " tiles of ice near by)");
         }
     }
 
@@ -1545,7 +1545,7 @@ public final class Main implements Runnable {
             shader.setUniformf("u_lavaOrigin", (float) lavaX, (float) lavaY, 1f);
         } catch (Throwable problem) {
             lavaMapFailed = true;
-            System.out.println("[HD Delver] lava doesn't follow the level: " + problem);
+            System.out.println("[Delver HD] lava doesn't follow the level: " + problem);
         }
     }
 
@@ -1707,7 +1707,7 @@ public final class Main implements Runnable {
         }
         if (lavaAny && !lavaMapAnnounced) {
             lavaMapAnnounced = true;
-            System.out.println("[HD Delver] lava flows to its lips (" + count + " tiles of lava near by)");
+            System.out.println("[Delver HD] lava flows to its lips (" + count + " tiles of lava near by)");
         }
     }
 
@@ -1806,7 +1806,7 @@ public final class Main implements Runnable {
         }
         if (!lightsAnnounced && chosen.size > 0) {
             lightsAnnounced = true;
-            System.out.println("[HD Delver] relief and shine follow the level's fixed lights (" + levelLights.size + " in this level)");
+            System.out.println("[Delver HD] relief and shine follow the level's fixed lights (" + levelLights.size + " in this level)");
         }
     }
 
@@ -1881,7 +1881,7 @@ public final class Main implements Runnable {
         if (!shader.hasUniform("u_pass") || !shader.hasUniform("u_shadeOn")) {
             if (!shadeAnnounced) {
                 shadeAnnounced = true;
-                System.out.println("[HD Delver] the filter can't keep shade (u_pass " + shader.hasUniform("u_pass") + ", u_shadeOn " + shader.hasUniform("u_shadeOn") + ")");
+                System.out.println("[Delver HD] the filter can't keep shade (u_pass " + shader.hasUniform("u_pass") + ", u_shadeOn " + shader.hasUniform("u_shadeOn") + ")");
             }
             return;
         }
@@ -1891,7 +1891,7 @@ public final class Main implements Runnable {
             if (!wanted || !(canvas instanceof DepthCanvas)) {
                 if (!shadeAnnounced) {
                     shadeAnnounced = true;
-                    System.out.println("[HD Delver] shade not kept: c_temporal " + tuned("c_temporal", 1f) + ", view " + filterView
+                    System.out.println("[Delver HD] shade not kept: c_temporal " + tuned("c_temporal", 1f) + ", view " + filterView
                             + ", failed " + shadeHistory.failed() + ", canvas " + (canvas == null ? null : canvas.getClass().getSimpleName()));
                 }
                 shader.setUniformf("u_shadeOn", 0f);
@@ -1909,7 +1909,7 @@ public final class Main implements Runnable {
             shadeHistory.run(shader, ours.getColorBufferTexture(), Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), shadeFrame);
         } catch (Throwable problem) {
             shader.setUniformf("u_shadeOn", 0f);
-            System.out.println("[HD Delver] shade isn't kept from frame to frame: " + problem);
+            System.out.println("[Delver HD] shade isn't kept from frame to frame: " + problem);
         }
     }
 
@@ -2249,7 +2249,7 @@ public final class Main implements Runnable {
         } catch (Throwable problem) {
             figuresFailed = true;
             count = 0;
-            System.out.println("[HD Delver] figures cast no shadows of their own: " + problem);
+            System.out.println("[Delver HD] figures cast no shadows of their own: " + problem);
         }
         shader.setUniformf("u_FigureCount", (float) count);
         figureCount = count;
@@ -2405,7 +2405,7 @@ public final class Main implements Runnable {
             } catch (Throwable problem) {
                 count = 0;
                 filterFailures++;
-                System.out.println("[HD Delver] haze and shadows: " + problem);
+                System.out.println("[Delver HD] haze and shadows: " + problem);
             }
         }
         shader.setUniformf("u_TorchCount", (float) count);
@@ -2515,7 +2515,7 @@ public final class Main implements Runnable {
     private int edgeFailures;
     private boolean blendWas, edgesAnnounced;
 
-    /** Makes sure the game's water-edge shader is one that calls edgesStart; only when it is HD Delver's. */
+    /** Makes sure the game's water-edge shader is one that calls edgesStart; only when it is Delver HD's. */
     private void watchEdges() {
         ShaderInfo info = GlRenderer.waterEdgeShaderInfo;
         if (edgeFailures >= 3 || info == null || info.shader == null || info.shader instanceof EdgeProgram) return;
@@ -2545,11 +2545,11 @@ public final class Main implements Runnable {
             if (shader.hasUniform("u_edgesOn")) shader.setUniformf("u_edgesOn", 1f);
             if (!edgesAnnounced) {
                 edgesAnnounced = true;
-                System.out.println("[HD Delver] water edges are soft");
+                System.out.println("[Delver HD] water edges are soft");
             }
         } catch (Throwable problem) {
             edgeFailures++;
-            System.out.println("[HD Delver] water edges: " + problem);
+            System.out.println("[Delver HD] water edges: " + problem);
         }
     }
 
@@ -2581,8 +2581,8 @@ public final class Main implements Runnable {
                 waterFailures = 0;
             } catch (Throwable problem) {
                 waterFailures++;
-                System.out.println("[HD Delver] water: " + problem);
-                if (waterFailures >= 3) System.out.println("[HD Delver] water goes back to its plain look.");
+                System.out.println("[Delver HD] water: " + problem);
+                if (waterFailures >= 3) System.out.println("[Delver HD] water goes back to its plain look.");
             }
         }
         if (!on) shader.setUniformf("u_sceneOn", 0f);
@@ -2641,7 +2641,7 @@ public final class Main implements Runnable {
             }
         } catch (Throwable problem) {
             glintsFailed = true;
-            System.out.println("[HD Delver] no glints of moving lights on water: " + problem);
+            System.out.println("[Delver HD] no glints of moving lights on water: " + problem);
         }
     }
 
@@ -2705,7 +2705,7 @@ public final class Main implements Runnable {
                 softFailures = 0;
             } catch (Throwable problem) {
                 softFailures++;
-                System.out.println("[HD Delver] soft smoke and dust: " + problem);
+                System.out.println("[Delver HD] soft smoke and dust: " + problem);
             }
         }
         shader.setUniformf("u_softOn", on ? 1f : 0f);
@@ -2735,7 +2735,7 @@ public final class Main implements Runnable {
         if (shader.hasUniform("u_eyeAt")) shader.setUniformf("u_eyeAt", camera.position);
         if (!waterAnnounced) {
             waterAnnounced = true;
-            System.out.println("[HD Delver] water can see the scene");
+            System.out.println("[Delver HD] water can see the scene");
         }
         return true;
     }
@@ -2799,14 +2799,14 @@ public final class Main implements Runnable {
                 }
             }
             if (openX < 0) {
-                System.out.println("[HD Delver] nowhere for a pool in " + testLevel);
+                System.out.println("[Delver HD] nowhere for a pool in " + testLevel);
                 return;
             }
             poolTiles(level, openX, openY, true);
             level.isDirty = true;
             level.rendererDirty = true;
             GameManager.renderer.setLevelToRender(level);
-            System.out.println("[HD Delver] dug a pool of " + openCount + " tiles at " + openX + "," + openY);
+            System.out.println("[Delver HD] dug a pool of " + openCount + " tiles at " + openX + "," + openY);
             viewPlaced = false;
             return;
         }
@@ -2838,7 +2838,7 @@ public final class Main implements Runnable {
         camera.lookAt(to);
         camera.update();
         if (!viewPlaced) {
-            System.out.println("[HD Delver] looking at water at " + bestX + "," + bestY + " (" + bestCount
+            System.out.println("[Delver HD] looking at water at " + bestX + "," + bestY + " (" + bestCount
                     + " tiles near), floor " + tile.floorHeight + " ceiling " + tile.ceilHeight);
         }
         viewPlaced = true;
@@ -2906,7 +2906,7 @@ public final class Main implements Runnable {
         if (shotClock < (touring && shots > 0 ? 1.5f : 4f)) return;
         shotClock = 0f;
         shots++;
-        System.out.println("[HD Delver] " + Gdx.graphics.getFramesPerSecond() + " frames a second");
+        System.out.println("[Delver HD] " + Gdx.graphics.getFramesPerSecond() + " frames a second");
         if (shots == 1 && System.getenv("HDDELVER_MENU") != null) {
             com.interrupt.dungeoneer.GameApplication.SetScreen(new com.interrupt.dungeoneer.screens.MainMenuScreen());
         }

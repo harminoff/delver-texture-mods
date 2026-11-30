@@ -1,4 +1,4 @@
-// HD Delver: Delver's own shader for water and lava, with one change: lava is laid still and flush
+// Delver HD: Delver's own shader for water and lava, with one change: lava is laid still and flush
 // with the floor, where the game lifts and rolls it as it does water.
 uniform mat4 u_projectionViewMatrix;
 uniform float u_fogStart;

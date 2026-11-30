@@ -17,7 +17,7 @@ import javax.imageio.ImageIO;
 
 /**
  * Works out normal and shine maps for wall, floor and ceiling textures from the pictures themselves, for
- * textures that come with none: Delver's own, and texture mods without them. HD Delver then lights those
+ * textures that come with none: Delver's own, and texture mods without them. Delver HD then lights those
  * textures from the maps, as it does a pack that brought its own.
  *
  * It is a guess from a picture, made once and with the whole texture to look at, which is what makes it
@@ -30,7 +30,7 @@ import javax.imageio.ImageIO;
  *   Shine    Flat, bright, strongly coloured parts are smooth; busy, dull parts are rough. Gold counts
  *            as metal.
  *
- * The maps are written in the form HD Delver reads (see its README): name_n.png and name_s.png beside
+ * The maps are written in the form Delver HD reads (see its README): name_n.png and name_s.png beside
  * name.png. Maps made from Delver's own art go in a mod folder of their own on the player's PC; they are
  * made there and never shipped, being made from the game's art.
  */
@@ -75,7 +75,7 @@ final class MapMaker {
             delver.close();
         }
         Game.write(new File(mod, "about.txt"), "Normal and shine maps for Delver's own wall, floor and ceiling textures, worked out from the\n"
-                + "pictures by the DelverHD app on this PC. HD Delver uses them, with its code half running, wherever\n"
+                + "pictures by the DelverHD app on this PC. Delver HD uses them, with its code half running, wherever\n"
                 + "no other mod has replaced the texture sheet they were made from. Delete this folder to go without.\n");
         return report;
     }

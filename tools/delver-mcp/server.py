@@ -1,4 +1,4 @@
-"""MCP server for making HD Delver: talks to the running game through the HD Delver dev tools.
+"""MCP server for making Delver HD: talks to the running game through the Delver HD dev tools.
 
 The game half (mods/HDDelver/src/hddelver/DevTools.java) only runs when hddelver-dev-tools.txt
 exists in the Delver folder (beside delver.jar), and only listens on this computer (127.0.0.1:47811). This script speaks
@@ -64,7 +64,7 @@ TOOLS = [
     {"name": "figures", "description": "What the HD filter was last given: the figures that cast shaped shadows "
                                        "(with how far each is faded out) and the torches it shades with.",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "get_constants", "description": "The tunable constants (const float c_*) in the installed HD Delver shaders.",
+    {"name": "get_constants", "description": "The tunable constants (const float c_*) in the installed Delver HD shaders.",
      "inputSchema": {"type": "object", "properties": {"filter": {"type": "string", "description": "Only names containing this"}}}},
     {"name": "set_constant", "description": "Set a constant in the installed shaders; the game reloads them at once. "
                                             "This changes the installed copy only (not the repo, not hd-settings.txt).",
@@ -79,7 +79,7 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"save": {"type": "boolean", "description": "Also save the game (default false)"}}}},
     {"name": "resume", "description": "Close the pause menu (or whatever menu is over the game).",
      "inputSchema": {"type": "object", "properties": {}}},
-    {"name": "log", "description": "The game's recent messages (HD Delver lines, shader errors); the mod loader's log if the game is not reachable.",
+    {"name": "log", "description": "The game's recent messages (Delver HD lines, shader errors); the mod loader's log if the game is not reachable.",
      "inputSchema": {"type": "object", "properties": {
          "lines": {"type": "integer", "description": "How many (default 40)"},
          "contains": {"type": "string", "description": "Only lines containing this"}}}},
@@ -95,7 +95,7 @@ def ask(path, params=None, timeout=40):
     except urllib.error.HTTPError as problem:
         raise RuntimeError(problem.read().decode("utf-8", "replace"))
     except (urllib.error.URLError, ConnectionError, TimeoutError) as problem:
-        raise RuntimeError("The game is not reachable (%s). Is Delver running with HD Delver, and does "
+        raise RuntimeError("The game is not reachable (%s). Is Delver running with Delver HD, and does "
                            "hddelver-dev-tools.txt exist in the Delver folder? Restart Delver after creating it." % problem)
 
 

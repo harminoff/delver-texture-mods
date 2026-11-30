@@ -54,8 +54,8 @@ import javax.swing.plaf.basic.BasicScrollBarUI;
 import javax.swing.plaf.basic.BasicSliderUI;
 
 /**
- * DelverHD: one window for setting Delver up for code mods, installing the HD Delver mod, turning
- * Minecraft resource packs into Delver texture mods, and choosing HD Delver's strengths.
+ * DelverHD: one window for setting Delver up for code mods, installing the Delver HD mod, turning
+ * Minecraft resource packs into Delver texture mods, and choosing Delver HD's strengths.
  *
  * It runs on the Java that comes with Delver. Every job is also a command, for scripts and for testing:
  *
@@ -102,7 +102,7 @@ public final class App {
      * Run by Steam, from Delver's launch options, in place of the game:
      *   jre-x64-windows\bin\javaw.exe -jar <this jar> launch %command%
      * Puts right what Play would (the loader, after a game update too; the HD filter; the settings, after a
-     * Workshop update too; a second copy of HD Delver switched off), makes the Start menu's "HD Delver" the
+     * Workshop update too; a second copy of Delver HD switched off), makes the Start menu's "Delver HD" the
      * first time, then starts the game as Steam asked and waits for it, so Steam knows it is running. Nothing
      * here may keep the game from starting: what goes wrong is written to save\hd-launch.txt and the game
      * starts anyway.
@@ -146,7 +146,7 @@ public final class App {
     }
 
     /**
-     * The Start menu's "HD Delver", opening this app for this game, made once (on Windows). With HD Delver
+     * The Start menu's "Delver HD", opening this app for this game, made once (on Windows). With Delver HD
      * from the Workshop, this is how players find its settings without going into Steam's folders.
      */
     private static void makeShortcut(Game game) throws Exception {
@@ -155,7 +155,10 @@ public final class App {
         String appData = System.getenv("APPDATA");
         if (appData == null) return;
         File menu = new File(appData, "Microsoft\\Windows\\Start Menu\\Programs");
-        File link = new File(menu, "HD Delver.lnk");
+        File link = new File(menu, "Delver HD.lnk");
+        // Made before the mod was called Delver HD: the new one takes its place.
+        File old = new File(menu, "HD Delver.lnk");
+        if (old.isFile()) old.delete();
         if (link.isFile()) return;
         File jar = new File(App.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         File javaw = new File(game.folder, "jre-x64-windows\\bin\\javaw.exe");
@@ -164,7 +167,7 @@ public final class App {
                 + "$s.TargetPath = '" + javaw.getPath().replace("'", "''") + "';"
                 + "$s.Arguments = '-jar \"" + jar.getPath().replace("'", "''") + "\" --game \"" + game.folder.getAbsolutePath().replace("'", "''") + "\"';"
                 + "$s.WorkingDirectory = '" + jar.getParentFile().getPath().replace("'", "''") + "';"
-                + "$s.Description = 'HD Delver: settings, texture packs and setup for Delver';"
+                + "$s.Description = 'Delver HD: settings, texture packs and setup for Delver';"
                 + "$s.Save()";
         String encoded = java.util.Base64.getEncoder().encodeToString(script.getBytes("UTF-16LE"));
         Process made = new ProcessBuilder("powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded).redirectErrorStream(true).start();
@@ -278,7 +281,7 @@ public final class App {
         String version = game.hdVersion();
         boolean workshop = game.hdFromWorkshop();
         boolean same = version != null && (workshop || version.equals(Game.payloadVersion()));
-        facts.add(new Fact("HD Delver mod", version == null ? "not installed"
+        facts.add(new Fact("Delver HD mod", version == null ? "not installed"
                 : workshop ? "from the Steam Workshop (" + version + ")"
                 : same ? "installed, same as this app's (" + version + ")"
                 : "installed, but " + version + "; this app has " + Game.payloadVersion(), same));
@@ -686,7 +689,7 @@ public final class App {
 
         JPanel head = clear(new BorderLayout(0, 6));
         head.add(label("DelverHD", TEXT, Font.BOLD, 22f), BorderLayout.NORTH);
-        head.add(label("Plays Delver with HD Delver, tunes its effects, turns Minecraft resource packs into Delver textures, and sets the game up.",
+        head.add(label("Plays Delver with Delver HD, tunes its effects, turns Minecraft resource packs into Delver textures, and sets the game up.",
                 DIM, Font.PLAIN, 12.5f), BorderLayout.CENTER);
         JPanel bar = tabBar();
         for (int i = 0; i < PAGES.length; i++) {
@@ -1224,7 +1227,7 @@ public final class App {
 
     /**
      * With the game closed: writes the mods chosen, puts right what Play said it would (one texture
-     * pack, HD-Maps only with Delver's own textures, gone mods switched off), and, with HD Delver on,
+     * pack, HD-Maps only with Delver's own textures, gone mods switched off), and, with Delver HD on,
      * installs or updates the loader and the mod and chooses the HD filter.
      */
     static void prepare(Game game, Map<String, Boolean> waiting) throws IOException {
@@ -1266,12 +1269,12 @@ public final class App {
         JPanel actions = clear(null);
         actions.setLayout(new BoxLayout(actions, BoxLayout.Y_AXIS));
         actions.add(action(button("Install or update everything", true, () -> work("Installing", true, () -> installEverything(game))),
-                "The loader, the HD Delver mod, the mod switched on, and the HD filter chosen."));
+                "The loader, the Delver HD mod, the mod switched on, and the HD filter chosen."));
         actions.add(Box.createVerticalStrut(8));
         actions.add(action(button("Remove the loader", false, () -> work("Removing the loader", true, () -> game.removeLoader())),
-                "Puts the game's own delver.jar back. HD Delver then runs with its shader effects only."));
+                "Puts the game's own delver.jar back. Delver HD then runs with its shader effects only."));
         actions.add(Box.createVerticalStrut(6));
-        actions.add(action(button("Remove HD Delver", false, () -> work("Removing HD Delver", true, () -> game.removeHd())),
+        actions.add(action(button("Remove Delver HD", false, () -> work("Removing Delver HD", true, () -> game.removeHd())),
                 "Deletes the mod's folder. Choose another filter in the game's options afterwards."));
 
         JTextArea about = words(
@@ -1399,13 +1402,13 @@ public final class App {
                 game.setModEnabled("mods/" + MapMaker.MOD, true);
                 SwingUtilities.invokeLater(() -> {
                     for (String line : made) packLog.append(line + "\n");
-                    packLog.append("\nWritten to mods\\" + MapMaker.MOD + " and switched on. HD Delver uses them, with the loader, wherever no\n"
+                    packLog.append("\nWritten to mods\\" + MapMaker.MOD + " and switched on. Delver HD uses them, with the loader, wherever no\n"
                             + "texture mod has replaced the sheet.\n");
                 });
             });
         }), BorderLayout.CENTER);
         own.add(holder, BorderLayout.WEST);
-        own.add(words("Works out how each of the game's wall, floor and ceiling textures is shaped and how it shines, for HD Delver to light them by.",
+        own.add(words("Works out how each of the game's wall, floor and ceiling textures is shaped and how it shines, for Delver HD to light them by.",
                 DIM), BorderLayout.CENTER);
         JPanel upper = clear(new BorderLayout(0, 12));
         upper.add(titled("Convert a pack", form), BorderLayout.NORTH);
@@ -1600,7 +1603,7 @@ public final class App {
         setupRow.add(deleteSetup);
         setupRow.add(share);
 
-        // HD Delver's effects, on or off: the mod stays installed either way.
+        // Delver HD's effects, on or off: the mod stays installed either way.
         effectsSwitch = new Switch();
         effectsSwitch.addActionListener(e -> {
             switchMod(game.hdKey(), effectsSwitch.isSelected());
@@ -1608,7 +1611,7 @@ public final class App {
         });
         JPanel effectsRow = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
         effectsRow.add(effectsSwitch);
-        effectsRow.add(label("HD Delver effects", TEXT, Font.BOLD, 13f));
+        effectsRow.add(label("Delver HD effects", TEXT, Font.BOLD, 13f));
         effectsRow.add(label("   Off shows Delver as it comes; the mod stays installed.", DIM, Font.PLAIN, 12.5f));
 
         // Simple or Expert: tabs beside the strengths' tabs.
@@ -1623,7 +1626,7 @@ public final class App {
         modeBar.add(expertButton);
 
         settingsNote = label(" ", WANTING, Font.PLAIN, 12.5f);
-        updateHere = button("Update HD Delver", true, this::updateHd);
+        updateHere = button("Update Delver HD", true, this::updateHd);
         updateHere.setVisible(false);
         JPanel noteRow = clear(new BorderLayout(12, 0));
         noteRow.add(settingsNote, BorderLayout.CENTER);
@@ -1670,7 +1673,7 @@ public final class App {
                 DIM, Font.PLAIN, 12f));
 
         JPanel page = clear(new BorderLayout(0, 12));
-        page.add(titled("HD Delver", upper), BorderLayout.NORTH);
+        page.add(titled("Delver HD", upper), BorderLayout.NORTH);
         page.add(titled("Strengths", strengths), BorderLayout.CENTER);
         page.add(foot, BorderLayout.SOUTH);
 
@@ -2053,12 +2056,12 @@ public final class App {
         for (JSlider slider : sliders.values()) slider.setEnabled(installed);
         for (Switch flip : switches.values()) flip.setEnabled(installed);
         settingsNote.setForeground(WANTING);
-        if (!installed) settingsNote.setText("HD Delver isn't installed yet, so there is nothing to change.");
-        else if (missing) settingsNote.setText("The installed HD Delver is older than this app, so some of these are missing.");
+        if (!installed) settingsNote.setText("Delver HD isn't installed yet, so there is nothing to change.");
+        else if (missing) settingsNote.setText("The installed Delver HD is older than this app, so some of these are missing.");
         else if (!game.loaderInstalled()) settingsNote.setText("The loader isn't installed, so the settings marked * do nothing for now.");
         else settingsNote.setText(" ");
         if (updateHere != null) {
-            updateHere.setText(installed && !missing ? "Install the loader" : installed ? "Update HD Delver" : "Install HD Delver");
+            updateHere.setText(installed && !missing ? "Install the loader" : installed ? "Update Delver HD" : "Install Delver HD");
             updateHere.setVisible(game.found() && (!installed || missing || !game.loaderInstalled()));
         }
     }

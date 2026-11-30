@@ -1,13 +1,13 @@
-# Screen-space ambient occlusion and low-sample denoising for a GLSL 1.20 post filter (HD Delver)
+# Screen-space ambient occlusion and low-sample denoising for a GLSL 1.20 post filter (Delver HD)
 
-Context for the writer: HD Delver currently runs a full-res, per-pixel 20-sample screen-space spiral (SAO-like) that compares reconstructed view-space positions against a depth-derived normal, with a billboard-sprite skip. Target: GLSL ~1.20 fragment shaders, FBOs, readable depth, LWJGL2/libGDX. No compute, ideally no float render targets / MRT (flag where needed).
+Context for the writer: Delver HD currently runs a full-res, per-pixel 20-sample screen-space spiral (SAO-like) that compares reconstructed view-space positions against a depth-derived normal, with a billboard-sprite skip. Target: GLSL ~1.20 fragment shaders, FBOs, readable depth, LWJGL2/libGDX. No compute, ideally no float render targets / MRT (flag where needed).
 
 Source note: Primary sources fetched this session were the XeGTAO repo README and source headers, Atyuwen's normal-reconstruction post, Ben Golus's Unity gist, the NVIDIA HBAO+ product page, and NVIDIA's SAO/Alchemy publication pages. The GTAO paper PDF downloaded but its text could not be extracted (no PDF tools available), and the SAO PDF was too large to fetch (>10 MB). Claims from those two papers are limited to what abstracts and secondary pages state, or they are listed under Gaps.
 
 ## 1. SSAO variants (GTAO, XeGTAO, HBAO/HBAO+, Alchemy, SAO): mechanism, samples, cost, single-pass fragment feasibility
 
 ### Takeaway
-Every one of these algorithms is pure screen-space math over a depth buffer, and the core estimator of each runs fine in a single GLSL 1.20 fragment pass. Compute shaders appear only as an implementation choice: XeGTAO's UAV outputs and groupshared depth prefilter, and HBAO+'s DX11/GL3.2 library. For HD Delver, the best quality per cost is a GTAO-style horizon estimator at about 2–3 slices × 4–6 steps (8–18 samples), or the existing SAO spiral at a reduced count, followed by a small depth-aware blur. Raising the sample count further buys little.
+Every one of these algorithms is pure screen-space math over a depth buffer, and the core estimator of each runs fine in a single GLSL 1.20 fragment pass. Compute shaders appear only as an implementation choice: XeGTAO's UAV outputs and groupshared depth prefilter, and HBAO+'s DX11/GL3.2 library. For Delver HD, the best quality per cost is a GTAO-style horizon estimator at about 2–3 slices × 4–6 steps (8–18 samples), or the existing SAO spiral at a reduced count, followed by a small depth-aware blur. Raising the sample count further buys little.
 
 ### Cited Findings
 **GTAO (Jimenez et al. 2016, Activision ATVI-TR-16-01)**

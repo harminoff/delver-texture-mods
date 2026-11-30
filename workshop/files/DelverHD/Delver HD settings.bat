@@ -1,5 +1,5 @@
 @echo off
-rem Opens the DelverHD app (HD Delver's settings, texture packs and setup) for the Delver this Workshop item
+rem Opens the DelverHD app (Delver HD's settings, texture packs and setup) for the Delver this Workshop item
 rem belongs to, on the Java that comes with Delver. Steam keeps Workshop items in
 rem   <library>\steamapps\workshop\content\249630\<item>\
 rem and the game in

@@ -13,7 +13,7 @@
 # Shader checker build output
 /tools/shadercheck/build/
 
-# Code mod loader and HD Delver's compiled code (tools\install-loader.ps1 and toolsuild-hd.ps1 make them)
+# Code mod loader and Delver HD's compiled code (tools\install-loader.ps1 and toolsuild-hd.ps1 make them)
 /tools/modloader/build/
 /mods/HDDelver/java/hddelver/
 

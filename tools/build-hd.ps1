@@ -1,4 +1,4 @@
-# Compiles HD Delver's code half (mods\HDDelver\src) into mods\HDDelver\java, where a code mod loader
+# Compiles Delver HD's code half (mods\HDDelver\src) into mods\HDDelver\java, where a code mod loader
 # looks for it, and with -Install copies the whole mod into the game.
 #
 #   .\tools\build-hd.ps1

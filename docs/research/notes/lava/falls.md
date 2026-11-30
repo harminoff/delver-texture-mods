@@ -1,4 +1,4 @@
-# Making waterfalls and lavafalls read as falling (shader recipes for HD Delver falls)
+# Making waterfalls and lavafalls read as falling (shader recipes for Delver HD falls)
 
 Scope: vertical "fall" faces 0.5 to a few tiles tall, single-pass GLSL 1.20 fragment shader; inputs are world position, the fall's place (across, down), time, and scroll speed. The Java side knows where falls land.
 
@@ -143,7 +143,7 @@ The two-phase method exists only to hide the periodic reset of a spatially varyi
 - **Where pulsing comes from:** a UDK reimplementation notes visible pulsing is mostly driven by strong normals and specular — [SlideShare waterflowudk](https://www.slideshare.net/slideshow/waterflowudk/17841018) (secondary source)
 
 ### Inferences
-**Diagnosis of the current HD Delver lava falls.** Three things combine to cause the swirling:
+**Diagnosis of the current Delver HD lava falls.** Three things combine to cause the swirling:
 - Domain-warped fBm moves features in all directions locally, so the warp field reads as rotation.
 - The two phases are each displaced by up to one flow length and then crossfaded, so features appear, slide and fade, which is the Valve "pulsing".
 - The warp is isotropic noise with no along-fall stretch, so nothing reads as a vertical streak.

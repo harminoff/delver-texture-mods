@@ -1,6 +1,6 @@
 # Flow techniques for liquid surfaces, and lava continuity from pool to fall to pool
 
-Scope: single-pass GLSL 1.20 fragment shaders (libGDX / LWJGL2), plus an optional small uploaded texture (for example a 64x64 per-tile flow and distance map). The current HD Delver lava uses domain-warped fBm advected with a Valve-style two-phase crossfade along a noise current. It pulses, it swirls, and on falls it churns instead of falling.
+Scope: single-pass GLSL 1.20 fragment shaders (libGDX / LWJGL2), plus an optional small uploaded texture (for example a 64x64 per-tile flow and distance map). The current Delver HD lava uses domain-warped fBm advected with a Valve-style two-phase crossfade along a noise current. It pulses, it swirls, and on falls it churns instead of falling.
 
 Labelling: anything marked "Inference" or "recipe" is engineering synthesis by the researcher. It is not a claim from a source.
 

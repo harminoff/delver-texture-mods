@@ -51,7 +51,7 @@ final class Game {
     }
 
     /**
-     * The HD Delver the game uses: a copy subscribed to on the Steam Workshop if there is one (Steam keeps it,
+     * The Delver HD the game uses: a copy subscribed to on the Steam Workshop if there is one (Steam keeps it,
      * and the game loads it after its own mods folder), otherwise the one in the mods folder.
      */
     File hdFolder() {
@@ -64,7 +64,7 @@ final class Game {
         return new File(folder, "mods/HDDelver");
     }
 
-    /** How the game's list of mods names the HD Delver in use: "mods/HDDelver", or a Workshop copy's folder. */
+    /** How the game's list of mods names the Delver HD in use: "mods/HDDelver", or a Workshop copy's folder. */
     String hdKey() {
         File shared = workshopHd();
         return shared != null ? shared.getPath() : HD_MOD;
@@ -74,7 +74,7 @@ final class Game {
         return workshopHd() != null;
     }
 
-    /** A folder is HD Delver if it holds its code. */
+    /** A folder is Delver HD if it holds its code. */
     static boolean isHdFolder(File mod) {
         return new File(mod, "java/hddelver/Main.class").isFile();
     }
@@ -82,7 +82,7 @@ final class Game {
     private File workshopSeen;
     private long workshopAt;
 
-    /** The Workshop copy of HD Delver, or null; looked for again every few seconds. */
+    /** The Workshop copy of Delver HD, or null; looked for again every few seconds. */
     synchronized File workshopHd() {
         if (System.currentTimeMillis() - workshopAt < 3000) return workshopSeen;
         workshopAt = System.currentTimeMillis();
@@ -348,7 +348,7 @@ final class Game {
         }
     }
 
-    // ---- The HD Delver mod ------------------------------------------------------------------------
+    // ---- The Delver HD mod ------------------------------------------------------------------------
 
     /** null when not installed, otherwise its version line (the build's date and time). */
     String hdVersion() {

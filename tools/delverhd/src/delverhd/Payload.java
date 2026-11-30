@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * What the app carries inside its own jar: the HD Delver mod and the compiled code mod loader. The
+ * What the app carries inside its own jar: the Delver HD mod and the compiled code mod loader. The
  * build writes payload/index.txt, one path a line, because a running jar can't list its own folders.
  */
 final class Payload {

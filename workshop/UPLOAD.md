@@ -1,4 +1,4 @@
-# Putting HD Delver on the Steam Workshop
+# Putting Delver HD on the Steam Workshop
 
 Uploading is done by hand, from Delver's editor, with your own Steam account. Nothing here uploads anything.
 
@@ -9,7 +9,7 @@ Uploading is done by hand, from Delver's editor, with your own Steam account. No
 ```
 
 It builds the mod and the DelverHD app, writes `dist\Workshop\HDDelver` (the mod as the app carries it, no
-source; `modPreview.png`; the players' `README.txt`; a `DelverHD` folder with the app and `HD Delver
+source; `modPreview.png`; the players' `README.txt`; a `DelverHD` folder with the app and `Delver HD
 settings.bat`), and checks it: everything there, no source, the shaders build. Commit first, so the upload
 is what's committed (it warns if not).
 
@@ -20,7 +20,7 @@ is what's committed (it warns if not).
    it can reach Steam, and it can't while the game has Steam's library file open.
 2. **Mods > Upload Mod to Workshop**.
 3. **Pick Mod Folder**: `dist\Workshop\HDDelver`.
-4. **Title**: `HD Delver`.
+4. **Title**: `Delver HD`.
 5. **Preview Image > Choose Image**: `dist\Workshop\HDDelver\modPreview.png`.
 6. **Create New Mod** the first time, **Update Mod** after that.
 7. If it says you need to accept the Steam Workshop agreement, do that on Steam's page and try again.
@@ -48,11 +48,11 @@ until you do).
 4. **Everything**: Steam > Delver > Properties > Launch Options: the line from the description, with the id.
    Start Delver from Steam.
    - It starts as usual, with no window in between.
-   - `save\hd-launch.txt` says the loader is installed, "HD Delver mod: from the Steam Workshop", switched
+   - `save\hd-launch.txt` says the loader is installed, "Delver HD mod: from the Steam Workshop", switched
      on, and the HD filter chosen.
    - `modloader-log.txt` says it loaded code from the Workshop folder (`...\workshop\content\249630\<id>\java`).
    - In game: solid torches and items, the HD settings changing live.
-   - The Start menu has **HD Delver**, and it opens the app on this game.
+   - The Start menu has **Delver HD**, and it opens the app on this game.
 5. **After an update**: change a setting in the app, upload an update (Update Mod), let Steam update the item,
    start Delver: the setting is still as you set it.
 6. **After a Delver update** (or Steam's "verify integrity"), which takes the loader out: start Delver from

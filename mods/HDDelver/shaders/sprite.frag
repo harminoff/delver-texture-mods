@@ -1,4 +1,4 @@
-// HD Delver: monsters, items and other flat pictures, shaped by torchlight.
+// Delver HD: monsters, items and other flat pictures, shaped by torchlight.
 //
 // Delver lights a picture with one flat colour, so a monster beside a torch is as bright on its far
 // side as on its near one. With the mod's code half running, the shader is told where the level's

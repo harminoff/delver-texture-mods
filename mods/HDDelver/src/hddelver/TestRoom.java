@@ -123,7 +123,7 @@ final class TestRoom {
             built = true;
             // A plain screen shows the room with no logo or menu over it.
             com.interrupt.dungeoneer.GameApplication.SetScreen(new BaseScreen());
-            System.out.println("[HD Delver] the test room is up");
+            System.out.println("[Delver HD] the test room is up");
         }
         if (wader != null) {
             double t = System.nanoTime() / 1e9;
@@ -159,7 +159,7 @@ final class TestRoom {
             handMesh.bbox = handMesh.loadedMesh.calculateBoundingBox();
             handMesh.size = 0.5f * atlas.scale * (System.getenv("HDDELVER_HELDSCALE") != null ? Float.parseFloat(System.getenv("HDDELVER_HELDSCALE")) : 1f);
             hand.drawable = handMesh;
-            System.out.println("[HD Delver] test hand holds " + handSheet + " " + handPicture + " (" + picture.size + " pixels)");
+            System.out.println("[Delver HD] test hand holds " + handSheet + " " + handPicture + " (" + picture.size + " pixels)");
         }
         com.badlogic.gdx.math.Vector3 dir = camera.direction, up = camera.up;
         com.badlogic.gdx.math.Vector3 right = new com.badlogic.gdx.math.Vector3(dir).crs(up).nor();

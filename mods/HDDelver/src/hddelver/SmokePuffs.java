@@ -93,12 +93,12 @@ final class SmokePuffs {
             }
             if (!announced && count > 0) {
                 announced = true;
-                System.out.println("[HD Delver] puffs of dust and smoke are soft");
+                System.out.println("[Delver HD] puffs of dust and smoke are soft");
             }
         } catch (Throwable problem) {
             failed = true;
             drawEnds();
-            System.out.println("[HD Delver] puffs of dust and smoke stay flat: " + problem);
+            System.out.println("[Delver HD] puffs of dust and smoke stay flat: " + problem);
         }
     }
 

@@ -30,7 +30,7 @@ final class FireFlames {
             take(level.static_entities);
         } catch (Throwable problem) {
             failed = true;
-            System.out.println("[HD Delver] fires stay flat: " + problem);
+            System.out.println("[Delver HD] fires stay flat: " + problem);
         }
     }
 
@@ -55,12 +55,12 @@ final class FireFlames {
             }
             if (!announced && hidden.size > 0) {
                 announced = true;
-                System.out.println("[HD Delver] fires burn with living flames");
+                System.out.println("[Delver HD] fires burn with living flames");
             }
         } catch (Throwable problem) {
             failed = true;
             drawEnds();
-            System.out.println("[HD Delver] fires stay flat: " + problem);
+            System.out.println("[Delver HD] fires stay flat: " + problem);
         }
     }
 

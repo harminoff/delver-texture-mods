@@ -1,6 +1,6 @@
 # Temporal reprojection and accumulation for screen-space lighting terms (shadows, AO, reflections) in a GL2-era libGDX post filter
 
-Scope: add a history buffer to the HD Delver full-screen post filter so the noisy per-frame lighting terms (screen-space torch shadows, 20-sample AO, floor reflections) are averaged over frames. This is not full-scene TAA: no projection jitter and no history of final color, so the pixel art stays crisp.
+Scope: add a history buffer to the Delver HD full-screen post filter so the noisy per-frame lighting terms (screen-space torch shadows, 20-sample AO, floor reflections) are averaged over frames. This is not full-scene TAA: no projection jitter and no history of final color, so the pixel art stays crisp.
 
 Local context, from the repo rather than the web: `mods/HDDelver/src/hddelver/DepthCanvas.java` renders the frame into an RGBA8888 FrameBuffer with a `GL_DEPTH24_STENCIL8` depth-stencil texture (NEAREST, clamp), bound on texture unit 4 as `u_depth`. Depth is therefore 24-bit integer, non-linear (hyperbolic), and sampled point-wise. The mod already calls LWJGL `org.lwjgl.opengl.GL11` directly (Main.java:1176), so calling LWJGL entry points beyond libGDX's `GL20` interface is an established pattern.
 
@@ -127,7 +127,7 @@ Temporal SSAO has been standard since about 2012-2014: BF3/Frostbite 2, AC4 (Wro
 - Survey: Yang, Liu & Salvi, "A Survey of Temporal Antialiasing Techniques", CGF 39(2) 607-621, 2020 (CC-BY). It splits TAA into sample accumulation and history validation. — [Eurographics DL](https://diglib.eg.org/handle/10.1111/cgf14018); [NVIDIA Research](https://research.nvidia.com/labs/rtr/publication/yang2020survey)
 
 ### Inferences
-- For HD Delver, the "SOMA/AC4 recipe" is the right weight class: per-pixel kernel rotation from IGN with `pixel + frameIndex*5.588238` (or an STBN 64x64x64 slice sampled with `GL_REPEAT` and NEAREST, where the slice index is `frame % 64`), reprojected EMA, and an optional small bilateral blur. SVGF's a-trous machinery is overkill, but its "per-tap bilinear consistency" and "spatial fallback for the first frames after disocclusion" are worth copying cheaply. For example, apply a 5-tap bilateral blur only where history is younger than N frames. That needs a frame-count in a channel; the 8-bit alpha could hold it if depth is moved elsewhere.
+- For Delver HD, the "SOMA/AC4 recipe" is the right weight class: per-pixel kernel rotation from IGN with `pixel + frameIndex*5.588238` (or an STBN 64x64x64 slice sampled with `GL_REPEAT` and NEAREST, where the slice index is `frame % 64`), reprojected EMA, and an optional small bilateral blur. SVGF's a-trous machinery is overkill, but its "per-tap bilinear consistency" and "spatial fallback for the first frames after disocclusion" are worth copying cheaply. For example, apply a 5-tap bilateral blur only where history is younger than N frames. That needs a frame-count in a channel; the 8-bit alpha could hold it if depth is moved elsewhere.
 - Keep the per-frame noise **zero-mean and bounded within one EMA window**: IGN/STBN rather than `rand(uv + time)` white noise. White noise needs roughly 2-4x more history frames for the same stability (demofox's qualitative ordering; the factor is my estimate).
 - In GL2 the STBN texture is just an RGBA8 2D atlas, for example 64 slices tiled as 512x512. No 3D textures are needed. GL 2 does have `texture3D`, but a 2D atlas avoids driver quirks.
 
@@ -150,11 +150,11 @@ Memory and bandwidth are trivial for RGBA8 history: about 8.3 MB per buffer at 1
 ### Inferences
 - **Memory (my arithmetic):** 1920x1080 = 2.07 MPix; x 4 B = 8.3 MB per RGBA8 buffer, so 16.6 MB for the ping-pong pair. 2560x1440 = 3.69 MPix gives 14.7 MB per buffer and 29.5 MB per pair. A separate reflection history doubles that. RGBA16F doubles every figure. An optional raw-AO intermediate for neighborhood stats adds one more buffer.
 - **Bandwidth:** about 1 read and 1 write of a 4 B/px buffer per frame, around 30 MB/frame at 1440p, or about 1.8 GB/s at 60 fps. That's small even for a GTX 600-class GPU (my estimate, not measured).
-- **Sample reduction for HD Delver:** with alpha about 0.1 (an effective window of about 10-19 frames when static), the current 20-sample AO could plausibly drop to 6-8 rotated samples per frame. The torch-shadow march could use fewer steps with a per-pixel IGN start offset. Under fast motion, rejected pixels show the raw low-sample result, so it should still be acceptable alone (or get a small spatial blur fallback). That's the SVGF/"young history" idea.
+- **Sample reduction for Delver HD:** with alpha about 0.1 (an effective window of about 10-19 frames when static), the current 20-sample AO could plausibly drop to 6-8 rotated samples per frame. The torch-shadow march could use fewer steps with a per-pixel IGN start offset. Under fast motion, rejected pixels show the raw low-sample result, so it should still be acceptable alone (or get a small spatial blur fallback). That's the SVGF/"young history" idea.
 - The ALU added per pixel (about 10 texture fetches and some math) is well below a 20-sample AO pass, so expect a net gain once samples are reduced.
 
 ### Gaps
-- No measured numbers for this mod or Delver's GPU targets; all HD Delver cost figures above are estimates to verify with a GPU timer query (`GL_TIME_ELAPSED` needs ARB_timer_query or GL 3.3; otherwise use frame-time A/B).
+- No measured numbers for this mod or Delver's GPU targets; all Delver HD cost figures above are estimates to verify with a GPU timer query (`GL_TIME_ELAPSED` needs ARB_timer_query or GL 3.3; otherwise use frame-time A/B).
 
 ## 6. Risks for a mod injected into an existing renderer, and how to reset history
 
@@ -168,7 +168,7 @@ History is only valid while the same camera keeps looking at the same level at t
 - Karis: "Temporal AA is a firewall", so post effects should sit after it, otherwise stochastic inputs leak through. — [Karis 2014](https://de45xmedrsdbp.cloudfront.net/Resources/files/TemporalAA_small-59732822.pdf)
 
 ### Inferences
-- **Reset triggers specific to Delver/HD Delver:**
+- **Reset triggers specific to Delver/Delver HD:**
   1. `DepthCanvas` recreated (window resize, fullscreen toggle, render-scale setting): dispose and recreate both history FBOs at the same size.
   2. Level change, stairs, death/respawn, save load: the game state changes discontinuously. Hook the same place the mod already detects level loads (the dev-tools `continue_game`/save paths suggest there are hooks).
   3. Menus or pause screens drawn over a frozen 3D frame: if the 3D scene isn't re-rendered, keep the history untouched (don't run the accumulate pass) rather than resetting. If the filter runs on a frame with the UI composited into color, history would absorb the UI, so only accumulate when the world pass rendered.

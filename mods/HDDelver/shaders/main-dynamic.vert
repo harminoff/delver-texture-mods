@@ -1,4 +1,4 @@
-// HD Delver: 3D models (props, doors). The moving lights are added per pixel in the fragment shader;
+// Delver HD: 3D models (props, doors). The moving lights are added per pixel in the fragment shader;
 // see hd-lighting.glsl.txt.
 uniform mat4 u_projectionViewMatrix;
 uniform float u_fogStart;

@@ -1,4 +1,4 @@
-# Makes the folder to upload to the Steam Workshop: HD Delver as players get it.
+# Makes the folder to upload to the Steam Workshop: Delver HD as players get it.
 #
 #   .\tools\package-workshop.ps1                  # writes dist\Workshop\HDDelver and checks it
 #   .\tools\package-workshop.ps1 -OutDir D:\up    # somewhere else
@@ -64,14 +64,14 @@ $app = Join-Path $OutDir 'DelverHD'
 New-Item -ItemType Directory -Force $app | Out-Null
 Copy-Item $jar $app
 # Batch files need Windows line endings, whatever git's line-ending setting made of this one.
-$bat = Get-Content -LiteralPath (Join-Path $repo 'workshop\files\DelverHD\HD Delver settings.bat')
-[IO.File]::WriteAllText((Join-Path $app 'HD Delver settings.bat'), (($bat -join "`r`n") + "`r`n"))
+$bat = Get-Content -LiteralPath (Join-Path $repo 'workshop\files\DelverHD\Delver HD settings.bat')
+[IO.File]::WriteAllText((Join-Path $app 'Delver HD settings.bat'), (($bat -join "`r`n") + "`r`n"))
 if ($kept) { [IO.File]::WriteAllText((Join-Path $OutDir 'modInfo.json'), $kept) }
 
 # Checks: what must be there, what mustn't, and that the shaders build.
 $problems = @()
 foreach ($must in @('java\main.txt', 'java\hddelver\Main.class', 'shaders\post_filter_hd.frag', 'data\shaders.dat', 'version.txt',
-                    'modPreview.png', 'README.txt', 'DelverHD\DelverHD.jar', 'DelverHD\HD Delver settings.bat')) {
+                    'modPreview.png', 'README.txt', 'DelverHD\DelverHD.jar', 'DelverHD\Delver HD settings.bat')) {
     if (-not (Test-Path -LiteralPath (Join-Path $OutDir $must))) { $problems += "missing $must" }
 }
 if (Test-Path -LiteralPath (Join-Path $OutDir 'src')) { $problems += "the source folder got in" }
