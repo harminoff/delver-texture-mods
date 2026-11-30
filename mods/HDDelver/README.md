@@ -179,7 +179,7 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
 - **Solid items.** With the code half, items lying about are small solid models made from their own picture,
   every solid pixel a little block, lit as the room is, each turning slowly where it lies as dropped things do
   in Minecraft (`c_solidItems`). What you hold can be one too, posed exactly as the game poses its picture
-  in the hand, swings included (`c_solidHeld`; new, so off to start with). Checked with every kind of thing
+  in the hand, swings included (`c_solidHeld`). Checked with every kind of thing
   that can be held, swung, drawn, cast, drunk, eaten, read or thrown: each is held, used and moves as the
   game's picture does. A magic item keeps its glint, as a shimmer over the model in the glint's colour; the
   moving lights reach the held model where they are (the game draws what is held with a view of its own).

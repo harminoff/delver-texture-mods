@@ -133,7 +133,7 @@ final class Settings {
         add("Monsters and items", "Solid arrows and glowing bolts", "c_projectiles", 0, 1, true, "Arrows and thrown things are solid and fly point first; bolts of magic are glowing cores with a streak behind them, not flat pictures.", FILTER);
         add("Monsters and items", "Solid items", "c_solidItems", 0, 1, true, "Items lying about are small solid models made from their picture, turning slowly where they lie; 0 is flat pictures.", FILTER);
         add("Monsters and items", "Soft dust and smoke", "c_puffs", 0, 1, true, "Puffs of dust and smoke (where things land, are struck or burst) are lumpy balls of smoke, round from every side, that thin out where they meet a wall or the floor, in place of flat pictures.", FILTER);
-        add("Monsters and items", "Solid held weapon (try it)", "c_solidHeld", 0, 1, true, "What you hold is a solid model posed as the game poses its picture; new, so off to start with.", FILTER);
+        add("Monsters and items", "Solid held weapon", "c_solidHeld", 0, 1, true, "What you hold is a solid model posed as the game poses its picture, swings included; 0 is the flat picture.", FILTER);
         add("Monsters and items", "Solid torches", "c_solidTorches", 0, 1, true, "Torches are small solid models made from their picture, leaning out from the wall, instead of flat cards; 0 is the game's flat ones.", FILTER);
         add("Monsters and items", "Living flames", "c_torchFlames", 0, 1.5, true, "Solid torches burn with a licking, flickering flame, white-hot at its heart; 0 keeps the picture's few flame pixels.", FILTER);
         add("Monsters and items", "Light from the side", "c_side", 0, 1.5, true, "Brighter towards a torch, darker away from it.", SPRITE);
@@ -150,8 +150,8 @@ final class Settings {
     private static final String[] LAYOUT = {
         "*c_shadows *c_occlusion *c_lightContrast *c_gridShadows *c_bounce *c_gameHalos c_lightColour c_torchFacing c_torchGlow c_flicker"
             + " c_highlights c_keepsLit c_flame c_contact c_gridModels c_horizonAO c_temporal c_texelLight",
-        "*c_solidTorches *c_torchFlames *c_solidItems *c_solidPlants *c_solidPots *c_projectiles *c_fireFlames *c_puffs c_spriteSmooth"
-            + " c_side c_rim c_soft c_flames c_solidHeld",
+        "*c_solidTorches *c_torchFlames *c_solidItems *c_solidHeld *c_solidPlants *c_solidPots *c_projectiles *c_fireFlames *c_puffs c_spriteSmooth"
+            + " c_side c_rim c_soft c_flames",
         "*c_mirror *c_lava *c_falls *c_lavaLight c_lavaScale c_lavaFlow c_lavaRelief c_bubbles c_rings c_shore c_lavaRim c_churn"
             + " c_spray c_bedLight c_torchGlint c_waves c_offScreen c_glint",
         "*c_depthMap *c_torchRelief *c_wet c_mapRelief c_depthShadow c_relief c_texSmooth c_upLight c_torchShine c_shine c_mapGlow"
