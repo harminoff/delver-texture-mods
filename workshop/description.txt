@@ -19,11 +19,13 @@ Light, shadow, water, lava and solid things for Delver, and your favourite Minec
 
 [b]Everything (recommended), one line, once:[/b] in Steam, right-click Delver > [i]Properties > General > Launch Options[/i], and paste:
 
-[code]jre-x64-windows\bin\javaw.exe -jar ..\..\workshop\content\249630\3848328436\DelverHD\DelverHD.jar launch %command%[/code]
+[code]"C:\Program Files (x86)\Steam\steamapps\common\Delver\jre-x64-windows\bin\javaw.exe" -jar "C:\Program Files (x86)\Steam\steamapps\workshop\content\249630\3848328436\DelverHD\DelverHD.jar" launch %command%[/code]
 
 Then start Delver as usual. Each time, Delver HD checks in a moment that it is set up (and puts it right after a Delver update or a Workshop update), then starts the game. The first time, it also adds [b]Delver HD[/b] to your Start menu: that opens the settings app.
 
-This works when Delver and its Workshop items are in the same Steam library, which is where Steam puts them. Nothing else to download: the app runs on the Java that comes with Delver.
+That line is for Steam's usual folder. If Delver is in another Steam library (say D:\SteamLibrary), put that folder in place of [i]C:\Program Files (x86)\Steam[/i], in both places: Steam puts Workshop items in the same library as the game. Right-click Delver > [i]Manage > Browse local files[/i] shows where it is. Keep the quotes.
+
+Nothing else to download: the app runs on the Java that comes with Delver.
 
 [h2]Minecraft texture packs in Delver[/h2]
 

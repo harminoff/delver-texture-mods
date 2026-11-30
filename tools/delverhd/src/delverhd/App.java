@@ -100,7 +100,9 @@ public final class App {
 
     /**
      * Run by Steam, from Delver's launch options, in place of the game:
-     *   jre-x64-windows\bin\javaw.exe -jar <this jar> launch %command%
+     *   "<library>\steamapps\common\Delver\jre-x64-windows\bin\javaw.exe" -jar "<this jar>" launch %command%
+     * with whole paths: Steam starts the first word as Windows does, from Steams own folder, so a path
+     * relative to the games folder is not found ("The system cannot find the path specified").
      * Puts right what Play would (the loader, after a game update too; the HD filter; the settings, after a
      * Workshop update too; a second copy of Delver HD switched off), makes the Start menu's "Delver HD" the
      * first time, then starts the game as Steam asked and waits for it, so Steam knows it is running. Nothing

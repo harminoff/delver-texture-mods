@@ -13,7 +13,10 @@ TWO WAYS TO USE IT
    In Steam: right-click Delver > Properties > General > Launch Options, and paste the line from the
    Workshop page, which is this:
 
-     jre-x64-windows\bin\javaw.exe -jar ..\..\workshop\content\249630\3848328436\DelverHD\DelverHD.jar launch %command%
+     "C:\Program Files (x86)\Steam\steamapps\common\Delver\jre-x64-windows\bin\javaw.exe" -jar "C:\Program Files (x86)\Steam\steamapps\workshop\content\249630\3848328436\DelverHD\DelverHD.jar" launch %command%
+
+   That is for Steam's usual folder. If Delver is in another Steam library (say D:\SteamLibrary), put
+   that folder in place of C:\Program Files (x86)\Steam, in both places, and keep the quotes.
 
    From then on, each time you start Delver from Steam, Delver HD checks, in a moment, that it is set up:
    it puts in the code mod loader it needs (and again after a Delver update takes it out), chooses the

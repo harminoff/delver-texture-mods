@@ -57,9 +57,9 @@ until you do).
    start Delver: the setting is still as you set it.
 6. **After a Delver update** (or Steam's "verify integrity"), which takes the loader out: start Delver from
    Steam; the setup puts it back.
-7. Things only ever tested with a stand-in Steam library, so worth a look here: that Steam starts the launch
-   option from Delver's folder (the line's paths are relative to it), that it takes the `.jar` and `.bat` in
-   the item, and that Windows doesn't block the batch file.
+7. The launch line's paths are whole, not relative to Delver's folder: Steam starts the first word as
+   Windows does, from Steam's own folder, so a relative one fails with "The system cannot find the path
+   specified" (found in the first real test). Worth a look: that Windows doesn't block the batch file.
 
 What was tested before upload, with a stand-in library (`steamapps\common\Delver` and
 `steamapps\workshop\content\249630\9999`): from the game's untouched jar, the launch line put the loader in,
