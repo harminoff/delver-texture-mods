@@ -399,7 +399,9 @@ final class MapMaker {
             float most = Math.max(r, Math.max(g, b)), least = Math.min(r, Math.min(g, b));
             colourful[i] = most <= 0f ? 0f : (most - least) / most;
             bright[i] = most;
-            gold[i] = there[i] && light[i] > 0.5f && colourful[i] > 0.45f && r >= g && g > b && g > r * 0.6f && g < r * 0.92f;
+            // Gold is Delver's own art's one metal told by its colour. Doom's oranges and yellows are paint and
+            // rust (STARTAN's trim, BROWN's stains): a Doom texture is metal only by its name.
+            gold[i] = look == null && there[i] && light[i] > 0.5f && colourful[i] > 0.45f && r >= g && g > b && g > r * 0.6f && g < r * 0.92f;
             // Doom Delver fills the holes between a Doom texture's patches with pure black; as height that
             // would be a pit, so it is taken at the texture's middle height instead.
             gap[i] = look != null && there[i] && (p & 0xFFFFFF) == 0;
