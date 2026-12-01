@@ -133,6 +133,7 @@ final class ProjectileModels {
                 com.badlogic.gdx.graphics.Color c = bolt.color != null ? bolt.color : com.badlogic.gdx.graphics.Color.WHITE;
                 lastBolts.put(bolt, new float[] {bolt.x, bolt.z + bolt.yOffset, bolt.y, c.r, c.g, c.b});
             }
+            shotsTick();
             if (testBurst != null && com.interrupt.dungeoneer.gfx.GlRenderer.time - testBurstAt > BURST_TIME * 1.77f) burst(testBurst);
         } catch (Throwable problem) {
             failed = true;
@@ -144,6 +145,8 @@ final class ProjectileModels {
         if (list == null) return;
         for (int i = 0; i < list.size; i++) {
             Entity entity = list.get(i);
+            // A gun's shot: the game puts out its flash and its puff as soon as they have gone off.
+            if (entity instanceof com.interrupt.dungeoneer.entities.Explosion) noteShot((com.interrupt.dungeoneer.entities.Explosion) entity);
             if (!entity.isActive) continue;
             if (entity instanceof Missile) {
                 Missile missile = (Missile) entity;
@@ -318,10 +321,10 @@ final class ProjectileModels {
                 if (isSpark(p)) {
                     float distance = eye.dst(p.x, drawnAt(p), p.y);
                     if (distance > 12f) continue;
-                    int slot = sparkCount < SPARKS ? sparkCount++ : -1;
+                    int slot = sparkCount < SPARKS - SHOT_SPARKS ? sparkCount++ : -1;
                     if (slot < 0) {
                         float furthest = distance;
-                        for (int k = 0; k < SPARKS; k++) {
+                        for (int k = 0; k < sparkCount; k++) {
                             if (sparkDistance[k] > furthest) {
                                 furthest = sparkDistance[k];
                                 slot = k;
@@ -536,6 +539,144 @@ final class ProjectileModels {
             colour[count * 3] = c.r * bright;
             colour[count * 3 + 1] = c.g * bright;
             colour[count * 3 + 2] = c.b * bright;
+            count++;
+        }
+        return shotSparks(at, way, colour, count);
+    }
+
+    // ---- Shots: a gun's bullet seen in flight -------------------------------------------------------
+
+    /**
+     * A gun fires at once (hit-scan): nothing flies, the game hides the flash at the muzzle, and the puff where
+     * the shot hits is too small to see across a room. So a shot is drawn: a bright tracer racing from the
+     * muzzle to where it hit, a flash at the muzzle, and hot sparks thrown back from the hit. All are sparks of
+     * the filter's, made here from the game's flash and puff; the game itself is not changed.
+     */
+    static final int SHOT_SPARKS = 8;
+    private static final int SHOT_MOST = 24, SHOT_FIELDS = 14;
+    /** Each: from (x, up, y), velocity (tiles a second), born, life, size, red, green, blue, falls, streak. */
+    private final float[] shots = new float[SHOT_MOST * SHOT_FIELDS];
+    private int nextShot;
+    private static final float SLOW_SHOTS = slowShots();
+
+    private static float slowShots() {
+        try {
+            String slow = System.getenv("HDDELVER_SLOW_SHOTS");
+            return slow == null ? 1f : Math.max(1f, Float.parseFloat(slow));
+        } catch (RuntimeException unreadable) {
+            return 1f;
+        }
+    }
+    private final java.util.Set<com.interrupt.dungeoneer.entities.Explosion> shotsSeen =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<com.interrupt.dungeoneer.entities.Explosion, Boolean>());
+    private final float[] muzzle = new float[3], hitAt = new float[3];
+    private float muzzleAt = -10f, hitWhen = -10f;
+
+    /**
+     * The game's gun leaves two explosions, both hidden: its flash, small (scale 0.25), put where the gun
+     * item is (which in the hand is nowhere: the level's corner), and its puff where the shot hit. Either may be
+     * seen first. The muzzle is taken from the eye, where the gun is drawn.
+     */
+    private void noteShot(com.interrupt.dungeoneer.entities.Explosion e) {
+        if (!shotsSeen.add(e)) return;
+        if (e.damage != 0f || e.explosionStartTex != 18) return;
+        float now = com.interrupt.dungeoneer.gfx.GlRenderer.time;
+        boolean flash = e.hidden && e.particleCount == 0 && e.scale <= 0.3f;
+        if (flash) {
+            if (muzzleAt > 0f) shotInto(null);
+            com.badlogic.gdx.graphics.PerspectiveCamera camera = com.interrupt.dungeoneer.GameManager.renderer.camera;
+            Vector3 d = camera.direction, u = camera.up;
+            muzzle[0] = camera.position.x + d.x * 0.4f - u.x * 0.12f;
+            muzzle[1] = camera.position.y + d.y * 0.4f - u.y * 0.12f;
+            muzzle[2] = camera.position.z + d.z * 0.4f - u.z * 0.12f;
+            muzzleAt = now;
+            addShot(muzzle[0], muzzle[1], muzzle[2], 0f, 0f, 0f, 0.07f, 0.07f, 2.2f, 1.4f, 0.55f, false, 0f);
+            if (hitWhen > 0f && now - hitWhen < 0.15f) {
+                hitWhen = -10f;
+                shotInto(hitAt.clone());
+            }
+        } else if (e.scale <= 1.5f) {
+            hitAt[0] = e.x;
+            hitAt[1] = e.z;
+            hitAt[2] = e.y;
+            hitWhen = now;
+            if (muzzleAt > 0f && now - muzzleAt < 0.15f) {
+                hitWhen = -10f;
+                shotInto(hitAt.clone());
+            }
+        }
+    }
+
+    private void shotsTick() {
+        if (muzzleAt > 0f && com.interrupt.dungeoneer.gfx.GlRenderer.time - muzzleAt > 0.12f) shotInto(null);
+    }
+
+    /** The tracer of the shot whose muzzle was noted, to where it hit (null: straight ahead, into the distance). */
+    private void shotInto(float[] hit) {
+        if (muzzleAt < 0f) return;
+        muzzleAt = -10f;
+        float mx = muzzle[0], my = muzzle[1], mz = muzzle[2];
+        float hx, hy, hz;
+        if (hit != null) {
+            hx = hit[0];
+            hy = hit[1];
+            hz = hit[2];
+        } else {
+            Vector3 d = com.interrupt.dungeoneer.GameManager.renderer.camera.direction;
+            hx = mx + d.x * 12f;
+            hy = my + d.y * 12f;
+            hz = mz + d.z * 12f;
+        }
+        float dx = hx - mx, dy = hy - my, dz = hz - mz, span = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (span < 0.05f) return;
+        float ux = dx / span, uy = dy / span, uz = dz / span;
+        // Fast, but seen: across a room in a few frames, with a streak behind it a tile long at most.
+        float life = Math.max(0.035f, Math.min(span / 70f, 0.14f)), speed = span / life;
+        addShot(mx, my, mz, ux * speed, uy * speed, uz * speed, life, 0.02f, 2.2f, 1.7f, 0.95f, false, Math.min(1.5f, span));
+        if (hit == null) return;
+        // Hot sparks thrown back from where it hit.
+        for (int k = 0; k < 5; k++) {
+            double a = Math.random() * Math.PI * 2, rise = 0.4 + Math.random() * 0.9;
+            float sx = (float) Math.cos(a) * 1.4f - ux * 1.6f, sz = (float) Math.sin(a) * 1.4f - uz * 1.6f;
+            addShot(hx - ux * 0.05f, hy - uy * 0.05f, hz - uz * 0.05f, sx, (float) rise * 2.2f, sz,
+                    0.2f + (float) Math.random() * 0.15f, 0.014f, 2.0f, 1.2f, 0.45f, true, 0f);
+        }
+    }
+
+    private void addShot(float x, float up, float y, float vx, float vup, float vy, float life, float size,
+                         float r, float g, float b, boolean falls, float streak) {
+        int at = nextShot * SHOT_FIELDS;
+        nextShot = (nextShot + 1) % SHOT_MOST;
+        // HDDELVER_SLOW_SHOTS (dev only): shots last that many times longer, to be photographed.
+        float slow = SLOW_SHOTS;
+        float[] v = {x, up, y, vx / slow, vup / slow, vy / slow, com.interrupt.dungeoneer.gfx.GlRenderer.time, life * slow, size, r, g, b, falls ? 1f : 0f, streak};
+        System.arraycopy(v, 0, shots, at, SHOT_FIELDS);
+    }
+
+    private int shotSparks(float[] at, float[] way, float[] colour, int count) {
+        float now = com.interrupt.dungeoneer.gfx.GlRenderer.time;
+        int most = Math.min(at.length / 4, way.length / 3);
+        for (int i = 0; i < SHOT_MOST && count < most; i++) {
+            int s = i * SHOT_FIELDS;
+            float age = now - shots[s + 6], life = shots[s + 7];
+            if (life <= 0f || age < 0f || age > life) continue;
+            boolean falls = shots[s + 12] > 0.5f;
+            float g = 9.8f / (SLOW_SHOTS * SLOW_SHOTS);
+            float vx = shots[s + 3], vup = shots[s + 4] - (falls ? g * age : 0f), vy = shots[s + 5];
+            at[count * 4] = shots[s] + vx * age;
+            at[count * 4 + 1] = shots[s + 1] + shots[s + 4] * age - (falls ? 0.5f * g * age * age : 0f);
+            at[count * 4 + 2] = shots[s + 2] + vy * age;
+            at[count * 4 + 3] = shots[s + 8];
+            // The streak behind it: a spark's is four frames of its flight; a tracer's is its own length.
+            float speed = (float) Math.sqrt(vx * vx + vup * vup + vy * vy);
+            float scale = shots[s + 13] > 0f && speed > 0f ? shots[s + 13] / speed : 4f / 60f;
+            way[count * 3] = vx * scale;
+            way[count * 3 + 1] = vup * scale;
+            way[count * 3 + 2] = vy * scale;
+            float fade = 1f - age / life;
+            colour[count * 3] = shots[s + 9] * fade;
+            colour[count * 3 + 1] = shots[s + 10] * fade;
+            colour[count * 3 + 2] = shots[s + 11] * fade;
             count++;
         }
         return count;

@@ -1788,6 +1788,9 @@ public final class Main implements Runnable {
 
     private final float[] fixedAt = new float[FIXED * 3];
     private final float[] fixedColour = new float[FIXED * 4];
+    /** How many of fixedAt are in use: the level's chosen lights, then Doom's lit things. */
+    private int fixedCount;
+    private final float[] fixedGlows = new float[8 * 64];
     private final com.badlogic.gdx.utils.Array<Light> levelLights = new com.badlogic.gdx.utils.Array<Light>();
     private final com.badlogic.gdx.utils.Array<Light> chosen = new com.badlogic.gdx.utils.Array<Light>();
     private Level lightsLevel;
@@ -1858,6 +1861,47 @@ public final class Main implements Runnable {
             fixedColour[i * 4 + 2] = colour.b * fade;
             fixedColour[i * 4 + 3] = Math.max(light.range, 0.5f);
         }
+        fixedCount = chosen.size;
+        // Doom's lamps, torches and barrels that Delver HD lights itself (as moving lights, taking Doom Delver's
+        // over): pictures and walls follow them too, so a monster by a lamp is lit from its side and shadowed
+        // by it, as by a torch. Nearest first: one nearer than the furthest of the level's takes its place.
+        if (!fixedOff) {
+            int found = doomFlames.lights(fixedGlows, 0, eye, FIXED_REACH, GlRenderer.time) / 8;
+            boolean[] taken = new boolean[found];
+            while (true) {
+                int best = -1;
+                for (int k = 0; k < found; k++) {
+                    if (!taken[k] && (best < 0 || fixedGlows[k * 8 + 7] < fixedGlows[best * 8 + 7])) best = k;
+                }
+                if (best < 0) break;
+                taken[best] = true;
+                int i;
+                if (fixedCount < FIXED) {
+                    i = fixedCount++;
+                } else {
+                    int furthest = -1;
+                    float far = fixedGlows[best * 8 + 7];
+                    for (int k = 0; k < FIXED; k++) {
+                        float d = eye.dst(fixedAt[k * 3], fixedAt[k * 3 + 1], fixedAt[k * 3 + 2]);
+                        if (d > far) {
+                            far = d;
+                            furthest = k;
+                        }
+                    }
+                    if (furthest < 0) break;
+                    i = furthest;
+                }
+                int g = best * 8;
+                float fade = Math.min((FIXED_REACH - fixedGlows[g + 7]) / 3f, 1f);
+                fixedAt[i * 3] = fixedGlows[g];
+                fixedAt[i * 3 + 1] = fixedGlows[g + 1];
+                fixedAt[i * 3 + 2] = fixedGlows[g + 2];
+                fixedColour[i * 4] = fixedGlows[g + 3] * fade;
+                fixedColour[i * 4 + 1] = fixedGlows[g + 4] * fade;
+                fixedColour[i * 4 + 2] = fixedGlows[g + 5] * fade;
+                fixedColour[i * 4 + 3] = Math.max(fixedGlows[g + 6], 0.5f);
+            }
+        }
         tellFixedLights(GlRenderer.smoothLighting);
         tellFixedLights(GlRenderer.smoothLightingTransparent);
         // Monsters, items and the like are drawn with the shader the game keeps under this name.
@@ -1866,7 +1910,7 @@ public final class Main implements Runnable {
             watchSprites(sprites);
             tellFixedLights(sprites.shader);
         }
-        if (!lightsAnnounced && chosen.size > 0) {
+        if (!lightsAnnounced && fixedCount > 0) {
             lightsAnnounced = true;
             System.out.println("[Delver HD] relief and shine follow the level's fixed lights (" + levelLights.size + " in this level)");
         }
@@ -1906,8 +1950,8 @@ public final class Main implements Runnable {
     private void tellFixedLights(ShaderProgram shader) {
         if (shader == null || !shader.isCompiled() || !shader.hasUniform("u_FixedCount")) return;
         WorldProgram.beginQuietly(shader);
-        shader.setUniformf("u_FixedCount", (float) chosen.size);
-        if (chosen.size > 0) {
+        shader.setUniformf("u_FixedCount", (float) fixedCount);
+        if (fixedCount > 0) {
             shader.setUniform3fv("u_FixedAt", fixedAt, 0, FIXED * 3);
             shader.setUniform4fv("u_FixedColour", fixedColour, 0, FIXED * 4);
         }
@@ -2474,7 +2518,7 @@ public final class Main implements Runnable {
                 Prof.mark("filter:shareIce");
                 shareGrid(shader, camera.position);
                 Prof.mark("filter:shareGrid");
-                count = chosen.size;
+                count = fixedCount;
                 for (int i = 0; i < count; i++) {
                     seen.set(fixedAt[i * 3], fixedAt[i * 3 + 1], fixedAt[i * 3 + 2]).sub(camera.position);
                     torchSeen[i * 3] = seen.dot(across);
@@ -2984,7 +3028,7 @@ public final class Main implements Runnable {
                     .append(",\"ranked\":").append(DevTools.num(figureDistance[k])).append('}');
         }
         out.append("],\"leftOutAt\":").append(DevTools.num(figureLeftOut)).append(",\"torches\":[");
-        for (int i = 0; i < chosen.size; i++) {
+        for (int i = 0; i < fixedCount; i++) {
             if (i > 0) out.append(',');
             out.append("{\"x\":").append(DevTools.num(fixedAt[i * 3])).append(",\"y\":").append(DevTools.num(fixedAt[i * 3 + 2]))
                     .append(",\"h\":").append(DevTools.num(fixedAt[i * 3 + 1])).append(",\"range\":").append(DevTools.num(fixedColour[i * 4 + 3]))
