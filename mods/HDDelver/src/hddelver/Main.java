@@ -2526,6 +2526,7 @@ public final class Main implements Runnable {
             if ("0".equals(System.getenv("HDDELVER_WET"))) shader.setUniformf("u_up", 0f, 0f, 0f);
             else shader.setUniformf("u_up", across.y, camera.up.y, camera.direction.y);
             if (shader.hasUniform("u_roughFloors")) shader.setUniformf("u_roughFloors", floorRoughness());
+            if (shader.hasUniform("u_grime")) shader.setUniformf("u_grime", doomFlames.isDoom() ? 1f : 0f);
         } catch (Throwable problem) {
             shader.setUniformf("u_up", 0f, 0f, 0f);
         }

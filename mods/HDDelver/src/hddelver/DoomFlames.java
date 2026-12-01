@@ -99,6 +99,8 @@ final class DoomFlames {
     /** For each picture that glows: how far its top stands above the picture's middle, in its pixels. */
     private final Map<String, Float> tops = new HashMap<String, Float>();
     private boolean flamesOn;
+    /** How many of Doom's pictures were about in the level at the last look: some means it is one of Doom's. */
+    private int doomThings;
     private Level namesLevel;
     private boolean failed, announced;
 
@@ -106,6 +108,7 @@ final class DoomFlames {
     void tick(Level level, boolean on) {
         burning.clear();
         glowing.clear();
+        doomThings = 0;
         flamesOn = on;
         if (failed || level == null) return;
         try {
@@ -125,6 +128,11 @@ final class DoomFlames {
             failed = true;
             System.out.println("[Delver HD] Doom's flames stay painted: " + problem);
         }
+    }
+
+    /** Whether the level is one of Doom's, as Doom Delver brings them in: Doom's pictures are about in it. */
+    boolean isDoom() {
+        return doomThings > 0;
     }
 
     private void readNames() {
@@ -153,6 +161,7 @@ final class DoomFlames {
             Entity entity = list.get(i);
             if (entity == null || !entity.isActive || entity.hidden || entity.spriteAtlas == null) continue;
             if (!entity.spriteAtlas.startsWith("doomdelver_")) continue;
+            doomThings++;
             if (flamesOn && !spotsFor(entity.spriteAtlas, entity.tex).isEmpty()) burning.add(entity);
             if (glowFor(entity) != null) glowing.add(entity);
         }
