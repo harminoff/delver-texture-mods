@@ -238,7 +238,11 @@ final class RoundModels {
                 }
                 float tall = atlas.getClippedSizeMod()[tex].y * atlas.scale;          // the cropped picture, before the thing's scale
                 float unit = tall * picture.size / (bottom - top + 1);                 // the whole picture's height
-                float middle = (0.5f - atlas.getSpriteOffsets()[tex].y - atlas.y_offset) / Math.max(scale, 0.01f);
+                // The game draws a picture's crop offset scaled by the sheet's scale and the thing's (Doom's sheets
+                // are drawn twice as big): Doom's things are placed as it does, or a lamp low in its picture floats.
+                // Pots (the sheet and the thing at scale 1, nearly always) stay as they were made.
+                float offset = atlas.getSpriteOffsets()[tex].y * (chosen ? atlas.scale * scale : 1f);
+                float middle = (0.5f - offset - atlas.y_offset) / Math.max(scale, 0.01f);
                 float middleRow = (top + bottom + 1) * 0.5f;
                 if (burning != null && !lamp) {
                     for (int i = 0; i < burning.length; i++) if (burning[i]) picture.solid[i] = false;

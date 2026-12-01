@@ -392,7 +392,7 @@ final class MapMaker {
      * Which rules Doom's maps were made by: maps made by older ones are made again (doomStale), as Doom Delver
      * never touches a sheet it has made and so would never ask for that itself. Raise it when the rules change.
      */
-    static final int DOOM_MAPS_RULES = 2;
+    static final int DOOM_MAPS_RULES = 3;
     static final String DOOM_MAPS_STAMP = "data/delverhd-doom-maps.txt";
 
     private static boolean starts(String n, String... prefixes) {
@@ -462,7 +462,9 @@ final class MapMaker {
         }
         float[] sorted = steep.clone();
         Arrays.sort(sorted);
-        float scale = Math.min(tilt / Math.max(sorted[(int) (count * 0.95f)], 1e-4f), look != null ? 8f : 4f);
+        // A Doom texture of little contrast (BROWN144, the Hangar's streaky brown) needs its slight shading
+        // raised a long way to stand out as the others do; its blocks keep that from raising fine noise.
+        float scale = Math.min(tilt / Math.max(sorted[(int) (count * 0.95f)], 1e-4f), look != null ? 20f : 4f);
         if (look == Material.LIQUID) scale *= 0.5f;
 
         float[] differs = new float[count];
