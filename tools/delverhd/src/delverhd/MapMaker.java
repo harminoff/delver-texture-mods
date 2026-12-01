@@ -49,6 +49,11 @@ final class MapMaker {
 
     /** How steep a texture's steepest parts are made: Delver's art, and Doom's (its light painted in). */
     private static final float TILT = 0.11f, DOOM_TILT = 0.07f;
+    /**
+     * How much of Delver HD's depth scale a Doom texture's deepest parts use. Its light and dark are painted
+     * shading, and its lights are bright bars on dark: read at full depth those bulge out of the wall.
+     */
+    private static final float DOOM_DEPTH = 0.4f;
 
     private MapMaker() {
     }
@@ -344,9 +349,13 @@ final class MapMaker {
         }
 
         static Material of(String n) {
+            // A switch is a small plate on the wall it is cut into (SW1WOOD, SW2STON1): made of what that is.
+            if (starts(n, "SW1", "SW2") && n.length() > 3) return n.startsWith("METAL", 3) ? METAL : of(n.substring(3));
             if (starts(n, "NUKAGE", "FWATER", "LAVA", "SLIME", "BLOOD", "SFALL", "BFALL", "FIRELAV", "FIREBLU", "FIREMAG", "FIREWALL")) return LIQUID;
-            if (starts(n, "METAL", "SUPPORT", "SILVER", "BRONZE", "DOOR", "BIGDOOR", "EXITDOOR", "SPCDOOR", "PIPE", "SHAWN", "STEP", "LITE", "SW1", "SW2", "PLAT", "CEIL5", "GATE")) return METAL;
-            if (starts(n, "COMP", "TEK", "PANEL", "SPACEW", "STARTAN", "STARG", "STARBR", "TLITE", "CEIL1_2", "CEIL1_3", "CEIL3", "FLAT2", "FLAT17", "FLOOR1_7", "GRNLITE", "EXITSIGN", "PLANET", "BRNPOIS", "GRAYPOIS", "BRNSMAL", "BROWNGRN")) return TECH;
+            if (starts(n, "BIGDOOR5", "BIGDOOR6", "BIGDOOR7")) return WOOD;
+            if (starts(n, "LITESTON")) return STONE;
+            if (starts(n, "METAL", "SUPPORT", "SILVER", "BRONZE", "DOOR", "BIGDOOR", "EXITDOOR", "SPCDOOR", "PIPE", "SHAWN", "LITEMET", "PLAT", "CEIL5", "GATE")) return METAL;
+            if (starts(n, "LITE", "COMP", "TEK", "PANEL", "SPACEW", "STARTAN", "STARG", "STARBR", "TLITE", "CEIL1_2", "CEIL1_3", "CEIL3", "FLAT2", "FLAT17", "FLOOR1_7", "GRNLITE", "EXITSIGN", "PLANET", "BRNPOIS", "GRAYPOIS", "BRNSMAL", "BROWNGRN")) return TECH;
             if (starts(n, "WOOD", "FLOOR0_", "FLAT5_1", "FLAT5_2", "CEIL1_1")) return WOOD;
             if (starts(n, "BRICK", "STONE", "GSTONE", "ROCK", "ASHWALL", "SP_ROCK", "SP_HOT", "CEMENT", "MARB", "SKIN", "GRAY", "BROWN", "FLAT1", "FLAT5", "FLAT10", "GRASS", "RROCK", "MFLR", "FLOOR")) return STONE;
             return PLAIN;
@@ -440,7 +449,10 @@ final class MapMaker {
             int tiltAcross = level(0.5f - across[i] * scale * 0.5f), tiltUp = level(0.5f + down[i] * scale * 0.5f);
             int open = level(1f - 0.3f * clamp((wide[i] - height[i]) * 4f));
             float flat = 1f - clamp(busy[i] * 12f);
-            float smooth = clamp(0.10f + 0.45f * flat * light[i] + 0.25f * colourful[i] * light[i]);
+            // Strong colour is read as paint or glaze, so smoother; on a Doom texture of stone, wood or what isn't
+            // known it is rust, moss or blood, as rough as what is round it.
+            float glaze = look == null || look == Material.TECH || look == Material.METAL || look == Material.LIQUID ? 0.25f : 0f;
+            float smooth = clamp(0.10f + 0.45f * flat * light[i] + glaze * colourful[i] * light[i]);
             boolean metal = gold[i];
             if (look != null) {
                 smooth = clamp(smooth + look.smoother * (0.5f + 0.5f * flat));
@@ -449,7 +461,7 @@ final class MapMaker {
             }
             if (gold[i]) smooth = Math.max(smooth, 0.65f);
             normals[i] = 0xFF000000 | tiltAcross << 16 | tiltUp << 8 | open;
-            int high = Math.max(level(1f - clamp((top - height[i]) * 3.5f)), 1);
+            int high = Math.max(level(1f - (look != null ? DOOM_DEPTH : 1f) * clamp((top - height[i]) * 3.5f)), 1);
             shines[i] = high << 24 | level(Math.min(smooth, 0.9f)) << 16 | (metal ? 240 : 10) << 8 | level(glows[i]);
         }
         return new int[][] {normals, shines};
