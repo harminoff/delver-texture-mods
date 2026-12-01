@@ -51,17 +51,19 @@ final class DoomFlames {
 
     static {
         float[] fire = {1f, 0.5f, 0.18f}, blue = {0.3f, 0.5f, 1f}, green = {0.35f, 1f, 0.3f};
-        glow(fire, 1.0f, 3.4f, 1, "TRED");
-        glow(blue, 1.0f, 3.4f, 1, "TBLU");
-        glow(green, 1.0f, 3.4f, 1, "TGRN");
-        glow(fire, 0.8f, 2.8f, 1, "SMRT");
-        glow(blue, 0.8f, 2.8f, 1, "SMBT");
-        glow(green, 0.8f, 2.8f, 1, "SMGT");
-        glow(fire, 0.4f, 1.6f, 1, "CAND", "POL3");
-        glow(fire, 0.7f, 2.6f, 1, "CBRA", "FSKU");
-        glow(fire, 1.1f, 3.8f, 1, "FCAN");
-        glow(new float[] {1f, 0.92f, 0.75f}, 0.9f, 3.6f, 0, "COLU");
-        glow(new float[] {0.82f, 0.9f, 1f}, 0.95f, 3.8f, 0, "TLMP", "TLP2");
+        // About as strong as the lights Doom Delver gives these things (0.6 of their colour in its moody
+        // lighting), which these take over: Delver HD's adds flicker, colour and relief, not more light.
+        glow(fire, 0.7f, 3.4f, 1, "TRED");
+        glow(blue, 0.7f, 3.4f, 1, "TBLU");
+        glow(green, 0.7f, 3.4f, 1, "TGRN");
+        glow(fire, 0.55f, 2.8f, 1, "SMRT");
+        glow(blue, 0.55f, 2.8f, 1, "SMBT");
+        glow(green, 0.55f, 2.8f, 1, "SMGT");
+        glow(fire, 0.3f, 1.6f, 1, "CAND", "POL3");
+        glow(fire, 0.45f, 2.6f, 1, "CBRA", "FSKU");
+        glow(fire, 0.8f, 3.8f, 1, "FCAN");
+        glow(new float[] {1f, 0.92f, 0.75f}, 0.55f, 3.6f, 0, "COLU");
+        glow(new float[] {0.82f, 0.9f, 1f}, 0.6f, 3.8f, 0, "TLMP", "TLP2");
         // The barrel of slime: its top glows green.
         glow(new float[] {0.3f, 1f, 0.22f}, 0.7f, 2.6f, 2, "BAR1");
         glow(green, 0.5f, 2.2f, 2, "CEYE");
