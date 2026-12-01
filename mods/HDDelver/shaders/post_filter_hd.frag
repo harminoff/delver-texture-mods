@@ -1409,12 +1409,14 @@ void main() {
             // copies of the picture can't be used: they smear near things, a plant or what is held in
             // the hand, over what is behind them, which shows as a ghost round them.
             if (soft > 0.02) {
-                vec2 spread = soft * 7.0 / u_resolution;
+                // Many samples close together: a few spread wide show a thin bright thing (a candelabra's arms) as
+                // two or three offset copies of it rather than soft.
+                vec2 spread = soft * 4.5 / u_resolution;
                 vec3 sum = colour;
                 float count = 1.0;
-                for (int i = 0; i < 10; i++) {
+                for (int i = 0; i < 24; i++) {
                     float angle = float(i) * 2.3999632;
-                    vec2 on = v_texCoords + vec2(cos(angle), sin(angle)) * sqrt((float(i) + 0.5) / 10.0) * spread;
+                    vec2 on = v_texCoords + vec2(cos(angle), sin(angle)) * sqrt((float(i) + 0.5) / 24.0) * spread;
                     float counts = step(here.z * 0.8, distanceAt(on));
                     sum += texture2D(u_texture, on).rgb * counts;
                     count += counts;
