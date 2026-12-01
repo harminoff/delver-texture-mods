@@ -224,6 +224,8 @@ public final class Main implements Runnable {
                 Prof.mark("roundModels.tick");
                 fireFlames.tick(GameManager.renderer.loadedLevel, tuned("c_fireFlames", 1f) > 0f && tuned("c_torchFlames", 1f) > 0f);
                 Prof.mark("fireFlames.tick");
+                doomFlames.tick(GameManager.renderer.loadedLevel, tuned("c_fireFlames", 1f) > 0f && tuned("c_torchFlames", 1f) > 0f);
+                Prof.mark("doomFlames.tick");
                 grassModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidPlants", 1f) > 0.5f);
                 Prof.mark("grassModels.tick");
                 smokePuffs.tick(GameManager.renderer.loadedLevel, tuned("c_puffs", 1f) > 0.5f);
@@ -2061,12 +2063,16 @@ public final class Main implements Runnable {
     private final float[] flameWorld = new float[FLAMES * 4];
     private final float[] flameSeen = new float[FLAMES * 4];
     private final float[] flameBeat = new float[FLAMES * 2];
+    /** Each flame's colour: 0 a fire's, 1 blue, 2 green (Doom's blue and green torches). */
+    private final float[] flameKind = new float[FLAMES];
 
     /** The tops of the nearest solid torches' sticks, as the eye sees them, for the filter's living flames. */
     private void shareFlames(ShaderProgram shader, PerspectiveCamera camera) {
         if (!shader.hasUniform("u_FlameCount")) return;
         int count = torchModels.flames(flameWorld, flameBeat, camera.position, 14f);
         count = fireFlames.flames(flameWorld, flameBeat, count, camera.position, 14f, GameManager.renderer.loadedLevel, GlRenderer.time);
+        java.util.Arrays.fill(flameKind, 0f);
+        count = doomFlames.flames(flameWorld, flameBeat, flameKind, count, camera.position, 14f, GlRenderer.time);
         for (int i = 0; i < count; i++) {
             figureWork.set(flameWorld[i * 4], flameWorld[i * 4 + 1], flameWorld[i * 4 + 2]).sub(camera.position);
             flameSeen[i * 4] = figureWork.dot(across);
@@ -2077,6 +2083,7 @@ public final class Main implements Runnable {
         if (count > 0) {
             shader.setUniform4fv("u_FlameAt", flameSeen, 0, FLAMES * 4);
             if (shader.hasUniform("u_FlameBeat")) shader.setUniform2fv("u_FlameBeat", flameBeat, 0, FLAMES * 2);
+            if (shader.hasUniform("u_FlameKind")) shader.setUniform1fv("u_FlameKind", flameKind, 0, FLAMES);
         }
         shader.setUniformf("u_FlameCount", (float) count);
     }
@@ -2084,6 +2091,7 @@ public final class Main implements Runnable {
     private final ProjectileModels projectileModels = new ProjectileModels();
     private final RoundModels roundModels = new RoundModels();
     private final FireFlames fireFlames = new FireFlames();
+    private final DoomFlames doomFlames = new DoomFlames();
     private final GrassModels grassModels = new GrassModels();
     private final SmokePuffs smokePuffs = new SmokePuffs();
     private final HaloSwitch haloSwitch = new HaloSwitch();

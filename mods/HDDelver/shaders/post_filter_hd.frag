@@ -68,6 +68,7 @@ uniform vec4 u_PuffAt[24];
 uniform vec4 u_PuffColour[24];
 uniform vec2 u_PuffInfo[24];
 uniform float u_PuffCount;
+uniform float u_FlameKind[16];   // each flame's colour: 0 a fire's, 1 blue, 2 green (Doom's torches)
 uniform vec2 u_FlameBeat[16];   // how the game's halo round each flame is swelling (about -1 to 1); its own time
 // Which way is up in the level, as the eye sees it; all zero without the code half.
 uniform vec3 u_up;
@@ -612,7 +613,14 @@ vec3 torchFlames(vec2 at, float behind) {
                     vec3 fire = mix(vec3(1.0, 0.62, 0.16), vec3(0.9, 0.22, 0.03), smoothstep(0.2, 0.75, h));
                     fire = mix(fire, vec3(1.0, 0.93, 0.72), heart);
                     float halo = exp(-(x * x * 3.0 + (y - 0.35) * (y - 0.35) * 2.0)) * 0.22 * (1.0 + 0.4 * beat);
-                    sum += (fire * body * 1.3 + vec3(1.0, 0.45, 0.12) * halo) * seen;
+                    vec3 glow = vec3(1.0, 0.45, 0.12);
+                    // Blue and green flames: the same flame with its colours turned round, white at the heart.
+                    float kind = u_FlameKind[i];
+                    if (kind > 0.5) {
+                        fire = kind < 1.5 ? fire.bgr * vec3(0.55, 0.85, 1.1) : vec3(fire.g * 0.45, fire.r, fire.b * 0.5 + fire.g * 0.2);
+                        glow = kind < 1.5 ? vec3(0.2, 0.45, 1.0) : vec3(0.3, 1.0, 0.25);
+                    }
+                    sum += (fire * body * 1.3 + glow * halo) * seen;
                 }
             }
         }
