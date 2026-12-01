@@ -166,7 +166,7 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   flickering, white-hot at its heart and yellow, orange and red towards its tip, with a soft glow round it,
   hidden by whatever stands in front of it (`c_torchFlames`; 0 keeps the picture's few flame pixels).
 - **The game's halos.** Delver lays a round glow with a hard edge round each torch and lamp (only with its own
-  Shadows option on). `c_gameHalos` 0 hides them and leaves the game's Shadows option as it is; the small glow
+  Shadows option on). They are hidden as the mod comes; `c_gameHalos` 1 brings them back. Hiding them leaves the game's Shadows option as it is; the small glow
   pictures on the lights stay (needs the code half).
 
 - **Dust and smoke.** Puffs of dust and smoke (where something lands, falls, is struck or bursts, and the

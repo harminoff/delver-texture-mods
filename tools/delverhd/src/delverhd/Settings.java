@@ -75,7 +75,7 @@ final class Settings {
         add("Shade and air", "Models in level shadows", "c_gridModels", 0, 1, true, "Columns, arches and other fixed models join the level's own shadows: torches set in niches light only what is in front of them. Models set right against a wall are left to the screen's shadows.", FILTER);
         add("Shade and air", "Contact shadows", "c_contact", 0, 1, true, "Short, soft shadows where things touch, from what is on screen: shelves, trims and what lies on them, without jagged teeth. Off brings back the older, longer screen shadows.", FILTER);
         add("Shade and air", "Light passed between surfaces", "c_bounce", 0, 3, true, "A surface picks up light and colour from lit ones beside it.", FILTER);
-        add("Shade and air", "The game's halos round lights", "c_gameHalos", 0, 1, true, "The round glow with a hard edge the game lays round each torch and lamp. Off hides them; the game's own Shadows option stays as it is.", FILTER);
+        add("Shade and air", "The game's halos round lights", "c_gameHalos", 0, 1, true, "The round glow with a hard edge the game lays round each torch and lamp. Off (as the mod comes) hides them; the game's own Shadows option stays as it is.", FILTER);
         add("Shade and air", "Haze round torches", "c_haze", 0, 0.06, true, "A glow in the air near each torch.", FILTER);
         add("Shade and air", "Shafts in the haze", "c_shafts", 0, 1, true, "Things in front of a torch cut into its haze.", FILTER);
         add("Shade and air", "Dust in torchlight", "c_dust", 0, 4, true, "Specks drifting in the air near torches.", FILTER);
