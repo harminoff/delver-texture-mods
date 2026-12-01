@@ -313,7 +313,7 @@ final class DevTools {
         if (path.equals("/gun")) return new Job(ask) {
             // length (parts of the picture's size the top runs back) and back (1 or -1): held guns made again.
             boolean step(DevTools tools) {
-                tools.main.reshapeGuns(f("length", 0.3f), f("back", -1f));
+                tools.main.reshapeGuns(f("length", ItemModels.GUN_LENGTH), f("back", -1f));
                 json(tools.main.handReport());
                 return true;
             }

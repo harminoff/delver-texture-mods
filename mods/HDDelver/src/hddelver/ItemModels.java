@@ -46,7 +46,9 @@ final class ItemModels {
         int tex;
         Drawable drawable;
         String meshFile, viewMeshFile, textureFile, lastMeshFile, lastTextureFile;
-        boolean in;
+        /** Where the item was before it was drawn: the game moves a held one to where its model is drawn. */
+        float x, y, z;
+        boolean in, inHand;
     }
 
     private final Map<String, Made> made = new HashMap<String, Made>();
@@ -254,6 +256,11 @@ final class ItemModels {
         swap.textureFile = item.textureFile;
         swap.lastMeshFile = item.lastMeshFile;
         swap.lastTextureFile = item.lastTextureFile;
+        // Drawing a held model, the game moves the item to where the model is drawn, by the eye; a gun fires
+        // its flash and shots from where the item is, so it is put back where the game keeps it.
+        swap.x = item.x;
+        swap.y = item.y;
+        swap.z = item.z;
         // The game redraws an item from these each frame: with them pointing at the model, it keeps it.
         if (inHand) item.viewMeshFile = swap.made.name;
         else item.meshFile = swap.made.name;
@@ -261,6 +268,7 @@ final class ItemModels {
         item.lastMeshFile = swap.made.name;
         item.lastTextureFile = swap.made.texture;
         item.drawable = swap.mesh;
+        swap.inHand = inHand;
         swap.in = true;
     }
 
@@ -272,6 +280,11 @@ final class ItemModels {
         item.textureFile = swap.textureFile;
         item.lastMeshFile = swap.lastMeshFile;
         item.lastTextureFile = swap.lastTextureFile;
+        if (swap.inHand) {
+            item.x = swap.x;
+            item.y = swap.y;
+            item.z = swap.z;
+        }
         swap.in = false;
     }
 
@@ -289,7 +302,7 @@ final class ItemModels {
      * stands the picture; for one in the hand, round the middle of its picture as the game holds it.
      */
     /** How far a held gun's top runs back, in parts of its picture's size, and which way back is. */
-    static float GUN_LENGTH = 0.3f, GUN_BACK = -1f;
+    static float GUN_LENGTH = 0.12f, GUN_BACK = -1f;   // longer reads as a dark wedge round the gun
 
     private Made modelFor(TextureAtlas atlas, int tex, boolean inHand, boolean gun) {
         if (atlas == null || atlas.filename == null || atlas.filename.isEmpty()) return null;
