@@ -316,7 +316,7 @@ final class ProjectileModels {
                 com.interrupt.dungeoneer.entities.Particle p = glowing.get(i);
                 if (!p.isActive || p.hidden) continue;
                 if (isSpark(p)) {
-                    float distance = eye.dst(p.x, p.z + p.yOffset, p.y);
+                    float distance = eye.dst(p.x, drawnAt(p), p.y);
                     if (distance > 12f) continue;
                     int slot = sparkCount < SPARKS ? sparkCount++ : -1;
                     if (slot < 0) {
@@ -496,6 +496,25 @@ final class ProjectileModels {
      * The sparks drawn by the filter: where each is (across, up, along) and how big (w), the way it is
      * moving (as far as a few frames take it: its streak), and its colour as bright as it still is.
      */
+    /**
+     * How high the game draws a particle: at its height less its picture's crop offset (scaled by its sheet and
+     * its size), as GlRenderer.renderDrawableSprite does. A spark lying on the floor is half a tile above it by
+     * its own height, and drawn on the floor because its dot sits low in its picture.
+     */
+    static float drawnAt(com.interrupt.dungeoneer.entities.Particle p) {
+        float up = p.z + p.yOffset;
+        try {
+            String name = p.spriteAtlas != null ? p.spriteAtlas : p.artType != null ? p.artType.toString() : "particle";
+            com.interrupt.dungeoneer.gfx.TextureAtlas atlas = com.interrupt.dungeoneer.gfx.TextureAtlas.getCachedRegion(name);
+            if (atlas == null) return up;
+            com.badlogic.gdx.math.Vector2[] offsets = atlas.getSpriteOffsets();
+            if (offsets == null || p.tex < 0 || p.tex >= offsets.length) return up - atlas.y_offset;
+            return up - offsets[p.tex].y * atlas.scale * p.scale - atlas.y_offset;
+        } catch (RuntimeException unknown) {
+            return up;
+        }
+    }
+
     int sparks(float[] at, float[] way, float[] colour) {
         int count = 0;
         for (int i = 0; i < sparkCount; i++) {
@@ -505,7 +524,7 @@ final class ProjectileModels {
             float shrink = Math.min(1f, p.scale / Math.max(p.startScale, 0.01f));
             if (p.scale < 0.02f || shrink < 0.02f) continue;
             at[count * 4] = p.x;
-            at[count * 4 + 1] = p.z + p.yOffset;
+            at[count * 4 + 1] = drawnAt(p);
             at[count * 4 + 2] = p.y;
             at[count * 4 + 3] = 0.014f * p.scale;
             way[count * 3] = p.xa * 4f;
