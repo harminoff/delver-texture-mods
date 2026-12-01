@@ -48,12 +48,18 @@ final class MapMaker {
     static final String DOOM_ART = "data/doomdelver-art.txt";
 
     /** How steep a texture's steepest parts are made: Delver's art, and Doom's (its light painted in). */
-    private static final float TILT = 0.11f, DOOM_TILT = 0.07f;
+    // Doom's are made to come out as Delver's own do, measured over the made maps (tilt at the 90th percentile
+    // about 0.095, mean depth about 0.22): with twice the pixels to a tile and its light painted in, the same
+    // settings left Doom's walls about a quarter less tilted and half as deep.
+    private static final float TILT = 0.11f, DOOM_TILT = 0.17f;
+    /** How much of Delver HD's depth scale a Doom texture's deepest parts use: all of it, as Delver's. */
+    private static final float DOOM_DEPTH = 1.0f;
     /**
-     * How much of Delver HD's depth scale a Doom texture's deepest parts use. Its light and dark are painted
-     * shading, and its lights are bright bars on dark: read at full depth those bulge out of the wall.
+     * How much smoother a Doom floor or ceiling (a flat) is than its picture says: enough for Delver HD to let
+     * floors mirror the room, as it does where a floor has no maps. Without it Doom's floors read as rough
+     * stone and HD's look all but went from them.
      */
-    private static final float DOOM_DEPTH = 0.4f;
+    private static final float DOOM_FLAT_SHINE = 0.38f;   // floors then mirror about half as much as one without maps
 
     private MapMaker() {
     }
@@ -172,7 +178,7 @@ final class MapMaker {
             for (int column = 0; column < columns; column++) {
                 picture.getRGB(column * wide, row * tall, wide, tall, pixels, 0, wide);
                 if (empty(pixels)) continue;
-                int[][] made = texture(pixels, wide, tall, null, 0, TILT);
+                int[][] made = texture(pixels, wide, tall, null, 0, TILT, 0f);
                 normals.setRGB(column * wide, row * tall, wide, tall, made[0], 0, wide);
                 shines.setRGB(column * wide, row * tall, wide, tall, made[1], 0, wide);
             }
@@ -324,7 +330,7 @@ final class MapMaker {
         }
         if (empty(whole)) return false;
         String name = strips.get(0).name.toUpperCase(Locale.ROOT);
-        int[][] made = texture(whole, total, tall, Material.of(name), glowOf(name), DOOM_TILT);
+        int[][] made = texture(whole, total, tall, Material.of(name), glowOf(name), DOOM_TILT, kind.equals("flats") ? DOOM_FLAT_SHINE : 0f);
         for (int s = 0; s < count; s++) {
             BufferedImage[] into = maps.get(files[s][0]);
             for (int which = 0; which < 2; which++) {
@@ -385,7 +391,7 @@ final class MapMaker {
      * Normal and shine for one texture, w across and h up, wrapping round at both. look is what it is made
      * of when known (a Doom texture's name), else null; glow as glowOf; tilt how steep its steepest parts are.
      */
-    private static int[][] texture(int[] pixels, int w, int h, Material look, int glow, float tilt) {
+    private static int[][] texture(int[] pixels, int w, int h, Material look, int glow, float tilt, float shinier) {
         int count = w * h;
         float[] light = new float[count], colourful = new float[count], bright = new float[count];
         boolean[] there = new boolean[count], gold = new boolean[count], gap = new boolean[count];
@@ -418,6 +424,17 @@ final class MapMaker {
         float[] near = blurred(shape, w, h, fine), mid = blurred(shape, w, h, fine * 2), wide = blurred(shape, w, h, fine * 4);
         float[] height = new float[count];
         for (int i = 0; i < count; i++) height[i] = 0.15f * shape[i] + 0.4f * near[i] + 0.3f * mid[i] + 0.15f * wide[i];
+        // A Doom texture's relief is built in blocks the size of a Delver texture's pixels (16 to a tile, so 4
+        // of Doom's): Delver's walls stand out because each of their big pixels is a flat step with a sharp
+        // edge, where Doom's fine, softly shaded pixels made only gentle ripples, and walls that read as flat.
+        // Its colour keeps all its detail; only the shape is blocky.
+        int block = look != null ? Math.max(1, Math.min(w, h) / 16) : 1;
+        if (block > 1) {
+            // From the picture nearly as it is: the blocks themselves do the smoothing, and blurred first their
+            // steps would be too small to see.
+            for (int i = 0; i < count; i++) height[i] = 0.6f * shape[i] + 0.4f * near[i];
+            height = blocks(height, w, h, block);
+        }
 
         float[] across = new float[count], down = new float[count], steep = new float[count];
         for (int y = 0; y < h; y++) {
@@ -430,7 +447,7 @@ final class MapMaker {
         }
         float[] sorted = steep.clone();
         Arrays.sort(sorted);
-        float scale = Math.min(tilt / Math.max(sorted[(int) (count * 0.95f)], 1e-4f), 4f);
+        float scale = Math.min(tilt / Math.max(sorted[(int) (count * 0.95f)], 1e-4f), look != null ? 8f : 4f);
         if (look == Material.LIQUID) scale *= 0.5f;
 
         float[] differs = new float[count];
@@ -461,6 +478,7 @@ final class MapMaker {
                 metal = metal || look.metal;
                 if (look == Material.LIQUID) smooth = Math.max(smooth, 0.8f);
             }
+            smooth = clamp(smooth + shinier * (0.5f + 0.5f * flat));
             if (gold[i]) smooth = Math.max(smooth, 0.65f);
             normals[i] = 0xFF000000 | tiltAcross << 16 | tiltUp << 8 | open;
             int high = Math.max(level(1f - (look != null ? DOOM_DEPTH : 1f) * clamp((top - height[i]) * 3.5f)), 1);
@@ -516,6 +534,27 @@ final class MapMaker {
 
     private static int level(float value) {
         return Math.round(clamp(value) * 255f);
+    }
+
+    /** Each size by size block of a w by h picture's values set to their mean (a block cut by the edge is smaller). */
+    private static float[] blocks(float[] values, int w, int h, int size) {
+        float[] out = new float[w * h];
+        for (int by = 0; by < h; by += size) {
+            for (int bx = 0; bx < w; bx += size) {
+                float sum = 0f;
+                int n = 0;
+                for (int y = by; y < Math.min(by + size, h); y++) {
+                    for (int x = bx; x < Math.min(bx + size, w); x++) {
+                        sum += values[y * w + x];
+                        n++;
+                    }
+                }
+                for (int y = by; y < Math.min(by + size, h); y++) {
+                    for (int x = bx; x < Math.min(bx + size, w); x++) out[y * w + x] = sum / n;
+                }
+            }
+        }
+        return out;
     }
 
     /** A soft blur of a w by h block of values that wraps round at its edges, as a tiling texture does. */

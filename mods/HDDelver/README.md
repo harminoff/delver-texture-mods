@@ -318,6 +318,17 @@ Minecraft packs, work alongside it.
   their art is drawn from behind.
 - Doom's nukage and slime glow and bubble, and its blood is blood, not lava (`c_ooze`), down to its shore,
   which laps dark red rather than glowing as lava's crust does.
+- Doom's torches, candles, candelabras, burning barrels and floor lamps burn with the living flames
+  (`c_torchFlames`, `c_fireFlames`), blue and green for Doom's blue and green torches. The flames are found
+  in the pictures themselves, named in Doom Delver's `data/doomdelver-art.txt` (`DoomFlames`).
+- Doom's glowing things light what is round them in their own colour, as Delver's torches do: torches and
+  burning barrels with a flicker, floor and tech lamps steadily, and the barrels of slime and the evil eye
+  with a slow green pulse (`c_thingLight`). They share the moving lights lava gives, the nearest first.
+- Doom's levels get a grimier grade than Delver's own (`c_grime`): their dark is lifted to show the dirt in
+  it, shadows go olive-brown, colour is worn a little and the corners are darker. A level counts as Doom's when Doom Delver's pictures are about in it.
+- Doom's own textures (with "Doom textures" chosen in Doom Delver's importer) get relief and shine maps,
+  remade before the game starts when an import adds textures. Their relief is built in blocks the size of
+  Delver's pixels, so walls step out as Delver's do.
 - A light whose id is `hd-fill` only fills: Doom Delver gives that id to the lights standing in for Doom's
   sector brightness. It is baked in as the game does, but shadows, relief and shine come from the nearest
   lights with a source (light panels, lamps, liquids, sky). Maps converted before Doom Delver set it need

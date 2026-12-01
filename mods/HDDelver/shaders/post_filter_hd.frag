@@ -68,12 +68,14 @@ uniform vec4 u_PuffAt[24];
 uniform vec4 u_PuffColour[24];
 uniform vec2 u_PuffInfo[24];
 uniform float u_PuffCount;
+uniform float u_FlameKind[16];   // each flame's colour: 0 a fire's, 1 blue, 2 green (Doom's torches)
 uniform vec2 u_FlameBeat[16];   // how the game's halo round each flame is swelling (about -1 to 1); its own time
 // Which way is up in the level, as the eye sees it; all zero without the code half.
 uniform vec3 u_up;
 // From the code half: how rough the floors are, when a texture mod's maps say (1 for rough stone, which
 // mirrors nothing); 0 when nothing says.
 uniform float u_roughFloors;
+uniform float u_grime;   // 1 in Doom's levels (Doom Delver's), 0 in Delver's own: how much of the grime grade below they get
 // How high the eye is above where the mist lies (the lowest floor near by), in tiles, and the colour
 // of the level's fog.
 uniform float u_eyeHeight;
@@ -122,6 +124,7 @@ const float c_film = 0.65;        // how much of the film-like curve to apply
 const float c_exposure = 1.45;    // brightness going into that curve
 const float c_colour = 1.14;      // 1 leaves colour as it is
 const float c_corners = 0.30;     // how much darker the corners get
+const float c_grime = 1.0;        // Doom's levels (with Doom Delver): darkness that shows dirt rather than black, olive-brown shadows and worn colour; 0 grades them as Delver's own
 const float c_occlusion = 3.2;    // shade where surfaces meet (needs the code half)
 const float c_occlusionReach = 0.9;
 const float c_temporal = 1.0;     // 1 keeps shade and shadow from frame to frame and blends them, so they are smoother and steadier; 0 works them out afresh each frame; read by the code half
@@ -612,7 +615,14 @@ vec3 torchFlames(vec2 at, float behind) {
                     vec3 fire = mix(vec3(1.0, 0.62, 0.16), vec3(0.9, 0.22, 0.03), smoothstep(0.2, 0.75, h));
                     fire = mix(fire, vec3(1.0, 0.93, 0.72), heart);
                     float halo = exp(-(x * x * 3.0 + (y - 0.35) * (y - 0.35) * 2.0)) * 0.22 * (1.0 + 0.4 * beat);
-                    sum += (fire * body * 1.3 + vec3(1.0, 0.45, 0.12) * halo) * seen;
+                    vec3 glow = vec3(1.0, 0.45, 0.12);
+                    // Blue and green flames: the same flame with its colours turned round, white at the heart.
+                    float kind = u_FlameKind[i];
+                    if (kind > 0.5) {
+                        fire = kind < 1.5 ? fire.bgr * vec3(0.55, 0.85, 1.1) : vec3(fire.g * 0.45, fire.r, fire.b * 0.5 + fire.g * 0.2);
+                        glow = kind < 1.5 ? vec3(0.2, 0.45, 1.0) : vec3(0.3, 1.0, 0.25);
+                    }
+                    sum += (fire * body * 1.3 + glow * halo) * seen;
                 }
             }
         }
@@ -1547,6 +1557,21 @@ void main() {
     }
     colour += air + motes + flames;
 
+    // Grime, in Doom's levels: their dark is lifted to show what is in it, the shadows go olive-brown as old
+    // oil and soot, the light keeps a dirty warmth, and the colour is worn a little. Delver's own levels
+    // are left as they are.
+    float grime = c_grime * u_grime;
+    if (grime > 0.0) {
+        float before = dot(colour, vec3(0.299, 0.587, 0.114));
+        colour = pow(max(colour, 0.0), vec3(1.0 - 0.2 * grime)) + vec3(0.016, 0.014, 0.008) * grime;
+        float lum = dot(colour, vec3(0.299, 0.587, 0.114));
+        float shade = 1.0 - smoothstep(0.05, 0.45, lum);
+        colour *= mix(vec3(1.0), mix(vec3(1.04, 0.98, 0.86), vec3(0.92, 0.97, 0.72), shade), grime);
+        colour = mix(colour, vec3(lum), 0.14 * grime);
+        // Nothing that was bright gets brighter: the lift is for the dark.
+        colour *= mix(1.0, min(1.0, (before + 0.06) / max(lum, 1e-3)), smoothstep(0.35, 0.8, before) * grime);
+    }
+
     // The film curve works on light itself, not on the screen's values.
     vec3 light = pow(colour, vec3(2.2)) * c_exposure;
     vec3 filmed = pow(film(light), vec3(1.0 / 2.2));
@@ -1556,7 +1581,7 @@ void main() {
     colour = max(mix(vec3(grey), colour, c_colour), 0.0);
 
     vec2 fromCentre = v_texCoords - 0.5;
-    colour *= 1.0 - c_corners * smoothstep(0.35, 0.85, length(fromCentre) * 1.15);
+    colour *= 1.0 - (c_corners + 0.12 * grime) * smoothstep(0.35, 0.85, length(fromCentre) * 1.15);
 
     colour += (pattern(v_texCoords * u_resolution) - 0.5) / 255.0;
 
