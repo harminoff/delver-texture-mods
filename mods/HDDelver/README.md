@@ -330,6 +330,12 @@ Minecraft packs, work alongside it.
   and out of what relief and shine follow; the lights themselves are untouched, so saves are as without it.
   Where the game's own moving lights would fill every slot (Doom Delver's flickering rooms), its furthest
   give way so that at least four are left for lava and Doom's glowing things.
+- Doom's lamps, torches and barrels that Delver HD lights are among the lights pictures and walls follow, so
+  a monster by a lamp is lit from that side and shadowed by it, as by a torch.
+- A gun's shot is seen (`c_projectiles`): the game's guns hit at once with nothing in flight, hide their
+  muzzle flash, and leave a puff too small to see across a room. A bright tracer races from the muzzle to
+  where the shot hit, with a flash at the muzzle and hot sparks thrown back from the hit. (Dev only:
+  `HDDELVER_SLOW_SHOTS=10` makes them last ten times longer, to photograph.)
 - Doom's upright round things are solid (`c_solidPots`, as pots): columns, floor and tech lamps, torches,
   candles and burning barrels are spun round from their pictures. A lamp's light glows in it; a fire's flame
   is left out of the shape and burns on top of it as a living flame. Candelabras, trees and bodies stay flat.
