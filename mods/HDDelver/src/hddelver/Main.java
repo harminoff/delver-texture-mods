@@ -771,7 +771,10 @@ public final class Main implements Runnable {
     private boolean lavaFailed, lavaAnnounced;
     private java.lang.reflect.Field gameLightsField;
     private final Vector3 lavaWork = new Vector3();
-    private final int[] lavaPicked = new int[16];
+    /** How many lights of their own lava and Doom's glowing things may add, at most, past the game's. */
+    private static final int LIGHT_PICKS = 16;
+    private final int[] lavaPicked = new int[LIGHT_PICKS];
+    private final float[] lightChoices = new float[8 * 256];
     /** Beyond this many tiles from the eye lava gives no light here. */
     private static final float LAVA_REACH = 12f;
 
@@ -801,53 +804,78 @@ public final class Main implements Runnable {
             int game = Math.min(((com.badlogic.gdx.utils.Array<?>) gameLightsField.get(null)).size, slots);
             // What was written here last frame, past the game's own lights, goes.
             for (int i = game * 4; i < slots * 4; i++) colours[i] = 0f;
-            float strength = tuned("c_lavaLight", 1f);
-            int room = Math.min(slots - game, lavaPicked.length);
-            if (strength <= 0f || room <= 0 || lavaPatches.size == 0) return;
+            float strength = tuned("c_lavaLight", 1f), things = tuned("c_thingLight", 1f);
+            int room = Math.min(slots - game, LIGHT_PICKS);
+            if (room <= 0) return;
 
-            // The nearest patches, and how far off the first one left out is, so that those near the end
-            // of the list fade as they go instead of going out at a stroke.
+            // What could shine: lava's patches and Doom's glowing things, eight numbers each (across, up,
+            // along, red, green, blue, reach in tiles, distance from the eye).
             Vector3 eye = renderer.camera.position;
+            float t = GlRenderer.time;
+            int used = 0;
+            if (strength > 0f) {
+                for (int p = 0; p < lavaPatches.size && used + 8 <= lightChoices.length; p += 4) {
+                    float x = lavaPatches.get(p), up = lavaPatches.get(p + 1), y = lavaPatches.get(p + 2), tiles = lavaPatches.get(p + 3);
+                    float d = eye.dst(x, up, y);
+                    if (d >= LAVA_REACH) continue;
+                    // Pulses slowly as the cracks in the lava do (water.frag), each patch in its own time.
+                    float seed = x * 3.7f + y * 5.3f;
+                    float pulse = 1f + 0.12f * (float) Math.sin(t * 1.24f + seed) + 0.06f * (float) Math.sin(t * 2.71f + seed * 1.7f);
+                    float bright = strength * Math.min(1.2f, 0.55f + 0.08f * tiles) * pulse;
+                    lightChoices[used] = x;
+                    lightChoices[used + 1] = up;
+                    lightChoices[used + 2] = y;
+                    lightChoices[used + 3] = 1.0f * bright;
+                    lightChoices[used + 4] = 0.42f * bright;
+                    lightChoices[used + 5] = 0.12f * bright;
+                    lightChoices[used + 6] = 2.4f + 0.3f * tiles;
+                    lightChoices[used + 7] = d;
+                    used += 8;
+                }
+            }
+            int lava = used / 8;
+            if (things > 0f) {
+                int before = used;
+                used = doomFlames.lights(lightChoices, used, eye, LAVA_REACH, t);
+                for (int c = before; c < used; c += 8) {
+                    for (int k = 3; k < 6; k++) lightChoices[c + k] *= things;
+                }
+            }
+            if (used == 0) return;
+
+            // The nearest, and how far off the first one left out is, so that those near the end of the
+            // list fade as they go instead of going out at a stroke.
             int picked = 0;
             float cutoff = LAVA_REACH;
             for (int pick = 0; pick <= room; pick++) {
                 int best = -1;
                 float bestDistance = LAVA_REACH;
-                for (int p = 0; p < lavaPatches.size; p += 4) {
+                for (int c = 0; c < used; c += 8) {
                     boolean taken = false;
-                    for (int k = 0; k < picked; k++) taken |= lavaPicked[k] == p;
-                    if (taken) continue;
-                    float d = eye.dst(lavaPatches.get(p), lavaPatches.get(p + 1), lavaPatches.get(p + 2));
-                    if (d < bestDistance) {
-                        bestDistance = d;
-                        best = p;
-                    }
+                    for (int k = 0; k < picked; k++) taken |= lavaPicked[k] == c;
+                    if (taken || lightChoices[c + 7] >= bestDistance) continue;
+                    bestDistance = lightChoices[c + 7];
+                    best = c;
                 }
                 if (best < 0) break;
                 if (pick == room) cutoff = bestDistance;
                 else lavaPicked[picked++] = best;
             }
-            float t = GlRenderer.time;
             for (int k = 0; k < picked; k++) {
-                int p = lavaPicked[k], slot = game + k;
-                float x = lavaPatches.get(p), up = lavaPatches.get(p + 1), y = lavaPatches.get(p + 2), tiles = lavaPatches.get(p + 3);
-                float fade = Math.max(0f, Math.min((cutoff - eye.dst(x, up, y)) / 3f, 1f));
-                // Pulses slowly as the cracks in the lava do (water.frag), each patch in its own time.
-                float seed = x * 3.7f + y * 5.3f;
-                float pulse = 1f + 0.12f * (float) Math.sin(t * 1.24f + seed) + 0.06f * (float) Math.sin(t * 2.71f + seed * 1.7f);
-                float bright = strength * Math.min(1.2f, 0.55f + 0.08f * tiles) * pulse * fade;
-                lavaWork.set(x, up, y).mul(renderer.camera.combined);
+                int c = lavaPicked[k], slot = game + k;
+                float fade = Math.max(0f, Math.min((cutoff - lightChoices[c + 7]) / 3f, 1f));
+                lavaWork.set(lightChoices[c], lightChoices[c + 1], lightChoices[c + 2]).mul(renderer.camera.combined);
                 places[slot * 3] = lavaWork.x;
                 places[slot * 3 + 1] = lavaWork.y;
                 places[slot * 3 + 2] = lavaWork.z;
-                colours[slot * 4] = 1.0f * bright;
-                colours[slot * 4 + 1] = 0.42f * bright;
-                colours[slot * 4 + 2] = 0.12f * bright;
-                colours[slot * 4 + 3] = (2.4f + 0.3f * tiles) * 0.3333f;   // as the game gives a light's range
+                colours[slot * 4] = lightChoices[c + 3] * fade;
+                colours[slot * 4 + 1] = lightChoices[c + 4] * fade;
+                colours[slot * 4 + 2] = lightChoices[c + 5] * fade;
+                colours[slot * 4 + 3] = lightChoices[c + 6] * 0.3333f;   // as the game gives a light's range
             }
             if (picked > 0) {
                 GlRenderer.usedLights = Math.max(GlRenderer.usedLights, game + picked);
-                if (!lavaAnnounced) {
+                if (!lavaAnnounced && lava > 0) {
                     lavaAnnounced = true;
                     System.out.println("[Delver HD] lava gives light (" + lavaPatches.size / 4 + " patches in this level)");
                 }

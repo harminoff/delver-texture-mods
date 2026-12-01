@@ -321,6 +321,9 @@ Minecraft packs, work alongside it.
 - Doom's torches, candles, candelabras, burning barrels and floor lamps burn with the living flames
   (`c_torchFlames`, `c_fireFlames`), blue and green for Doom's blue and green torches. The flames are found
   in the pictures themselves, named in Doom Delver's `data/doomdelver-art.txt` (`DoomFlames`).
+- Doom's glowing things light what is round them in their own colour, as Delver's torches do: torches and
+  burning barrels with a flicker, floor and tech lamps steadily, and the barrels of slime and the evil eye
+  with a slow green pulse (`c_thingLight`). They share the moving lights lava gives, the nearest first.
 - Doom's own textures (with "Doom textures" chosen in Doom Delver's importer) get relief and shine maps,
   remade before the game starts when an import adds textures. Their relief is built in blocks the size of
   Delver's pixels, so walls step out as Delver's do.
