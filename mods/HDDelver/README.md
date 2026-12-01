@@ -114,6 +114,10 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   knows its lip and where it lands; without it, it is taken to start at the tile above. None of the lava
   needs code otherwise (`c_lava`, `c_lavaScale`, `c_lavaFlow` for how fast it pours and drifts, `c_bubbles`).
   The research behind it is in `docs/research/lava-research.md`.
+- **Slime and blood.** A liquid's kind comes from its texture's colour: green well above red and blue is slime,
+  red with hardly any green is blood (lava's green is about half its red). Slime is lit from within, swells and
+  dims in patches and bubbles, as Doom's nukage does; blood lies dark and thick, mirroring darkly and glinting
+  red. Falls of either take their colour (`c_ooze`; 0 draws them as water).
 - **Ripples where things move.** With the code half, water answers what moves in it: a ring spreads where
   you, a monster, an item or something thrown goes in, smaller ones follow as it wades, and a faint one now
   and then while it stands still. The rings run outward, widen and die away; they bend the water, catch the
@@ -297,7 +301,7 @@ Every strength is a named number at the top of its file:
 | `shaders/sprite-fullbrite.frag` | `c_flames` |
 | `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |
 | `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_spriteSmooth`, `c_highlights`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
-| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_lava`, `c_lavaScale`, `c_lavaFlow`, `c_lavaRelief`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_offScreen`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
+| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_ooze`, `c_lava`, `c_lavaScale`, `c_lavaFlow`, `c_lavaRelief`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_offScreen`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
 
 After a change, run `tools\check-shaders.ps1` from the repo: a shader with a mistake in it makes the game draw
 plain magenta, and the check finds the mistake first.
@@ -308,6 +312,15 @@ It replaces `main.vert`, `main-dynamic.vert`, `main.frag`, `main-transparent.fra
 replaces the same files conflicts with it, and a mod that pairs `main.frag` with a vertex shader of its own
 needs the three extra outputs described in `shaders/hd-lighting.glsl.txt`. Texture mods, including the converted
 Minecraft packs, work alongside it.
+
+**Doom Delver.** Both stand alone; with both, Doom's maps get more of Delver HD:
+- Held guns (Delver's Gun items, as Doom Delver and Guns! use) are solid, running back from the eye, since
+  their art is drawn from behind.
+- Doom's nukage and slime glow and bubble, and its blood is blood, not lava (`c_ooze`).
+- A light whose id is `hd-fill` only fills: Doom Delver gives that id to the lights standing in for Doom's
+  sector brightness. It is baked in as the game does, but shadows, relief and shine come from the nearest
+  lights with a source (light panels, lamps, liquids, sky). Maps converted before Doom Delver set it need
+  converting again (Doom Delver's importer: Update all).
 
 `water.frag` includes the simplex noise function by Ian McEwan, Ashima Arts (MIT licence), as Delver's own does.
 
