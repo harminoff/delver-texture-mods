@@ -108,8 +108,9 @@ void main() {
 
   // Lava (its band is a strong red to orange: red far above blue) has no foam. Where it meets rock it is chilled into a rim of
   // dark crust, with a thin line glowing along its inner edge where the liquid begins. On its falls the
-  // fall itself is drawn, so nothing is.
-  if (tint.r - tint.b > 0.35 && tint.g < tint.r * 0.85 && c_lavaRim > 0.0) {
+  // fall itself is drawn, so nothing is. Blood is red too, but with hardly any green (as water.vert tells
+  // them apart): it laps at its shore as water does, in its own dark red, and never glows.
+  if (tint.r - tint.b > 0.35 && tint.g < tint.r * 0.85 && tint.g > tint.r * 0.26 && c_lavaRim > 0.0) {
     if (u_noise_mod > 2.0) discard;
     float along_ = v_position.x + v_position.z;
     float seconds = u_time / 62.0;
