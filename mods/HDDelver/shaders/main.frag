@@ -114,6 +114,12 @@ vec3 graded(vec3 light) {
 // its middle and is that pixel's colour; only within a screen pixel of the line to the next does it
 // slide across, blending the two. Kept inside the texture's own cell of the sheet, so nothing of the
 // texture beside it bleeds in.
+// How many tiles up one of the sheet's textures reaches (the sheet's rowScale: 2 for Doom Delver's walls,
+// 1 for the game's own): its strip is that many textures tall to one across. 1 when the sheet is unknown.
+float sheetRows() {
+    return u_sheetSize.z > 0.0 ? u_sheetSize.y / u_sheetSize.z : 1.0;
+}
+
 vec4 sheetAt(vec2 at) {
     if (u_sheetSize.x <= 0.0 || c_texSmooth <= 0.0) return texture2D(u_texture, at);
     vec2 texel = at * u_sheetSize.xy;
@@ -208,7 +214,7 @@ void main() {
         float perU = length(gradU);
         // The sheet is one row of textures; a line of sight that leaves a texture's side comes back in
         // at its other side, as it would on a wall of them.
-        cells = abs(length(gradV) - 1.0) < 0.25 ? exp2(floor(log2(1.0 / max(perU, 1e-6)) + 0.5)) : 0.0;
+        cells = abs(length(gradV) * sheetRows() - 1.0) < 0.25 ? exp2(floor(log2(1.0 / max(perU, 1e-6)) + 0.5)) : 0.0;
         cell = floor(v_texCoords.x * cells);
         depthFade = 1.0 - smoothstep(0.025, 0.05, pixel);
         float straight = max(dot(toEye, face), 0.4);
@@ -257,9 +263,10 @@ void main() {
             float stepV = c_step * perTileV;
             float lowU = uv.x - stepU;
             float highU = uv.x + stepU;
-            // The game puts a level's textures side by side in one row, one tile to a cell, and a step
-            // past the edge of a cell would read the texture next door. Models use other layouts.
-            if (abs(perTileV - 1.0) < 0.25) {
+            // The game puts a level's textures side by side in one row, one tile to a cell (a tall sheet's
+            // cells reach up rowScale tiles), and a step past the edge of a cell would read the texture
+            // next door. Models use other layouts.
+            if (abs(perTileV * sheetRows() - 1.0) < 0.25) {
                 float cells = exp2(floor(log2(1.0 / perTileU) + 0.5));
                 float cell = floor(uv.x * cells);
                 lowU = max(lowU, (cell + 0.002) / cells);
