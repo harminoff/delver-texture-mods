@@ -424,6 +424,17 @@ final class MapMaker {
         float[] near = blurred(shape, w, h, fine), mid = blurred(shape, w, h, fine * 2), wide = blurred(shape, w, h, fine * 4);
         float[] height = new float[count];
         for (int i = 0; i < count; i++) height[i] = 0.15f * shape[i] + 0.4f * near[i] + 0.3f * mid[i] + 0.15f * wide[i];
+        // A Doom texture's relief is built in blocks the size of a Delver texture's pixels (16 to a tile, so 4
+        // of Doom's): Delver's walls stand out because each of their big pixels is a flat step with a sharp
+        // edge, where Doom's fine, softly shaded pixels made only gentle ripples, and walls that read as flat.
+        // Its colour keeps all its detail; only the shape is blocky.
+        int block = look != null ? Math.max(1, Math.min(w, h) / 16) : 1;
+        if (block > 1) {
+            // From the picture nearly as it is: the blocks themselves do the smoothing, and blurred first their
+            // steps would be too small to see.
+            for (int i = 0; i < count; i++) height[i] = 0.6f * shape[i] + 0.4f * near[i];
+            height = blocks(height, w, h, block);
+        }
 
         float[] across = new float[count], down = new float[count], steep = new float[count];
         for (int y = 0; y < h; y++) {
@@ -523,6 +534,27 @@ final class MapMaker {
 
     private static int level(float value) {
         return Math.round(clamp(value) * 255f);
+    }
+
+    /** Each size by size block of a w by h picture's values set to their mean (a block cut by the edge is smaller). */
+    private static float[] blocks(float[] values, int w, int h, int size) {
+        float[] out = new float[w * h];
+        for (int by = 0; by < h; by += size) {
+            for (int bx = 0; bx < w; bx += size) {
+                float sum = 0f;
+                int n = 0;
+                for (int y = by; y < Math.min(by + size, h); y++) {
+                    for (int x = bx; x < Math.min(bx + size, w); x++) {
+                        sum += values[y * w + x];
+                        n++;
+                    }
+                }
+                for (int y = by; y < Math.min(by + size, h); y++) {
+                    for (int x = bx; x < Math.min(bx + size, w); x++) out[y * w + x] = sum / n;
+                }
+            }
+        }
+        return out;
     }
 
     /** A soft blur of a w by h block of values that wraps round at its edges, as a tiling texture does. */
