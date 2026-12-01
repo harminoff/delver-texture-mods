@@ -127,6 +127,8 @@ public final class App {
         } catch (Throwable problem) {
             log.append("Could not set the game up: ").append(problem).append('\n');
         }
+        String doom = doomMaps(game);
+        if (doom != null) log.append(doom).append('\n');
         try {
             makeShortcut(game);
         } catch (Throwable problem) {
@@ -198,6 +200,8 @@ public final class App {
                 for (Mods.Note note : Mods.check(game, mods)) System.out.println("- " + note.text);
             } else if (what.equals("play")) {
                 prepare(game, new LinkedHashMap<String, Boolean>());
+                String doom = doomMaps(game);
+                if (doom != null) System.out.println(doom);
                 game.launch();
                 System.out.println("Starting Delver through " + game.launchedBy() + ".");
             } else if (what.equals("install")) {
@@ -1197,6 +1201,7 @@ public final class App {
         work(was != null ? "Restarting Delver" : "Starting Delver", false, () -> {
             if (was != null) close(was);
             prepare(game, waiting);
+            doomMaps(game);
             game.launch();
         });
     }
@@ -1252,6 +1257,21 @@ public final class App {
             if (game.hdFromWorkshop() || !Game.payloadVersion().equals(game.hdVersion())) game.installHd();
             game.setModEnabled(game.hdKey(), true);
             if (!game.filterChosen()) game.chooseFilter();
+        }
+    }
+
+    /**
+     * Makes maps for the Doom textures in Doom Delver's My Maps folder when it has textures they don't cover
+     * yet (an import added some), so Delver HD lights them as it does Delver's own. Run before the game
+     * starts; it never stops the game starting. Says what it did, or null when there was nothing to do.
+     */
+    static String doomMaps(Game game) {
+        File mod = new File(game.folder, "mods/" + MapMaker.DOOM_MAPS);
+        try {
+            if (!mod.isDirectory() || !MapMaker.doomStale(mod)) return null;
+            return "Doom maps: " + String.join("; ", MapMaker.forDoom(mod));
+        } catch (Throwable problem) {
+            return "Could not make maps for Doom Delver's textures: " + problem;
         }
     }
 
@@ -1402,10 +1422,19 @@ public final class App {
             work("Making maps", true, () -> {
                 final List<String> made = MapMaker.forGame(game);
                 game.setModEnabled("mods/" + MapMaker.MOD, true);
+                // Doom Delver's imported textures too, beside them in its My Maps folder.
+                File doom = new File(game.folder, "mods/" + MapMaker.DOOM_MAPS);
+                final List<String> doomMade = doom.isDirectory() ? MapMaker.forDoom(doom) : null;
                 SwingUtilities.invokeLater(() -> {
                     for (String line : made) packLog.append(line + "\n");
                     packLog.append("\nWritten to mods\\" + MapMaker.MOD + " and switched on. Delver HD uses them, with the loader, wherever no\n"
                             + "texture mod has replaced the sheet.\n");
+                    if (doomMade != null) {
+                        packLog.append("\n");
+                        for (String line : doomMade) packLog.append(line + "\n");
+                        packLog.append("Written beside Doom Delver's textures in mods\\" + MapMaker.DOOM_MAPS + ". When an import adds\n"
+                                + "textures, they are made again as DelverHD starts the game.\n");
+                    }
                 });
             });
         }), BorderLayout.CENTER);

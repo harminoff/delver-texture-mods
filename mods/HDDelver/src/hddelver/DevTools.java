@@ -310,6 +310,21 @@ final class DevTools {
                 return true;
             }
         };
+        if (path.equals("/gun")) return new Job(ask) {
+            // length (parts of the picture's size the top runs back) and back (1 or -1): held guns made again.
+            boolean step(DevTools tools) {
+                tools.main.reshapeGuns(f("length", 0.3f), f("back", -1f));
+                json(tools.main.handReport());
+                return true;
+            }
+        };
+        if (path.equals("/held")) return new Job(ask) {
+            // What the hand holds and whether it can be a solid model, as drawStarts would find it.
+            boolean step(DevTools tools) {
+                json(tools.main.handReport());
+                return true;
+            }
+        };
         if (path.equals("/leftover")) return new Job(ask) {
             // Run as the mod's drawings are out (before the game runs): any thing still holding a drawing of the
             // mod's would be caught by a save. Lists them, where they are, and what they are.

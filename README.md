@@ -112,7 +112,8 @@ for lighting only: the depth some packs also carry in them is not.
 Delver's own textures, and packs without maps, can have maps worked out from the pictures: the app's "Make maps
 for Delver's own textures" button, or `java -jar DelverHD.jar makemaps`, writes them for the game's wall sheets
 into a mod folder of their own, `mods\HD-Maps`, on your PC. `makemaps <mod folder>` does the same for a texture
-mod's sheets, beside them. Light and dark are read as height after smoothing at several scales; flat, bright,
+mod's sheets, beside them, and for Doom Delver's imported Doom textures (`mods\DoomDelver-MyMaps`), which
+the app also keeps up to date as it starts the game. Light and dark are read as height after smoothing at several scales; flat, bright,
 strongly coloured parts are taken as smooth, and gold as metal. Delver HD uses maps only with the sheet they
 were made from. Maps made from the game's art stay on your PC; they are not part of this repo or of the app.
 

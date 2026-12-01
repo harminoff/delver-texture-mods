@@ -116,6 +116,7 @@ final class Settings {
         add("Water", "Lava flow speed", "c_lavaFlow", 0.2, 3, false, "How fast lava pours down falls and its crust drifts: 1 as thick lava does, more is runnier.", WATER);
         add("Water", "Relief on lava's crust", "c_lavaRelief", 0, 2, false, "How much the plates of lava's crust stand out, shaded by the light and catching a dull sheen; 0 leaves them flat.", WATER);
         add("Water", "Bubbles in lava", "c_bubbles", 0, 2, false, "How often bubbles swell and burst in lava.", WATER);
+        add("Water", "Slime and blood", "c_ooze", 0, 1, false, "Green slime glows from within and bubbles, as Doom's nukage does; blood lies dark, thick and glossy. Told apart by their colour; off draws them as water.", WATER);
         add("Water", "Ripples where things move", "c_rings", 0, 3, true, "Rings spread across water where you, monsters or things thrown go in or wade.", WATER);
         add("Water", "Waterfalls", "c_falls", 0, 1, false, "Falling water as a rushing sheet of white streaks.", WATER);
         add("Water", "Torch glints", "c_torchGlint", 0, 2, true, "A carried torch and other moving lights glint on the water, broken up by its ripples.", WATER);
@@ -152,7 +153,7 @@ final class Settings {
             + " c_highlights c_keepsLit c_flame c_contact c_gridModels c_horizonAO c_temporal c_texelLight",
         "*c_solidTorches *c_torchFlames *c_solidItems *c_solidHeld *c_solidPlants *c_solidPots *c_projectiles *c_fireFlames *c_puffs c_spriteSmooth"
             + " c_side c_rim c_soft c_flames",
-        "*c_mirror *c_lava *c_falls *c_lavaLight c_lavaScale c_lavaFlow c_lavaRelief c_bubbles c_rings c_shore c_lavaRim c_churn"
+        "*c_mirror *c_lava *c_falls *c_lavaLight *c_ooze c_lavaScale c_lavaFlow c_lavaRelief c_bubbles c_rings c_shore c_lavaRim c_churn"
             + " c_spray c_bedLight c_torchGlint c_waves c_offScreen c_glint",
         "*c_depthMap *c_torchRelief *c_wet c_mapRelief c_depthShadow c_relief c_texSmooth c_upLight c_torchShine c_shine c_mapGlow"
             + " c_ice c_frost c_slide",
@@ -319,7 +320,7 @@ final class Settings {
     private static final String[][] CHANGES = {
         // Every effect at the value that switches it off, to compare with the game's own look. Moving lights
         // are still lit pixel by pixel and water still ripples smoothly: no setting reaches those.
-        {"Off", "c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_glint=0 c_side=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaLight=0 c_falls=0 c_churn=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0 c_torchGlint=0 c_shore=0 c_offScreen=0 c_flame=0 c_highlights=0 c_solidTorches=0 c_torchFlames=0 c_solidItems=0 c_solidHeld=0 c_gridShadows=0 c_gridModels=0 c_contact=0 c_texelLight=0 c_horizonAO=0 c_temporal=0 c_projectiles=0 c_solidPots=0 c_fireFlames=0 c_solidPlants=0 c_puffs=0"},
+        {"Off", "c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_ooze=0 c_glint=0 c_side=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaLight=0 c_falls=0 c_churn=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0 c_torchGlint=0 c_shore=0 c_offScreen=0 c_flame=0 c_highlights=0 c_solidTorches=0 c_torchFlames=0 c_solidItems=0 c_solidHeld=0 c_gridShadows=0 c_gridModels=0 c_contact=0 c_texelLight=0 c_horizonAO=0 c_temporal=0 c_projectiles=0 c_solidPots=0 c_fireFlames=0 c_solidPlants=0 c_puffs=0"},
         // Only what costs little: no shadows, reflections, bounce, depth or corner shading.
         {"Performance", "c_bounce=0 c_shadows=0 c_wet=0 c_shafts=0 c_mirror=0 c_occlusion=0 c_dust=0 c_embers=0 c_focus=0 c_depthMap=0 c_mist=0"},
         // Everything but the two costliest effects.
