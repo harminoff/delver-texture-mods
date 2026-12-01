@@ -48,12 +48,18 @@ final class MapMaker {
     static final String DOOM_ART = "data/doomdelver-art.txt";
 
     /** How steep a texture's steepest parts are made: Delver's art, and Doom's (its light painted in). */
-    private static final float TILT = 0.11f, DOOM_TILT = 0.07f;
+    private static final float TILT = 0.11f, DOOM_TILT = 0.13f;
     /**
      * How much of Delver HD's depth scale a Doom texture's deepest parts use. Its light and dark are painted
      * shading, and its lights are bright bars on dark: read at full depth those bulge out of the wall.
      */
-    private static final float DOOM_DEPTH = 0.4f;
+    private static final float DOOM_DEPTH = 0.6f;
+    /**
+     * How much smoother a Doom floor or ceiling (a flat) is than its picture says: enough for Delver HD to let
+     * floors mirror the room, as it does where a floor has no maps. Without it Doom's floors read as rough
+     * stone and HD's look all but went from them.
+     */
+    private static final float DOOM_FLAT_SHINE = 0.38f;   // floors then mirror about half as much as one without maps
 
     private MapMaker() {
     }
@@ -172,7 +178,7 @@ final class MapMaker {
             for (int column = 0; column < columns; column++) {
                 picture.getRGB(column * wide, row * tall, wide, tall, pixels, 0, wide);
                 if (empty(pixels)) continue;
-                int[][] made = texture(pixels, wide, tall, null, 0, TILT);
+                int[][] made = texture(pixels, wide, tall, null, 0, TILT, 0f);
                 normals.setRGB(column * wide, row * tall, wide, tall, made[0], 0, wide);
                 shines.setRGB(column * wide, row * tall, wide, tall, made[1], 0, wide);
             }
@@ -324,7 +330,7 @@ final class MapMaker {
         }
         if (empty(whole)) return false;
         String name = strips.get(0).name.toUpperCase(Locale.ROOT);
-        int[][] made = texture(whole, total, tall, Material.of(name), glowOf(name), DOOM_TILT);
+        int[][] made = texture(whole, total, tall, Material.of(name), glowOf(name), DOOM_TILT, kind.equals("flats") ? DOOM_FLAT_SHINE : 0f);
         for (int s = 0; s < count; s++) {
             BufferedImage[] into = maps.get(files[s][0]);
             for (int which = 0; which < 2; which++) {
@@ -385,7 +391,7 @@ final class MapMaker {
      * Normal and shine for one texture, w across and h up, wrapping round at both. look is what it is made
      * of when known (a Doom texture's name), else null; glow as glowOf; tilt how steep its steepest parts are.
      */
-    private static int[][] texture(int[] pixels, int w, int h, Material look, int glow, float tilt) {
+    private static int[][] texture(int[] pixels, int w, int h, Material look, int glow, float tilt, float shinier) {
         int count = w * h;
         float[] light = new float[count], colourful = new float[count], bright = new float[count];
         boolean[] there = new boolean[count], gold = new boolean[count], gap = new boolean[count];
@@ -461,6 +467,7 @@ final class MapMaker {
                 metal = metal || look.metal;
                 if (look == Material.LIQUID) smooth = Math.max(smooth, 0.8f);
             }
+            smooth = clamp(smooth + shinier * (0.5f + 0.5f * flat));
             if (gold[i]) smooth = Math.max(smooth, 0.65f);
             normals[i] = 0xFF000000 | tiltAcross << 16 | tiltUp << 8 | open;
             int high = Math.max(level(1f - (look != null ? DOOM_DEPTH : 1f) * clamp((top - height[i]) * 3.5f)), 1);
