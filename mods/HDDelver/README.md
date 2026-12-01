@@ -324,11 +324,16 @@ Minecraft packs, work alongside it.
 - Doom's glowing things light what is round them in their own colour, as Delver's torches do: torches and
   burning barrels with a flicker, floor and tech lamps steadily, and the barrels of slime and the evil eye
   with a slow green pulse (`c_thingLight`). They share the moving lights lava gives, the nearest first.
+- Doom's upright round things are solid (`c_solidPots`, as pots): columns, floor and tech lamps, torches,
+  candles and burning barrels are spun round from their pictures. A lamp's light glows in it; a fire's flame
+  is left out of the shape and burns on top of it as a living flame. Candelabras, trees and bodies stay flat.
 - Doom's levels get a grimier grade than Delver's own (`c_grime`): their dark is lifted to show the dirt in
   it, shadows go olive-brown, colour is worn a little and the corners are darker. A level counts as Doom's when Doom Delver's pictures are about in it.
 - Doom's own textures (with "Doom textures" chosen in Doom Delver's importer) get relief and shine maps,
   remade before the game starts when an import adds textures. Their relief is built in blocks the size of
-  Delver's pixels, so walls step out as Delver's do.
+  Delver's pixels, so walls step out as Delver's do. Their lights glow: light strips, switches, exit signs,
+  the ceilings' light panels and the readouts on computer screens. When Delver HD's rules for these maps change,
+  they are made again (`data/delverhd-doom-maps.txt` holds the rules they were made by).
 - A light whose id is `hd-fill` only fills: Doom Delver gives that id to the lights standing in for Doom's
   sector brightness. It is baked in as the game does, but shadows, relief and shine come from the nearest
   lights with a source (light panels, lamps, liquids, sky). Maps converted before Doom Delver set it need

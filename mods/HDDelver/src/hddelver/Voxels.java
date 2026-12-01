@@ -23,6 +23,8 @@ final class Voxels {
         int size;
         boolean[] solid;
         int[] rgba;
+        /** Pixels that glow by themselves (a lamp's light), or null: the world's shader is told so by the texture. */
+        boolean[] glow;
     }
 
     /** A picture's cell of a sheet of the given number of columns, numbered row by row; null if outside it. */
@@ -54,7 +56,15 @@ final class Voxels {
         for (int y = 0; y < picture.size; y++) {
             for (int x = 0; x < picture.size; x++) {
                 int at = y * picture.size + x;
-                own.drawPixel(x, y, picture.solid[at] ? (picture.rgba[at] | 255) : 0);
+                int pixel = picture.solid[at] ? (picture.rgba[at] | 255) : 0;
+                if (pixel != 0 && picture.glow != null && picture.glow[at]) {
+                    // The world's shader takes a texel that is partly see-through as glowing by itself, its colour
+                    // as already multiplied by how see-through it is (as TorchModels' flames).
+                    float keep = 0.3f;
+                    pixel = ((int) ((pixel >>> 24) * keep) << 24) | ((int) ((pixel >> 16 & 255) * keep) << 16)
+                            | ((int) ((pixel >> 8 & 255) * keep) << 8) | (int) (keep * 255);
+                }
+                own.drawPixel(x, y, pixel);
             }
         }
         Texture texture = new Texture(own);

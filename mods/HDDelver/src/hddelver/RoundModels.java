@@ -27,6 +27,11 @@ import java.util.Map;
  * it stands, and shaking as it does when struck. A picture that isn't near enough the same on both sides
  * (a bush, say) is left flat.
  *
+ * Doom's own upright round things, as Doom Delver brings them in (columns, lamps, torches, candles, burning
+ * barrels: flat pictures that are no more than Sprites), are spun round the same way, picked by the name
+ * of their picture in Doom Delver's list (see DoomFlames). Its others (candelabras, trees, bodies) and
+ * Delver's own pictures are left as they are.
+ *
  * As with items, nothing of it is saved: the models go in as a frame starts to be drawn and the game's own
  * drawings are back before the game next runs.
  */
@@ -46,11 +51,17 @@ final class RoundModels {
         Drawable drawable;
         String meshFile, textureFile, lastMeshFile, lastTextureFile;
         float yOffset, turned;
-        boolean in;
+        boolean in, plain;   // plain: a Sprite of Doom's, whose drawing alone is swapped
     }
 
     private final Map<String, Made> made = new HashMap<String, Made>();
-    private final Map<Breakable, Swap> round = new java.util.HashMap<Breakable, Swap>();
+    private final Map<Entity, Swap> round = new java.util.HashMap<Entity, Swap>();
+    /** Doom Delver's names for its pictures, to know Doom's round things by. */
+    private DoomFlames doom;
+
+    void useDoomNames(DoomFlames names) {
+        doom = names;
+    }
     private Level level;
     private int age;
     private boolean failed, announced;
@@ -91,18 +102,23 @@ final class RoundModels {
         if (list == null) return;
         for (int i = 0; i < list.size; i++) {
             Entity entity = list.get(i);
-            if (!(entity instanceof Breakable) || round.containsKey(entity)) continue;
-            Breakable pot = (Breakable) entity;
-            if (!pot.isActive || !pot.drawAsSprite) continue;
-            Made model = modelFor(TextureAtlas.getCachedRegion(pot.spriteAtlas != null ? pot.spriteAtlas : "sprite"), pot.tex, pot.scale);
+            if (entity == null || !entity.isActive || round.containsKey(entity)) continue;
+            boolean plain = entity.getClass() == com.interrupt.dungeoneer.entities.Sprite.class;
+            if (plain) {
+                if (doom == null || entity.spriteAtlas == null || !doom.isRound(entity.spriteAtlas, entity.tex)) continue;
+            } else if (!(entity instanceof Breakable) || !((Breakable) entity).drawAsSprite) {
+                continue;
+            }
+            Made model = modelFor(TextureAtlas.getCachedRegion(entity.spriteAtlas != null ? entity.spriteAtlas : "sprite"), entity.tex, entity.scale, plain);
             if (model == null) continue;
             Swap swap = new Swap();
             swap.made = model;
-            swap.tex = pot.tex;
+            swap.plain = plain;
+            swap.tex = entity.tex;
             swap.mesh = new DrawableMesh(model.name, model.texture);
             swap.mesh.loadedMesh = model.mesh;
             swap.mesh.bbox = model.mesh.calculateBoundingBox();
-            round.put(pot, swap);
+            round.put(entity, swap);
         }
     }
 
@@ -113,11 +129,23 @@ final class RoundModels {
         // made is freed, so nothing goes in until tick has begun again.
         if (Voxels.storeGeneration() != storeSeen) return;
         try {
-            for (Iterator<Map.Entry<Breakable, Swap>> each = round.entrySet().iterator(); each.hasNext(); ) {
-                Map.Entry<Breakable, Swap> entry = each.next();
-                Breakable pot = entry.getKey();
+            for (Iterator<Map.Entry<Entity, Swap>> each = round.entrySet().iterator(); each.hasNext(); ) {
+                Map.Entry<Entity, Swap> entry = each.next();
                 Swap swap = entry.getValue();
                 if (swap.in) continue;   // in already: what it keeps to put back would be our own model
+                if (swap.plain) {
+                    // A Sprite of Doom's asks its drawing to follow it and nothing more: for the frame the drawing is ours.
+                    Entity thing = entry.getKey();
+                    if (!thing.isActive || thing.tex != swap.tex || !(thing.drawable instanceof DrawableSprite)) {
+                        each.remove();
+                        continue;
+                    }
+                    swap.drawable = thing.drawable;
+                    thing.drawable = swap.mesh;
+                    swap.in = true;
+                    continue;
+                }
+                Breakable pot = (Breakable) entry.getKey();
                 if (!pot.isActive || pot.tex != swap.tex || !pot.drawAsSprite || (pot.drawable != null && !(pot.drawable instanceof DrawableSprite))) {
                     each.remove();   // broken, gone, or changed: found again if it is still about
                     continue;
@@ -157,10 +185,15 @@ final class RoundModels {
 
     /** Called before the game runs again (and so before it can save): puts its own drawings back. */
     void drawEnds() {
-        for (Map.Entry<Breakable, Swap> each : round.entrySet()) {
+        for (Map.Entry<Entity, Swap> each : round.entrySet()) {
             Swap swap = each.getValue();
             if (!swap.in) continue;
-            Breakable pot = each.getKey();
+            if (swap.plain) {
+                each.getKey().drawable = swap.drawable;
+                swap.in = false;
+                continue;
+            }
+            Breakable pot = (Breakable) each.getKey();
             pot.drawable = swap.drawable;
             pot.drawAsSprite = true;
             pot.meshFile = swap.meshFile;
@@ -174,7 +207,7 @@ final class RoundModels {
     }
 
     /** A picture spun round, or null if it isn't round (or has nothing in it). */
-    private Made modelFor(TextureAtlas atlas, int tex, float scale) {
+    private Made modelFor(TextureAtlas atlas, int tex, float scale, boolean chosen) {
         if (atlas == null || atlas.filename == null || atlas.filename.isEmpty()) return null;
         String key = atlas.name + "/" + tex + "/" + scale;
         if (made.containsKey(key)) return made.get(key);
@@ -182,8 +215,14 @@ final class RoundModels {
         Pixmap sheet = Art.loadPixmap(atlas.filename);
         try {
             Voxels.Picture picture = Voxels.read(sheet, atlas.columns, tex);
-            if (picture != null && symmetric(picture)) {
+            // Doom's are chosen by name: a lamp's glow or a torch's flame is not drawn the same on both sides.
+            if (picture != null && (chosen || symmetric(picture))) {
                 String textureName = "hd-item/round/" + key;
+                // Doom's lamps glow by themselves; Doom's fires leave their flames out of the shape, so that the
+                // living flame (DoomFlames) burns on top of it rather than inside it.
+                boolean[] burning = chosen && doom != null ? doom.burningPixels(picture, atlas.name, tex) : null;
+                boolean lamp = burning != null && doom.isLamp(atlas.name, tex);
+                if (lamp) picture.glow = burning;
                 Voxels.ensureTexture(picture, textureName);
                 // Placed as the game places the picture: its middle at the thing's height less the sheet's offset.
                 // As big and as high as the game draws the picture: cropped to what is drawn in it, that is as
@@ -199,8 +238,15 @@ final class RoundModels {
                 }
                 float tall = atlas.getClippedSizeMod()[tex].y * atlas.scale;          // the cropped picture, before the thing's scale
                 float unit = tall * picture.size / (bottom - top + 1);                 // the whole picture's height
-                float middle = (0.5f - atlas.getSpriteOffsets()[tex].y - atlas.y_offset) / Math.max(scale, 0.01f);
+                // The game draws a picture's crop offset scaled by the sheet's scale and the thing's (Doom's sheets
+                // are drawn twice as big): Doom's things are placed as it does, or a lamp low in its picture floats.
+                // Pots (the sheet and the thing at scale 1, nearly always) stay as they were made.
+                float offset = atlas.getSpriteOffsets()[tex].y * (chosen ? atlas.scale * scale : 1f);
+                float middle = (0.5f - offset - atlas.y_offset) / Math.max(scale, 0.01f);
                 float middleRow = (top + bottom + 1) * 0.5f;
+                if (burning != null && !lamp) {
+                    for (int i = 0; i < burning.length; i++) if (burning[i]) picture.solid[i] = false;
+                }
                 Mesh mesh = lathe(picture, unit, middleRow + middle * picture.size / unit);
                 if (mesh != null) {
                     model = new Made();
