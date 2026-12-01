@@ -321,6 +321,14 @@ Minecraft packs, work alongside it.
   sector brightness. It is baked in as the game does, but shadows, relief and shine come from the nearest
   lights with a source (light panels, lamps, liquids, sky). Maps converted before Doom Delver set it need
   converting again (Doom Delver's importer: Update all).
+- Doom's own wall and floor textures, as Doom Delver imports them into `mods\DoomDelver-MyMaps`, get relief and
+  shine maps beside them, worked out by the DelverHD app from the player's own imported pictures (nothing of
+  Doom's ships with Delver HD). Each tall 64x128 wall cell is worked as one texture, with no stretching, and a
+  texture wider than a tile as a whole, so its strips meet without seams. Its name says what it is made of
+  (metal, tech, stone, wood, liquid) and whether it glows: screens, lamps, switches, exit signs and liquids do,
+  as the Brightmaps Plus pack marks them, but not the large ceiling-light flats. The app makes them again
+  before it starts the game whenever an import has added textures (noted in `save\hd-launch.txt` when started
+  from Steam), and "Make maps" does them too. Without Delver HD the extra files do nothing.
 
 `water.frag` includes the simplex noise function by Ian McEwan, Ashima Arts (MIT licence), as Delver's own does.
 
