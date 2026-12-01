@@ -439,6 +439,26 @@ final class DevTools {
                 return true;
             }
         };
+        if (path.equals("/sprite")) return new Job(ask) {
+            // A plain picture of a sheet (sheet, tex) standing at a place, as a level's decorations are: for pictures.
+            boolean step(DevTools tools) {
+                Level level = Game.GetLevel();
+                if (level == null) {
+                    json("{\"error\":\"no level\"}");
+                    return true;
+                }
+                com.interrupt.dungeoneer.entities.Sprite made = new com.interrupt.dungeoneer.entities.Sprite();
+                made.spriteAtlas = ask.get("sheet");
+                made.tex = (int) f("tex", 0);
+                made.x = f("x", 0);
+                made.y = f("y", 0);
+                made.z = has("z") ? f("z", 0) : floorAt(made.x, made.y, Float.NaN) + 0.5f;
+                made.isSolid = false;
+                level.SpawnEntity(made);
+                json("{\"placed\":" + quote(made.spriteAtlas + "/" + made.tex) + "}");
+                return true;
+            }
+        };
         if (path.equals("/spawn")) return new Job(ask) {
             // A monster of this level's kind (or one named) at a place, held still unless asked: for pictures.
             boolean step(DevTools tools) {

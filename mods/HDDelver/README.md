@@ -324,6 +324,9 @@ Minecraft packs, work alongside it.
 - Doom's glowing things light what is round them in their own colour, as Delver's torches do: torches and
   burning barrels with a flicker, floor and tech lamps steadily, and the barrels of slime and the evil eye
   with a slow green pulse (`c_thingLight`). They share the moving lights lava gives, the nearest first.
+- Doom's upright round things are solid (`c_solidPots`, as pots): columns, floor and tech lamps, torches,
+  candles and burning barrels are spun round from their pictures. A lamp's light glows in it; a fire's flame
+  is left out of the shape and burns on top of it as a living flame. Candelabras, trees and bodies stay flat.
 - Doom's levels get a grimier grade than Delver's own (`c_grime`): their dark is lifted to show the dirt in
   it, shadows go olive-brown, colour is worn a little and the corners are darker. A level counts as Doom's when Doom Delver's pictures are about in it.
 - Doom's own textures (with "Doom textures" chosen in Doom Delver's importer) get relief and shine maps,

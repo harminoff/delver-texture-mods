@@ -162,7 +162,9 @@ final class DoomFlames {
             if (entity == null || !entity.isActive || entity.hidden || entity.spriteAtlas == null) continue;
             if (!entity.spriteAtlas.startsWith("doomdelver_")) continue;
             doomThings++;
-            if (flamesOn && !spotsFor(entity.spriteAtlas, entity.tex).isEmpty()) burning.add(entity);
+            // A lamp made solid glows by itself (RoundModels): no flame on it.
+            boolean solidLamp = solidRound && isLamp(entity.spriteAtlas, entity.tex);
+            if (flamesOn && !solidLamp && !spotsFor(entity.spriteAtlas, entity.tex).isEmpty()) burning.add(entity);
             if (glowFor(entity) != null) glowing.add(entity);
         }
     }
@@ -182,11 +184,25 @@ final class DoomFlames {
         Pixmap sheet = Art.loadPixmap(atlas.filename);
         try {
             Voxels.Picture picture = Voxels.read(sheet, atlas.columns, tex);
-            if (picture != null) find(picture, kind, brightest(name), found);
+            if (picture != null) {
+                if (solidRound && ROUND.contains(name.substring(0, 4)) && !isLamp(name)) roundFlame(picture, kind, brightest(name), found);
+                else find(picture, kind, brightest(name), found);
+            }
         } finally {
             sheet.dispose();
         }
         return found;
+    }
+
+    /** Doom's upright things that are round, by the first four letters of their picture: spun round by RoundModels. */
+    private static final java.util.Set<String> ROUND = new java.util.HashSet<String>(java.util.Arrays.asList(
+            "COLU", "TLMP", "TLP2", "TRED", "TBLU", "TGRN", "SMRT", "SMBT", "SMGT", "CAND", "FCAN", "ELEC",
+            "COL1", "COL2", "COL3", "COL4", "COL5", "COL6"));
+
+    /** Whether a picture in Doom Delver's sheets is one of Doom's round things. */
+    boolean isRound(String atlasName, int tex) {
+        String name = names.get(atlasName + "/" + tex);
+        return name != null && name.length() >= 4 && ROUND.contains(name.substring(0, 4));
     }
 
     private float[] glowFor(Entity entity) {
@@ -262,20 +278,89 @@ final class DoomFlames {
         return used;
     }
 
-    /** A flame for each run of columns that has the flame's colour in it. */
-    private static void find(Voxels.Picture picture, int kind, float least, List<Spot> into) {
+    /** Doom's lamps: lit by electricity, their light is part of them, with no flame to burn above it. */
+    private static boolean isLamp(String name) {
+        return name.startsWith("COLU") || name.startsWith("TLMP") || name.startsWith("TLP2");
+    }
+
+    /** Whether Doom's round things are being made solid (RoundModels): its lamps then glow themselves. */
+    private boolean solidRound;
+
+    void solidRound(boolean on) {
+        solidRound = on;
+    }
+
+    /**
+     * For one of Doom's round things, the pixels of its picture that burn or glow (as the flames are found),
+     * or null: and whether it is a lamp, whose glowing pixels are part of it, or a fire, whose flames are not.
+     */
+    boolean[] burningPixels(Voxels.Picture picture, String atlasName, int tex) {
+        String name = names.get(atlasName + "/" + tex);
+        Integer kind = name != null && name.length() >= 4 ? BURNS.get(name.substring(0, 4)) : null;
+        if (kind == null) return null;
+        // A lamp's light is near white: only how bright it is counts.
+        if (isLamp(name)) return litBand(picture, -1, brightest(name));
+        // A fire's flame, all of it: everything from the picture's top down to where the flame's colour ends.
+        int end = fireEnd(picture, kind, brightest(name));
+        if (end < 0) return null;
+        int n = picture.size;
+        boolean[] all = new boolean[n * n];
+        for (int i = 0; i < (end + 1) * n; i++) all[i] = picture.solid[i];
+        return all;
+    }
+
+    /**
+     * The last row of a fire's flame: down from its bright band while rows still hold the flame's colour,
+     * dark edges and all (Doom paints a flame's outside a dark red, blue or green), with a row's gap at most.
+     * -1 if there is no flame.
+     */
+    private static int fireEnd(Voxels.Picture picture, int kind, float least) {
+        boolean[] band = litBand(picture, kind, least);
+        if (band == null) return -1;
+        int n = picture.size, top = -1;
+        for (int i = 0; i < band.length && top < 0; i++) if (band[i]) top = i / n;
+        int end = top, empty = 0;
+        for (int y = top; y < n; y++) {
+            boolean any = false;
+            for (int x = 0; x < n && !any; x++) {
+                int p = picture.rgba[y * n + x];
+                if ((p & 255) < 128) continue;
+                float r = (p >>> 24) / 255f, g = (p >> 16 & 255) / 255f, b = (p >> 8 & 255) / 255f;
+                any = kind == 1 ? b > 0.25f && b > r * 2f && b > g * 2f
+                        : kind == 2 ? g > 0.25f && g > r * 1.3f && g > b * 1.5f
+                        : (r > 0.25f && r > g * 2f && r > b * 2f)
+                          || (r > 0.6f && g > 0.4f && b < g * 0.75f && 0.299f * r + 0.587f * g + 0.114f * b > 0.55f);
+            }
+            if (any) {
+                end = y;
+                empty = 0;
+            } else if (++empty >= 2) {
+                break;
+            }
+        }
+        return end;
+    }
+
+    boolean isLamp(String atlasName, int tex) {
+        String name = names.get(atlasName + "/" + tex);
+        return name != null && isLamp(name);
+    }
+
+    /** The flame's pixels: of the flame's colour and bright enough, in the topmost band of them only; null if none. */
+    private static boolean[] litBand(Voxels.Picture picture, int kind, float least) {
         int n = picture.size;
         boolean[] lit = new boolean[n * n];
-        boolean[] column = new boolean[n];
         for (int y = 0; y < n; y++) {
             for (int x = 0; x < n; x++) {
                 int p = picture.rgba[y * n + x];
                 if ((p & 255) < 128) continue;   // RGBA8888: alpha in the low byte
                 float r = (p >>> 24) / 255f, g = (p >> 16 & 255) / 255f, b = (p >> 8 & 255) / 255f;
-                boolean flame = kind == 1 ? b > 0.5f && b > r + 0.15f
+                boolean flame = kind < 0 ? true : kind == 1 ? b > 0.5f && b > r + 0.15f
                         : kind == 2 ? g > 0.45f && g > r + 0.1f && g > b + 0.1f
                         : r > 0.55f && r >= g && g > b + 0.05f && r - b > 0.3f;
-                flame = flame && 0.299f * r + 0.587f * g + 0.114f * b >= least;
+                // How bright: a blue or green flame by its own colour (pure blue is dark to the eye's sum).
+                float bright = kind == 1 ? b : kind == 2 ? g : 0.299f * r + 0.587f * g + 0.114f * b;
+                flame = flame && bright >= least;
                 if (flame) lit[y * n + x] = true;
             }
         }
@@ -294,11 +379,56 @@ final class DoomFlames {
                 break;
             }
         }
-        if (bandTop < 0) return;
+        if (bandTop < 0) return null;
         for (int y = 0; y < n; y++) {
             for (int x = 0; x < n; x++) {
                 if (y < bandTop || y > bandEnd) lit[y * n + x] = false;
-                else if (lit[y * n + x]) column[x] = true;
+            }
+        }
+        return lit;
+    }
+
+    /**
+     * The flame of one of Doom's fires made round (RoundModels leaves the flame out of the shape): one flame,
+     * standing where the shape now ends, on its middle, as tall as the flame was.
+     */
+    private static void roundFlame(Voxels.Picture picture, int kind, float least, List<Spot> into) {
+        int end = fireEnd(picture, kind, least);
+        boolean[] band = litBand(picture, kind, least);
+        if (end < 0 || band == null) return;
+        int n = picture.size, top = n;
+        for (int i = 0; i < band.length; i++) if (band[i]) top = Math.min(top, i / n);
+        float sum = 0f;
+        int count = 0;
+        for (int y = end + 1; y < Math.min(n, end + 4); y++) {
+            for (int x = 0; x < n; x++) {
+                if (!picture.solid[y * n + x]) continue;
+                sum += x;
+                count++;
+            }
+        }
+        if (count == 0) return;
+        Spot spot = new Spot();
+        spot.across = sum / count + 0.5f - n * 0.5f;
+        spot.base = end + 1;
+        spot.tall = end + 1 - top;
+        spot.kind = kind;
+        into.add(spot);
+    }
+
+    /** A flame for each run of columns that has the flame's colour in it. */
+    private static void find(Voxels.Picture picture, int kind, float least, List<Spot> into) {
+        int n = picture.size;
+        boolean[] lit = litBand(picture, kind, least);
+        if (lit == null) return;
+        boolean[] column = new boolean[n];
+        int bandTop = n, bandEnd = -1;
+        for (int y = 0; y < n; y++) {
+            for (int x = 0; x < n; x++) {
+                if (!lit[y * n + x]) continue;
+                column[x] = true;
+                bandTop = Math.min(bandTop, y);
+                bandEnd = Math.max(bandEnd, y);
             }
         }
         for (int x = 0; x < n; ) {
