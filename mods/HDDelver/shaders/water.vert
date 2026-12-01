@@ -27,6 +27,8 @@ varying vec4 v_color;
 varying float v_waveFactor;
 // 1 on lava, 0 on water; -1 where the sheet's layout isn't known and water.frag decides pixel by pixel.
 varying float v_molten;
+// What else the liquid is, from its texture's colour: 0 water (or lava), 1 slime, 2 blood.
+varying float v_liquid;
 
 varying float v_fogFactor;
 varying float v_eyeDistance;
@@ -53,6 +55,7 @@ void main() {
     // texture says which it is, read at five places across it (one texel of a pack's lava can be dark):
     // red well above blue is lava, which is laid still and flush, and which water.frag draws as lava.
     v_molten = -1.0;
+    v_liquid = 0.0;
     if (u_tex_width > 0.0) {
         float left = floor(a_texCoord0.x / u_tex_width) * u_tex_width;
         vec4 kind = texture2D(u_texture, vec2(left + 0.5 * u_tex_width, 0.5))
@@ -60,10 +63,20 @@ void main() {
                   + texture2D(u_texture, vec2(left + 0.75 * u_tex_width, 0.25))
                   + texture2D(u_texture, vec2(left + 0.25 * u_tex_width, 0.75))
                   + texture2D(u_texture, vec2(left + 0.75 * u_tex_width, 0.75));
-        v_molten = step(0.2, (kind.r - kind.b) / 5.0);
+        kind /= 5.0;
+        // Blood is red too, but with hardly any green in it; lava's green is about half its red.
+        float bloody = step(0.2, kind.r - kind.b) * step(kind.g, kind.r * 0.26);
+        v_molten = step(0.2, kind.r - kind.b) * (1.0 - bloody);
+        // Slime is green well above both its red and its blue, as no water of Delver's is.
+        float slimy = step(0.18, kind.g - max(kind.r, kind.b));
+        v_liquid = bloody * 2.0 + slimy * (1.0 - bloody);
+    } else {
+        v_liquid = 0.0;
     }
     float molten = c_lava > 0.0 ? max(v_molten, 0.0) : 0.0;
     v_waveFactor *= 1.0 - molten;
+    // Slime and blood are thick: they swell slowly and little.
+    v_waveFactor *= v_liquid > 0.5 ? 0.45 : 1.0;
     newPosition.y += v_waveFactor * 0.1;
     newPosition.y += mix(0.05, 0.003, molten);
     

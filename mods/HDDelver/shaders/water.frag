@@ -24,6 +24,7 @@ varying float v_fogFactor;
 varying float v_eyeDistance;
 varying float v_waveFactor;
 varying float v_molten;   // from water.vert: 1 on lava, 0 on water, -1 when it couldn't tell
+varying float v_liquid;   // from water.vert: 0 water or lava, 1 slime, 2 blood
 
 const float c_ripple = 0.03;   // how far ripples bend the picture
 const float c_depth = 0.35;    // how much of the layer underneath shows
@@ -46,6 +47,7 @@ const float c_bed = 0.4;       // how far down, in tiles, the imagined bed lies
 const float c_bedLight = 0.55; // how bright the rippling light on the bed is; 0 switches it off
 const float c_bedDark = 0.35;  // how much darker the water is where you look straight down into it
 const float c_torchGlint = 1.0; // how brightly a carried torch and other moving lights glint on water; 0 switches it off
+const float c_ooze = 1.0;      // how much green slime glows and bubbles and blood lies dark and glossy, told apart by their colour; 0 draws them as water
 
 uniform sampler2D u_scene;
 uniform sampler2D u_sceneDepth;
@@ -533,7 +535,11 @@ void main() {
         foot = max(foot, exp(-max(off.y, 0.0) * 5.0) * (1.0 - smoothstep(0.6, 0.9, length(off.xz))));
       }
     }
-    colour = mix(colour, whiteWater(place, v_color.rgb, foot), c_falls);
+    vec3 sheet = whiteWater(place, v_color.rgb, foot);
+    // Slime and blood fall in their own colour, not white.
+    float thick = v_liquid > 0.5 ? c_ooze : 0.0;
+    sheet = mix(sheet, sheet * body * 1.8, thick);
+    colour = mix(colour, sheet, c_falls);
   }
 
   // Foam where a fall churns the pool, broken up and drifting.
@@ -542,6 +548,32 @@ void main() {
     float froth = snoise(place * 5.0 + vec2(stir * 0.4, -stir * 0.3)) * 0.6 + snoise(place * 11.0 - stir * 0.7) * 0.4;
     float foam = smoothstep(0.2, 0.7, froth * 0.5 + 0.25 + churn * 0.35) * churn;
     colour = mix(colour, vec3(0.8, 0.86, 0.92) * max(v_color.rgb, vec3(0.15)), foam * 0.8);
+  }
+
+  // Slime and blood: water.vert says which they are, from their colour. Slime is thick, green and lit
+  // from within, as Doom's nukage is: it swells and dims slowly in patches, and bubbles well up through
+  // it and burst, paler. Blood lies dark and thick; what shine it has is a glossy dark red (below).
+  float slime = v_liquid > 0.5 && v_liquid < 1.5 ? c_ooze : 0.0;
+  float blood = v_liquid > 1.5 ? c_ooze : 0.0;
+  if (slime > 0.0) {
+    float seconds = u_time / 62.0;
+    float swell = snoise(place * 0.9 + vec2(seconds * 0.11, -seconds * 0.07)) * 0.5 + 0.5;
+    float patch = snoise(place * 2.7 - vec2(seconds * 0.05, seconds * 0.09)) * 0.5 + 0.5;
+    // Bubbles: spots that rise, swell and fade, each where a fine pattern peaks for a while.
+    vec2 cell = place * 7.0;
+    float rise = snoise(cell + vec2(0.0, seconds * 0.6)) * 0.5 + 0.5;
+    float life = fract(seconds * 0.35 + snoise(floor(cell) * 0.37) * 0.5);
+    float bubble = smoothstep(0.78, 0.92, rise) * (1.0 - life) * life * 4.0;
+    vec3 glow = body * (0.45 + 0.35 * swell) * (0.8 + 0.4 * patch);
+    vec3 lit = body * v_color.rgb;
+    vec3 green = max(lit, glow * 1.1) + vec3(0.55, 0.75, 0.25) * bubble * 0.6;
+    colour = mix(colour, green, slime);
+  }
+  if (blood > 0.0) {
+    // Darker and deeper red where it pools; the light on it is the room's.
+    float pool = snoise(place * 1.3 + vec2(u_time * 0.0004, 0.0)) * 0.5 + 0.5;
+    vec3 dark = body * v_color.rgb * (0.55 + 0.25 * pool) * vec3(1.0, 0.7, 0.7);
+    colour = mix(colour, dark + shine * vec3(0.9, 0.35, 0.3), blood);
   }
 
   // Lava: water.vert says which tiles are lava. It is drawn as a thick, glowing liquid. How hot each
@@ -611,6 +643,8 @@ void main() {
 
     // Lava and the like glow and are not seen into: red well above blue marks them.
     float solid = isLava;
+    // Slime is all but opaque, mirroring a little; blood mirrors half as much as water, darkly.
+    solid = max(solid, max(slime * 0.75, blood * 0.5));
 
     // The bed. The line of sight carries on under the surface, bent a little towards straight down as
     // water bends it, and meets the bed further along the more level the look is.
@@ -630,6 +664,7 @@ void main() {
     float square = 1.0 - max(dot(-look, facing), 0.0);
     float glance = 0.15 + 0.85 * square * square;
     vec4 mirror = c_mirror > 0.0 ? mirrored(here + level * 0.02, reflect(look, facing)) : vec4(0.0);
+    mirror.rgb = mix(mirror.rgb, mirror.rgb * mix(vec3(1.0), body * 2.0, 0.6), max(slime, blood));
     // Falls are drawn after the water, so they aren't in its copy of the room: each is looked for here.
     if (c_mirror > 0.0 && c_falls > 0.0 && u_FallCount > 0.0) {
       vec4 fall = fallMirrored(here + level * 0.02, reflect(look, facing), mirror.a > 0.0 ? mirrorReach : 1000.0, max(v_color.rgb, vec3(0.12)));
@@ -655,7 +690,8 @@ void main() {
           glints += u_GlintColour[i] * spot / (1.0 + reach * reach * 0.5);
         }
       }
-      colour += glints * c_torchGlint * (1.0 - solid);
+      // Blood keeps its glints: it is glossy, however little it mirrors.
+      colour += glints * c_torchGlint * (1.0 - solid + blood * 0.5) * mix(vec3(1.0), vec3(1.0, 0.45, 0.4), blood);
     }
 
     if (u_sceneOn > 1.5) {   // the code half's way of showing one part alone, for checking
