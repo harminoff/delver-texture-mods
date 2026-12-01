@@ -316,7 +316,8 @@ Minecraft packs, work alongside it.
 **Doom Delver.** Both stand alone; with both, Doom's maps get more of Delver HD:
 - Held guns (Delver's Gun items, as Doom Delver and Guns! use) are solid, running back from the eye, since
   their art is drawn from behind.
-- Doom's nukage and slime glow and bubble, and its blood is blood, not lava (`c_ooze`).
+- Doom's nukage and slime glow and bubble, and its blood is blood, not lava (`c_ooze`), down to its shore,
+  which laps dark red rather than glowing as lava's crust does.
 - A light whose id is `hd-fill` only fills: Doom Delver gives that id to the lights standing in for Doom's
   sector brightness. It is baked in as the game does, but shadows, relief and shine come from the nearest
   lights with a source (light panels, lamps, liquids, sky). Maps converted before Doom Delver set it need
