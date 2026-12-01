@@ -202,6 +202,8 @@ final class MapMaker {
         try {
             File art = new File(mod, DOOM_ART), list = new File(mod, "data/walltextures.dat");
             if (!art.isFile() || !list.isFile()) return false;
+            File stamp = new File(mod, DOOM_MAPS_STAMP);
+            if (!stamp.isFile() || !Game.read(stamp).trim().equals(String.valueOf(DOOM_MAPS_RULES))) return true;
             for (Sheet sheet : sheets(Game.read(list))) {
                 if (!isDoomSheet(sheet.file)) continue;
                 File picture = new File(mod, sheet.file);
@@ -285,6 +287,8 @@ final class MapMaker {
         }
         for (Cell cell : flats) if (doomTexture(Collections.singletonList(cell), "flats", byFile, pictures, maps)) textures++;
         for (Map.Entry<String, BufferedImage[]> made : maps.entrySet()) save(made.getValue(), new File(mod, made.getKey()));
+        java.nio.file.Files.write(new File(mod, DOOM_MAPS_STAMP).toPath(),
+                (DOOM_MAPS_RULES + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
         List<String> report = new ArrayList<String>();
         report.add(mod.getName() + ": maps for " + textures + " Doom textures in " + maps.size() + " sheets");
         return report;
@@ -369,16 +373,27 @@ final class MapMaker {
     }
 
     /**
-     * How a Doom texture glows, as the Brightmaps Plus pack for GZDoom marks them: 0 not at all, 1 where its
-     * lights are (screens, lamps, switches, exit signs), 2 all over (nukage, lava, slime, blood, fire). The
-     * large light flats that pack leaves dark, so that dark rooms stay dark, are left dark here too.
+     * How a Doom texture glows, much as the Brightmaps Plus pack for GZDoom marks them: 0 not at all, 1 where
+     * its lights are (lamps, light strips, switches, exit signs, the ceilings' light panels), 2 all over
+     * (nukage, lava, slime, blood, fire), 3 a computer's screens and readouts, whose glowing parts are dark
+     * blues, greens and reds as much as bright ones. The ceilings' light panels glow, unlike in that pack:
+     * Doom Delver puts a light under each (its moody lighting), so the panel is where that light comes from.
      */
     static int glowOf(String n) {
-        if (starts(n, "CEIL1_2", "CEIL1_3", "CEIL3_4", "CEIL3_6", "FLAT2", "FLAT17", "FLOOR1_7", "TLITE6_1", "TLITE6_5", "GRNLITE1")) return 0;
         if (starts(n, "NUKAGE", "LAVA", "SLIME", "BLOOD", "SFALL", "BFALL", "FIRELAV", "FIREBLU", "FIREMAG", "FIREWALL")) return 2;
-        if (starts(n, "COMP", "TEKLITE", "LITE", "EXITSIGN", "SW1", "SW2", "TLITE", "PLANET1", "SPACEW3", "RROCK0")) return 1;
+        if (starts(n, "COMPSTA", "COMPTALL", "COMPWERD", "COMPUTE", "COMPBLUE", "COMPOHSO", "COMP2", "SPACEW", "PLANET1",
+                "SW1COMP", "SW2COMP", "SW1CMT", "SW2CMT")) return 3;
+        if (starts(n, "COMP", "TEKLITE", "LITE", "EXITSIGN", "SW1", "SW2", "TLITE", "RROCK0", "CEIL1_2", "CEIL1_3",
+                "CEIL3_4", "CEIL3_6", "FLAT2", "FLAT17", "FLOOR1_7", "GRNLITE1")) return 1;
         return 0;
     }
+
+    /**
+     * Which rules Doom's maps were made by: maps made by older ones are made again (doomStale), as Doom Delver
+     * never touches a sheet it has made and so would never ask for that itself. Raise it when the rules change.
+     */
+    static final int DOOM_MAPS_RULES = 2;
+    static final String DOOM_MAPS_STAMP = "data/delverhd-doom-maps.txt";
 
     private static boolean starts(String n, String... prefixes) {
         for (String p : prefixes) if (n.startsWith(p)) return true;
@@ -500,7 +515,12 @@ final class MapMaker {
             return glow;
         }
         boolean[] bright = new boolean[count];
-        for (int i = 0; i < count; i++) bright[i] = there[i] && value[i] > 0.55f && (colourful[i] > 0.35f || value[i] > 0.8f);
+        // A screen's readouts are lit whatever their colour: plain dark blues and greens as much as white.
+        boolean screen = kind == 3;
+        for (int i = 0; i < count; i++) {
+            bright[i] = there[i] && (screen ? (colourful[i] > 0.45f && value[i] > 0.28f) || value[i] > 0.7f
+                    : value[i] > 0.55f && (colourful[i] > 0.35f || value[i] > 0.8f));
+        }
         float[] kept = new float[count];
         for (int y = 0; y < h; y++) {
             for (int x = 0; x < w; x++) {
@@ -512,7 +532,7 @@ final class MapMaker {
                         if ((dx != 0 || dy != 0) && bright[((y + dy + h) % h) * w + (x + dx + w) % w]) round++;
                     }
                 }
-                if (round >= 2) kept[i] = clamp((value[i] - 0.45f) * 2f);
+                if (round >= 2) kept[i] = screen ? clamp(0.45f + value[i]) : clamp((value[i] - 0.45f) * 2f);
             }
         }
         for (int y = 0; y < h; y++) {
