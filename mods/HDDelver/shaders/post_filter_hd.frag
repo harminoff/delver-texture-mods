@@ -1565,10 +1565,10 @@ void main() {
     float grime = c_grime * u_grime;
     if (grime > 0.0) {
         float before = dot(colour, vec3(0.299, 0.587, 0.114));
-        colour = pow(max(colour, 0.0), vec3(1.0 - 0.2 * grime)) + vec3(0.016, 0.014, 0.008) * grime;
+        colour = pow(max(colour, 0.0), vec3(1.0 - 0.1 * grime)) + vec3(0.012, 0.010, 0.006) * grime;
         float lum = dot(colour, vec3(0.299, 0.587, 0.114));
         float shade = 1.0 - smoothstep(0.05, 0.45, lum);
-        colour *= mix(vec3(1.0), mix(vec3(1.04, 0.98, 0.86), vec3(0.92, 0.97, 0.72), shade), grime);
+        colour *= mix(vec3(1.0), mix(vec3(1.02, 0.98, 0.9), vec3(0.95, 0.95, 0.82), shade), grime);
         colour = mix(colour, vec3(lum), 0.14 * grime);
         // Nothing that was bright gets brighter: the lift is for the dark.
         colour *= mix(1.0, min(1.0, (before + 0.06) / max(lum, 1e-3)), smoothstep(0.35, 0.8, before) * grime);
