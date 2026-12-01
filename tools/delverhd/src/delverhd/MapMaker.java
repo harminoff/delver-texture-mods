@@ -48,12 +48,12 @@ final class MapMaker {
     static final String DOOM_ART = "data/doomdelver-art.txt";
 
     /** How steep a texture's steepest parts are made: Delver's art, and Doom's (its light painted in). */
-    private static final float TILT = 0.11f, DOOM_TILT = 0.13f;
-    /**
-     * How much of Delver HD's depth scale a Doom texture's deepest parts use. Its light and dark are painted
-     * shading, and its lights are bright bars on dark: read at full depth those bulge out of the wall.
-     */
-    private static final float DOOM_DEPTH = 0.6f;
+    // Doom's are made to come out as Delver's own do, measured over the made maps (tilt at the 90th percentile
+    // about 0.095, mean depth about 0.22): with twice the pixels to a tile and its light painted in, the same
+    // settings left Doom's walls about a quarter less tilted and half as deep.
+    private static final float TILT = 0.11f, DOOM_TILT = 0.17f;
+    /** How much of Delver HD's depth scale a Doom texture's deepest parts use: all of it, as Delver's. */
+    private static final float DOOM_DEPTH = 1.0f;
     /**
      * How much smoother a Doom floor or ceiling (a flat) is than its picture says: enough for Delver HD to let
      * floors mirror the room, as it does where a floor has no maps. Without it Doom's floors read as rough
@@ -436,7 +436,7 @@ final class MapMaker {
         }
         float[] sorted = steep.clone();
         Arrays.sort(sorted);
-        float scale = Math.min(tilt / Math.max(sorted[(int) (count * 0.95f)], 1e-4f), 4f);
+        float scale = Math.min(tilt / Math.max(sorted[(int) (count * 0.95f)], 1e-4f), look != null ? 8f : 4f);
         if (look == Material.LIQUID) scale *= 0.5f;
 
         float[] differs = new float[count];
