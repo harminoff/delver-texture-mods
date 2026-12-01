@@ -107,6 +107,54 @@ final class Voxels {
     }
 
     /**
+     * A gun as first-person art draws it: seen from behind, so made solid the usual way it is a slab facing
+     * the eye. Here each pixel runs back from the picture's plane, the higher up the drawing the further (the
+     * hands and grip at the bottom are short, the sights and barrel at the top run longest), so the top and
+     * sides of the gun show as it recedes. extra is how far the top row runs beyond deep, in pixels; back is
+     * the way it runs (1 or -1 along the model's z).
+     */
+    static Mesh meshReceding(Picture picture, float unit, float originX, float originY, float deep, float extra, float back) {
+        int size = picture.size, top = size, bottom = -1;
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                if (!solid(picture, x, y)) continue;
+                top = Math.min(top, y);
+                bottom = Math.max(bottom, y);
+            }
+        }
+        if (bottom < 0) return null;
+        float[] runs = new float[size];
+        for (int y = 0; y < size; y++) {
+            float up = bottom == top ? 1f : (bottom - y) / (float) (bottom - top);
+            runs[y] = deep + extra * Math.max(0f, Math.min(1f, up));
+        }
+        FloatArray vertices = new FloatArray();
+        ShortArray indices = new ShortArray();
+        float pixel = unit / size, front = -pixel * deep * 0.5f * back;
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                if (!solid(picture, x, y)) continue;
+                float a0 = (x - originX) * pixel, a1 = a0 + pixel;
+                float y0 = (originY - y - 1) * pixel, y1 = y0 + pixel;
+                float u = (x + 0.5f) / size, v = (y + 0.5f) / size;
+                float end = front + pixel * runs[y] * back;
+                float d0 = Math.min(front, end), d1 = Math.max(front, end);
+                // A side shows where the picture ends, and above where the row over this one runs less far.
+                boolean aboveShorter = !solid(picture, x, y - 1) || runs[y - 1 < 0 ? 0 : y - 1] < runs[y];
+                boolean belowShorter = !solid(picture, x, y + 1) || runs[y + 1 >= size ? size - 1 : y + 1] < runs[y];
+                TorchModels.box(vertices, indices, 0, a0, a1, y0, y1, d0, d1, u, v,
+                        !solid(picture, x - 1, y), !solid(picture, x + 1, y), aboveShorter, belowShorter);
+            }
+        }
+        if (vertices.size == 0 || vertices.size / 8 > 32000) return null;
+        Mesh mesh = new Mesh(true, vertices.size / 8, indices.size,
+                VertexAttribute.Position(), VertexAttribute.Normal(), VertexAttribute.TexCoords(0));
+        mesh.setVertices(vertices.toArray());
+        mesh.setIndices(indices.toArray());
+        return mesh;
+    }
+
+    /**
      * Turns a model made from a picture (in the picture's plane) so that the long way of what is drawn in it
      * runs across: an arrow drawn corner to corner, as item pictures are, then lies straight. The long way is
      * found from the spread of the solid pixels; of its two ends, the one towards the picture's right stays

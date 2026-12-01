@@ -6,6 +6,7 @@ import com.badlogic.gdx.utils.Array;
 import com.interrupt.dungeoneer.Art;
 import com.interrupt.dungeoneer.entities.Entity;
 import com.interrupt.dungeoneer.entities.Item;
+import com.interrupt.dungeoneer.entities.items.Gun;
 import com.interrupt.dungeoneer.entities.Player;
 import com.interrupt.dungeoneer.entities.items.Decoration;
 import com.interrupt.dungeoneer.game.Game;
@@ -105,7 +106,7 @@ final class ItemModels {
             Item item = (Item) entity;
             repair(item);
             if (!item.isActive || hasOwnModel(item)) continue;
-            Made model = modelFor(item.getTextureAtlas(), item.tex, false);
+            Made model = modelFor(item.getTextureAtlas(), item.tex, false, false);
             if (model == null) continue;
             Swap swap = new Swap();
             swap.made = model;
@@ -202,7 +203,7 @@ final class ItemModels {
         repair(item);
         if (hasOwnModel(item)) return;
         int frame = player.handAnimation != null ? player.handAnimation.getTexOffset() : 0;
-        Made model = modelFor(item.getTextureAtlas(), item.getHeldTex() + frame, true);
+        Made model = modelFor(item.getTextureAtlas(), item.getHeldTex() + frame, true, item instanceof Gun);
         if (model == null) return;
         if (heldMesh == null) heldMesh = new HeldMesh(model.name, model.texture);
         heldMesh.meshFile = model.name;
@@ -217,6 +218,31 @@ final class ItemModels {
         putIn(item, swap, true);
         heldItem = item;
         held = swap;
+    }
+
+    /** For the dev tools: held guns are made again, with a new length and way back. */
+    void reshapeGuns(float length, float back) {
+        GUN_LENGTH = length;
+        GUN_BACK = back;
+        for (Iterator<String> each = made.keySet().iterator(); each.hasNext(); ) if (each.next().endsWith("/gun")) each.remove();
+    }
+
+    /** For the dev tools: what the hand holds and what holdIn would make of it. */
+    String describeHand(boolean heldOn) {
+        Player player = Game.instance != null ? Game.instance.player : null;
+        Item item = player != null ? player.GetHeldItem() : null;
+        if (item == null) return "{\"held\":null}";
+        TextureAtlas atlas = item.getTextureAtlas();
+        int frame = player.handAnimation != null ? player.handAnimation.getTexOffset() : 0;
+        Made model = hasOwnModel(item) ? null : modelFor(atlas, item.getHeldTex() + frame, true, item instanceof Gun);
+        return "{\"held\":" + DevTools.quote(item.name) + ",\"class\":" + DevTools.quote(item.getClass().getName())
+                + ",\"heldOn\":" + heldOn + ",\"failed\":" + failed
+                + ",\"atlas\":" + DevTools.quote(atlas == null ? "none" : atlas.name + " " + atlas.filename + " cols " + atlas.columns)
+                + ",\"heldTex\":" + item.getHeldTex() + ",\"frame\":" + frame
+                + ",\"ownModel\":" + hasOwnModel(item) + ",\"meshFile\":" + DevTools.quote(String.valueOf(item.meshFile))
+                + ",\"viewMeshFile\":" + DevTools.quote(String.valueOf(item.viewMeshFile))
+                + ",\"drawable\":" + DevTools.quote(item.drawable == null ? "none" : item.drawable.getClass().getName())
+                + ",\"model\":" + (model != null) + ",\"heldNow\":" + (held != null && held.in) + ",\"gunLength\":" + GUN_LENGTH + "}";
     }
 
     /** Puts a model in, keeping what is to be put back. */
@@ -262,9 +288,12 @@ final class ItemModels {
      * A picture made solid: for an item lying about, standing on the foot of its picture as the game
      * stands the picture; for one in the hand, round the middle of its picture as the game holds it.
      */
-    private Made modelFor(TextureAtlas atlas, int tex, boolean inHand) {
+    /** How far a held gun's top runs back, in parts of its picture's size, and which way back is. */
+    static float GUN_LENGTH = 0.3f, GUN_BACK = -1f;
+
+    private Made modelFor(TextureAtlas atlas, int tex, boolean inHand, boolean gun) {
         if (atlas == null || atlas.filename == null || atlas.filename.isEmpty()) return null;
-        String key = atlas.name + "/" + tex + (inHand ? "/hand" : "");
+        String key = atlas.name + "/" + tex + (inHand ? "/hand" : "") + (gun ? "/gun" : "");
         if (made.containsKey(key)) return made.get(key);
         Made model = null;
         Pixmap sheet = Art.loadPixmap(atlas.filename);
@@ -274,7 +303,10 @@ final class ItemModels {
                 String textureName = "hd-item/" + atlas.name + "/" + tex;
                 Voxels.ensureTexture(picture, textureName);
                 Mesh mesh;
-                if (inHand) {
+                if (inHand && gun) {
+                    // First-person gun art is drawn from behind: it runs away from the eye (see meshReceding).
+                    mesh = Voxels.meshReceding(picture, 1f, picture.size * 0.5f, picture.size * 0.5f, 2f, picture.size * GUN_LENGTH, GUN_BACK);
+                } else if (inHand) {
                     mesh = Voxels.mesh(picture, 1f, picture.size * 0.5f, picture.size * 0.5f, 1f);
                 } else {
                     // The game draws the picture with the middle of its cell at the item's height less the

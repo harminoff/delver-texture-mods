@@ -2214,6 +2214,16 @@ public final class Main implements Runnable {
     private final float[] burstColour = new float[ProjectileModels.BURSTS * 3];
     private final float[] burstSeen = new float[ProjectileModels.BURSTS * 4];
     private final ItemModels itemModels = new ItemModels();
+
+    /** For the dev tools: held guns made again with a new length and way back. */
+    void reshapeGuns(float length, float back) {
+        itemModels.reshapeGuns(length, back);
+    }
+
+    /** For the dev tools: what the hand holds and whether it can be a solid model. */
+    String handReport() {
+        return itemModels.describeHand(tuned("c_solidHeld", 1f) > 0.5f);
+    }
     private long solidFrame = -1;
 
     /**
