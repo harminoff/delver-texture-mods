@@ -1822,11 +1822,19 @@ public final class Main implements Runnable {
         return (float) HALO_NOISE.getHeight(light.x + light.hashCode() * 0.1F, GlRenderer.time * 2.5F);
     }
 
+    /**
+     * The id a level gives a light that only fills: light with no source of its own, as Doom Delver's
+     * stand-ins for Doom's sector brightness are. The game bakes it in as any light; here it is left out of
+     * the few nearest lights that shadows, relief and shine come from, which are kept for lights that come
+     * from somewhere (lamps, light panels, torches).
+     */
+    static final String FILL_ID = "hd-fill";
+
     private void collectLights(com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Entity> entities) {
         if (entities == null) return;
         for (int i = 0; i < entities.size; i++) {
             com.interrupt.dungeoneer.entities.Entity entity = entities.get(i);
-            if (entity instanceof Light && !((Light) entity).invertLight) levelLights.add((Light) entity);
+            if (entity instanceof Light && !((Light) entity).invertLight && !FILL_ID.equals(entity.id)) levelLights.add((Light) entity);
             if (entity instanceof com.interrupt.dungeoneer.entities.Torch || entity instanceof com.interrupt.dungeoneer.entities.Fire) flames.add(entity);
         }
     }
