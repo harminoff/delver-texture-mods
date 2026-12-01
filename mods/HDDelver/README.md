@@ -324,6 +324,12 @@ Minecraft packs, work alongside it.
 - Doom's glowing things light what is round them in their own colour, as Delver's torches do: torches and
   burning barrels with a flicker, floor and tech lamps steadily, and the barrels of slime and the evil eye
   with a slow green pulse (`c_thingLight`). They share the moving lights lava gives, the nearest first.
+- Delver HD builds on Doom Delver rather than beside it: Doom Delver lights its lamps (`hd-lamp`) and lava
+  (`hd-lava`) itself, so that it is whole alone, and where Delver HD lights the same things its own way it
+  takes those lights over. They are left out of the level's baked light (made again as the level starts)
+  and out of what relief and shine follow; the lights themselves are untouched, so saves are as without it.
+  Where the game's own moving lights would fill every slot (Doom Delver's flickering rooms), its furthest
+  give way so that at least four are left for lava and Doom's glowing things.
 - Doom's upright round things are solid (`c_solidPots`, as pots): columns, floor and tech lamps, torches,
   candles and burning barrels are spun round from their pictures. A lamp's light glows in it; a fire's flame
   is left out of the shape and burns on top of it as a living flame. Candelabras, trees and bodies stay flat.

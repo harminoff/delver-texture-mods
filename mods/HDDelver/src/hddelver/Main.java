@@ -227,6 +227,8 @@ public final class Main implements Runnable {
                 doomFlames.solidRound(tuned("c_solidPots", 1f) > 0.5f);
                 doomFlames.tick(GameManager.renderer.loadedLevel, tuned("c_fireFlames", 1f) > 0f && tuned("c_torchFlames", 1f) > 0f);
                 Prof.mark("doomFlames.tick");
+                doomFlames.takeOverLights(GameManager.renderer.loadedLevel, tuned("c_thingLight", 1f) > 0f, tuned("c_lavaLight", 1f) > 0f);
+                Prof.mark("doomFlames.takeOverLights");
                 grassModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidPlants", 1f) > 0.5f);
                 Prof.mark("grassModels.tick");
                 smokePuffs.tick(GameManager.renderer.loadedLevel, tuned("c_puffs", 1f) > 0.5f);
@@ -774,6 +776,8 @@ public final class Main implements Runnable {
     private final Vector3 lavaWork = new Vector3();
     /** How many lights of their own lava and Doom's glowing things may add, at most, past the game's. */
     private static final int LIGHT_PICKS = 16;
+    /** How many moving lights the game's own leave for lava and Doom's glowing things, at least, when they need them. */
+    private static final int HD_RESERVE = 4;
     private final int[] lavaPicked = new int[LIGHT_PICKS];
     private final float[] lightChoices = new float[8 * 256];
     /** Beyond this many tiles from the eye lava gives no light here. */
@@ -806,8 +810,7 @@ public final class Main implements Runnable {
             // What was written here last frame, past the game's own lights, goes.
             for (int i = game * 4; i < slots * 4; i++) colours[i] = 0f;
             float strength = tuned("c_lavaLight", 1f), things = tuned("c_thingLight", 1f);
-            int room = Math.min(slots - game, LIGHT_PICKS);
-            if (room <= 0) return;
+            if (slots - game <= 0 && slots <= HD_RESERVE) return;
 
             // What could shine: lava's patches and Doom's glowing things, eight numbers each (across, up,
             // along, red, green, blue, reach in tiles, distance from the eye).
@@ -844,6 +847,34 @@ public final class Main implements Runnable {
             }
             if (used == 0) return;
 
+            // The game fills the slots with its own moving lights first. A level with many of them (Doom
+            // Delver's flickering rooms) could leave none for these: the game's furthest give way, so that at
+            // least HD_RESERVE are left, the nearest of the game's kept and the rest moved up behind them.
+            boolean trimmed = false;
+            int wantRoom = Math.min(HD_RESERVE, used / 8);
+            if (slots - game < wantRoom) {
+                int keep = slots - wantRoom;
+                Integer[] order = new Integer[game];
+                final float[] far = new float[game];
+                for (int i = 0; i < game; i++) {
+                    order[i] = i;
+                    far[i] = places[i * 3] * places[i * 3] + places[i * 3 + 1] * places[i * 3 + 1] + places[i * 3 + 2] * places[i * 3 + 2];
+                }
+                java.util.Arrays.sort(order, (a, b) -> Float.compare(far[a], far[b]));
+                float[] keptAt = new float[keep * 3], keptColour = new float[keep * 4];
+                for (int k = 0; k < keep; k++) {
+                    System.arraycopy(places, order[k] * 3, keptAt, k * 3, 3);
+                    System.arraycopy(colours, order[k] * 4, keptColour, k * 4, 4);
+                }
+                System.arraycopy(keptAt, 0, places, 0, keep * 3);
+                System.arraycopy(keptColour, 0, colours, 0, keep * 4);
+                for (int i = keep * 4; i < slots * 4; i++) colours[i] = 0f;
+                game = keep;
+                trimmed = true;
+            }
+            int room = Math.min(slots - game, LIGHT_PICKS);
+            if (room <= 0) return;
+
             // The nearest, and how far off the first one left out is, so that those near the end of the
             // list fade as they go instead of going out at a stroke.
             int picked = 0;
@@ -875,7 +906,7 @@ public final class Main implements Runnable {
                 colours[slot * 4 + 3] = lightChoices[c + 6] * 0.3333f;   // as the game gives a light's range
             }
             if (picked > 0) {
-                GlRenderer.usedLights = Math.max(GlRenderer.usedLights, game + picked);
+                GlRenderer.usedLights = trimmed ? game + picked : Math.max(GlRenderer.usedLights, game + picked);
                 if (!lavaAnnounced && lava > 0) {
                     lavaAnnounced = true;
                     System.out.println("[Delver HD] lava gives light (" + lavaPatches.size / 4 + " patches in this level)");
@@ -1865,7 +1896,9 @@ public final class Main implements Runnable {
         if (entities == null) return;
         for (int i = 0; i < entities.size; i++) {
             com.interrupt.dungeoneer.entities.Entity entity = entities.get(i);
-            if (entity instanceof Light && !((Light) entity).invertLight && !FILL_ID.equals(entity.id)) levelLights.add((Light) entity);
+            // Doom Delver's lights for lamps and lava that Delver HD lights in its own way are not followed either.
+            if (entity instanceof Light && !((Light) entity).invertLight && !FILL_ID.equals(entity.id)
+                    && !doomFlames.silenced((Light) entity)) levelLights.add((Light) entity);
             if (entity instanceof com.interrupt.dungeoneer.entities.Torch || entity instanceof com.interrupt.dungeoneer.entities.Fire) flames.add(entity);
         }
     }

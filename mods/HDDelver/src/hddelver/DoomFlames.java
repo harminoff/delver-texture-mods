@@ -278,6 +278,78 @@ final class DoomFlames {
         return used;
     }
 
+    // ---- Taking over Doom Delver's own lights ---------------------------------------------------------
+
+    /**
+     * Doom Delver lights Doom's lamps, torches and candelabras itself (a Light tagged "hd-lamp" on each), and
+     * its lava ("hd-lava"), so that it is whole without Delver HD. Where Delver HD lights the same thing in its
+     * own way (above, and lava in Main), both together would light it twice: Delver HD takes those lights over.
+     * They are left out of the level's baked light (made again, and the walls with it), and out of the lights
+     * relief and shine follow (Main.collectLights). The lights themselves are not touched, so nothing of this
+     * is saved, and without Delver HD they light as before.
+     */
+    static final String LAMP_ID = "hd-lamp", LAVA_ID = "hd-lava";
+    private final java.util.Set<com.interrupt.dungeoneer.entities.Light> silenced =
+            java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<com.interrupt.dungeoneer.entities.Light, Boolean>());
+    private Level silencedLevel;
+    private String silencedFor = "";
+
+    /** Whether Delver HD has taken this light over (it is left out of what relief and shine follow). */
+    boolean silenced(com.interrupt.dungeoneer.entities.Light light) {
+        return silenced.contains(light);
+    }
+
+    /**
+     * Called once a frame after tick: takes over Doom Delver's lamp lights for the things Delver HD lights
+     * (when things is on), and its lava lights (when lava is), baking the level's light again when that
+     * changes. Nothing happens in a level with no such lights.
+     */
+    void takeOverLights(Level level, boolean things, boolean lava) {
+        if (failed || level == null) return;
+        String wanted = things + "/" + lava;
+        if (level == silencedLevel && wanted.equals(silencedFor)) return;
+        boolean first = level != silencedLevel;
+        silencedLevel = level;
+        silencedFor = wanted;
+        java.util.Set<com.interrupt.dungeoneer.entities.Light> now =
+                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<com.interrupt.dungeoneer.entities.Light, Boolean>());
+        List<Array<Entity>> lists = new ArrayList<Array<Entity>>();
+        lists.add(level.entities);
+        lists.add(level.non_collidable_entities);
+        lists.add(level.static_entities);
+        for (Array<Entity> list : lists) {
+            if (list == null) continue;
+            for (int i = 0; i < list.size; i++) {
+                Entity e = list.get(i);
+                if (!(e instanceof com.interrupt.dungeoneer.entities.Light) || !e.isActive) continue;
+                if (lava && LAVA_ID.equals(e.id)) now.add((com.interrupt.dungeoneer.entities.Light) e);
+                else if (things && LAMP_ID.equals(e.id) && lights(e.x, e.y)) now.add((com.interrupt.dungeoneer.entities.Light) e);
+            }
+        }
+        // A new level with none to take over: its light is the game's own, as baked; nothing to do.
+        if (first && now.isEmpty() && silenced.isEmpty()) return;
+        silenced.clear();
+        silenced.addAll(now);
+        try {
+            for (com.interrupt.dungeoneer.entities.Light l : silenced) l.isActive = false;
+            level.updateLights(Level.Source.LEVEL_START);
+        } finally {
+            for (com.interrupt.dungeoneer.entities.Light l : silenced) l.isActive = true;
+        }
+        com.interrupt.dungeoneer.gfx.GlRenderer renderer = com.interrupt.dungeoneer.GameManager.renderer;
+        if (renderer != null) renderer.refreshChunksNear(level.width * 0.5f, level.height * 0.5f, Math.max(level.width, level.height));
+        System.out.println("[Delver HD] took over " + silenced.size() + " of Doom Delver's lamp and lava lights");
+    }
+
+    /** Whether one of Doom's things Delver HD gives light to stands at a place (where Doom Delver put its light). */
+    private boolean lights(float x, float y) {
+        for (int i = 0; i < glowing.size; i++) {
+            Entity thing = glowing.get(i);
+            if (Math.abs(thing.x - x) < 0.6f && Math.abs(thing.y - y) < 0.6f) return true;
+        }
+        return false;
+    }
+
     /** Doom's lamps: lit by electricity, their light is part of them, with no flame to burn above it. */
     private static boolean isLamp(String name) {
         return name.startsWith("COLU") || name.startsWith("TLMP") || name.startsWith("TLP2");
