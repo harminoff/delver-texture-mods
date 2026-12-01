@@ -124,7 +124,7 @@ const float c_film = 0.65;        // how much of the film-like curve to apply
 const float c_exposure = 1.45;    // brightness going into that curve
 const float c_colour = 1.14;      // 1 leaves colour as it is
 const float c_corners = 0.30;     // how much darker the corners get
-const float c_grime = 1.0;        // Doom's levels (with Doom Delver): darkness that shows dirt rather than black, olive-brown shadows, worn colour and a little film grain; 0 grades them as Delver's own
+const float c_grime = 1.0;        // Doom's levels (with Doom Delver): darkness that shows dirt rather than black, olive-brown shadows and worn colour; 0 grades them as Delver's own
 const float c_occlusion = 3.2;    // shade where surfaces meet (needs the code half)
 const float c_occlusionReach = 0.9;
 const float c_temporal = 1.0;     // 1 keeps shade and shadow from frame to frame and blends them, so they are smoother and steadier; 0 works them out afresh each frame; read by the code half
@@ -1582,13 +1582,6 @@ void main() {
 
     vec2 fromCentre = v_texCoords - 0.5;
     colour *= 1.0 - (c_corners + 0.12 * grime) * smoothstep(0.35, 0.85, length(fromCentre) * 1.15);
-    if (grime > 0.0) {
-        // Film grain, coarser than a pixel and new each frame, most in the dark.
-        vec2 cell = floor(v_texCoords * u_resolution / 1.5);
-        float n = fract(sin(dot(cell + floor(u_clock * 24.0) * vec2(7.13, 3.71), vec2(12.9898, 78.233))) * 43758.5453);
-        float lum = dot(colour, vec3(0.299, 0.587, 0.114));
-        colour += (n - 0.5) * 0.05 * grime * (1.0 - smoothstep(0.1, 0.7, lum));
-    }
 
     colour += (pattern(v_texCoords * u_resolution) - 0.5) / 255.0;
 
