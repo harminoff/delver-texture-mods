@@ -298,10 +298,22 @@ void main() {
     // straight on (stone about 4%), and from 230 up a metal, which mirrors its own colour. Rough stone
     // then has a faint, broad sheen and polished metal a small bright glint.
     vec4 shineMap = mapped > 0.5 ? texture2D(u_shineMap, uv) : vec4(0.0);
+    // A texture with no maps (in practice the mod's own models: items lying about, Doom's round things, the
+    // gun in the hand) guesses what it is made of from its colour: a bright grey with little colour is steel,
+    // a warm yellow gold or brass; the rest (cloth, skin, wood, paint) is matte.
+    float guessed = 0.0;
+    if (mapped < 0.5) {
+        vec3 c = tex_Color.rgb;
+        float most = max(c.r, max(c.g, c.b)), least = min(c.r, min(c.g, c.b));
+        float colourful = (most - least) / max(most, 0.001);
+        float steel = smoothstep(0.42, 0.62, most) * (1.0 - smoothstep(0.08, 0.2, colourful));
+        float gold = smoothstep(0.4, 0.6, c.r) * step(c.b, c.g * 0.7) * step(c.g, c.r) * smoothstep(0.3, 0.45, c.g);
+        guessed = max(steel, gold);
+    }
     float rough = (1.0 - shineMap.r) * (1.0 - shineMap.r);
     float spread = max(rough * rough, 0.001);
-    float gloss = mix(c_gloss, clamp(2.0 / spread - 2.0, 1.0, 2000.0), mapped);
-    float metal = mapped * smoothstep(0.85, 0.92, shineMap.g);
+    float gloss = mix(mix(c_gloss * 0.5, c_gloss * 2.5, guessed), clamp(2.0 / spread - 2.0, 1.0, 2000.0), mapped);
+    float metal = mapped * smoothstep(0.85, 0.92, shineMap.g) + (1.0 - mapped) * guessed;
     float mirrors = mix(max(shineMap.g, 0.02), 1.0, metal);
     mirrors += (1.0 - mirrors) * pow(1.0 - max(dot(normal, toEye), 0.0), 5.0) * shineMap.r * shineMap.r;
     float mapShine = mirrors * (gloss + 2.0) / 8.0 * 4.0;
@@ -419,7 +431,7 @@ void main() {
 
     // Bright and colourful surfaces (gold, wet stone, metal) shine most, in something of their own colour.
     float lum = dot(tex_Color.rgb, vec3(0.299, 0.587, 0.114));
-    float shines = mix(0.25 + 0.75 * lum, mapShine, mapped);
+    float shines = mix(mix(0.15 + 0.3 * lum, 1.6, guessed), mapShine, mapped);
     color.rgb += shine * c_shine * shines * mix(vec3(1.0), tex_Color.rgb, mix(0.5, 1.0, metal)) * tex_Color.a;
     // Parts the pack marks as giving light of their own.
     color.rgb += tex_Color.rgb * shineMap.b * mapped * c_mapGlow;

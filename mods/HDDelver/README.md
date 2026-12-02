@@ -336,6 +336,9 @@ Minecraft packs, work alongside it.
   muzzle flash, and leave a puff too small to see across a room. A bright tracer races from the muzzle to
   where the shot hit, with a flash at the muzzle and hot sparks thrown back from the hit. (Dev only:
   `HDDELVER_SLOW_SHOTS=10` makes them last ten times longer, to photograph.)
+- Monsters, pickups and the mod's own models shine by what they are made of, guessed from their colour:
+  bright grey steel and warm gold or brass glint small and bright in their own colour where a light catches
+  them; skin, cloth and wood stay nearly matte (`c_spriteShine` in `sprite.frag`).
 - Doom's upright round things are solid (`c_solidPots`, as pots): columns, floor and tech lamps, torches,
   candles and burning barrels are spun round from their pictures. A lamp's light glows in it; a fire's flame
   is left out of the shape and burns on top of it as a living flame. Candelabras, trees and bodies stay flat.
