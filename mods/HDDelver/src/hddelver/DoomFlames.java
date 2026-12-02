@@ -201,6 +201,36 @@ final class DoomFlames {
             "COLU", "TLMP", "TLP2", "TRED", "TBLU", "TGRN", "SMRT", "SMBT", "SMGT", "CAND", "FCAN", "ELEC",
             "COL1", "COL2", "COL3", "COL4", "COL5", "COL6"));
 
+    /**
+     * Doom Delver's sheets as the game has them loaded, three numbers each into out as the game tells its
+     * sprite shaders a sheet (one over its width, one over its height, its pictures across), for the
+     * full-bright pictures' shader to leave still: Doom's lamps are full-bright, and their gold and wax
+     * would sway as fire there. A sheet of the game's or another mod's the same in all three would be taken
+     * for it, so one like that is left out (its flames keep swaying). Returns how many there are.
+     */
+    static int stillSheets(float[] out) {
+        com.badlogic.gdx.utils.ArrayMap<String, TextureAtlas> all = TextureAtlas.cachedAtlases;
+        int count = 0;
+        for (int i = 0; i < all.size && count * 3 + 3 <= out.length; i++) {
+            TextureAtlas sheet = all.getValueAt(i);
+            if (sheet == null || sheet.texture == null || sheet.name == null || !sheet.name.startsWith("doomdelver_")) continue;
+            float w = 1f / sheet.texture.getWidth(), h = 1f / sheet.texture.getHeight();
+            boolean alike = false;
+            for (int k = 0; k < all.size && !alike; k++) {
+                TextureAtlas other = all.getValueAt(k);
+                alike = other != null && other.texture != null && other.name != null && !other.name.startsWith("doomdelver_")
+                        && other.columns == sheet.columns && other.texture.getWidth() == sheet.texture.getWidth()
+                        && other.texture.getHeight() == sheet.texture.getHeight();
+            }
+            if (alike) continue;
+            out[count * 3] = w;
+            out[count * 3 + 1] = h;
+            out[count * 3 + 2] = sheet.columns;
+            count++;
+        }
+        return count;
+    }
+
     /** Whether a picture in Doom Delver's sheets is one of Doom's round things. */
     boolean isRound(String atlasName, int tex) {
         String name = names.get(atlasName + "/" + tex);

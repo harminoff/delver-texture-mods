@@ -3,6 +3,10 @@
 // Delver's flames are still pictures that swap between a few frames. Here the fire-coloured part of a
 // picture sways and licks upward all the time, more towards its top, and its brightness wavers. What
 // isn't fire-coloured (a torch's handle, a potion) stays exactly where it is.
+//
+// Doom's pictures, as Doom Delver brings them in, are left still: Doom draws its lamps full-bright, and a
+// candelabra's gold or a candle's wax is as yellow as fire, so it swayed as a second, wavering copy over
+// the still one. Their flames are the HD filter's living ones (DoomFlames) instead.
 #ifdef GL_ES
 precision mediump float;
 #endif
@@ -15,6 +19,22 @@ uniform float u_time;
 uniform float u_tex_width;
 uniform float u_tex_height;
 uniform int u_sprite_columns;
+
+// From the code half: Doom Delver's sheets, each as one over its width and height and its pictures across
+// (as the game gives them above), to leave still. None without the code half.
+uniform vec3 u_stillSheets[8];
+uniform float u_stillCount;
+
+// Whether the sheet being drawn from is one of those.
+bool stillSheet() {
+    for (int i = 0; i < 8; i++) {
+        if (float(i) >= u_stillCount) break;
+        vec3 sheet = u_stillSheets[i];
+        if (abs(sheet.x - u_tex_width) <= sheet.x * 0.001 && abs(sheet.y - u_tex_height) <= sheet.y * 0.001
+                && abs(sheet.z - float(u_sprite_columns)) < 0.5) return true;
+    }
+    return false;
+}
 
 varying vec4 v_color;
 varying vec2 v_texCoords;
@@ -33,7 +53,7 @@ void main() {
     vec4 here = texture2D(u_texture, v_texCoords);
     vec4 texel = here;
 
-    if (c_flames > 0.0 && u_sprite_columns > 0 && u_tex_width > 0.0 && u_tex_height > 0.0) {
+    if (c_flames > 0.0 && u_sprite_columns > 0 && u_tex_width > 0.0 && u_tex_height > 0.0 && !stillSheet()) {
         // Which picture of the sheet this is, and where in it (0 to 1, with 0 at the top).
         vec2 cells = vec2(float(u_sprite_columns), float(u_sprite_columns) * u_tex_width / u_tex_height);
         vec2 cell = floor(v_texCoords * cells);
