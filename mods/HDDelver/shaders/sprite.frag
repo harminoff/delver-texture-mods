@@ -50,7 +50,8 @@ const float c_spriteSmooth = 1.0;  // how smooth monsters and items are: stepped
 // graded with the rest (on walls and floors they keep their own colour).
 const float c_lightColour = 1.0;
 const float c_lightContrast = 1.0;
-const float c_highlights = 1.0;   // how softly light past full brightness rolls off, so stone by a torch keeps its detail; 0 cuts it off as the game does
+const float c_highlights = 1.0;
+const float c_spriteShine = 0.8;  // how brightly metal on a monster or a picture (armour, guns, brass, steel) glints where a light catches it; skin and cloth a little; 0 is none   // how softly light past full brightness rolls off, so stone by a torch keeps its detail; 0 cuts it off as the game does
 
 // The light, with the colour and contrast chosen above.
 // How light past full brightness is rolled off: unchanged up to 0.8, then easing towards 1.
@@ -150,6 +151,17 @@ void main() {
             float total = 0.0;
             float shaped = 0.0;
             vec3 rim = vec3(0.0);
+            vec3 glint = vec3(0.0);
+            // What the picture is made of, guessed from its colour as the world shader does for models:
+            // bright grey steel and warm gold glint small and bright in their own colour; the rest is matte.
+            vec3 c = texel.rgb;
+            float most = max(c.r, max(c.g, c.b)), least = min(c.r, min(c.g, c.b));
+            float colourful = (most - least) / max(most, 0.001);
+            float steel = smoothstep(0.42, 0.62, most) * (1.0 - smoothstep(0.08, 0.2, colourful));
+            float gold = smoothstep(0.4, 0.6, c.r) * step(c.b, c.g * 0.7) * step(c.g, c.r) * smoothstep(0.3, 0.45, c.g);
+            float metal = max(steel, gold);
+            float gloss = mix(10.0, 60.0, metal);
+            float strength = mix(0.12, 1.0, metal);
             for (int i = 0; i < 8; i++) {
                 if (float(i) < u_FixedCount) {
                     vec3 toTorch = u_FixedAt[i] - v_place;
@@ -168,6 +180,10 @@ void main() {
                     float towards = max(dot(normalize(-slope + vec2(0.0001)), light.xy / max(aside, 0.0001)), 0.0);
                     towards = mix(1.0, towards, smoothstep(0.15, 0.7, aside));
                     rim += min(u_FixedColour[i].rgb, vec3(1.0)) * share * behind * towards * edge;
+                    // The glint: where the surface faces halfway between the light and the eye (straight out).
+                    vec3 halfway = normalize(light + vec3(0.0, 0.0, 1.0));
+                    float spec = pow(max(dot(facing, halfway), 0.0), gloss) * (gloss + 2.0) / 8.0;
+                    glint += min(u_FixedColour[i].rgb, vec3(1.0)) * share * spec * max(light.z, 0.0);
                 }
             }
             float known = clamp(total * 6.0, 0.0, 1.0);
@@ -178,6 +194,9 @@ void main() {
             // raw brightness, and takes half its colour from the light and half from the picture.
             rim /= max(total, 0.25);
             color.rgb += mix(texel.rgb, vec3(1.0), 0.5) * min(rim, vec3(1.0)) * c_rim * lit;
+            // Metal mirrors in its own colour, the rest in the light's.
+            glint /= max(total, 0.25);
+            color.rgb += mix(vec3(1.0), texel.rgb * 1.4, metal * 0.7) * min(glint, vec3(1.5)) * strength * c_spriteShine * lit * texel.a;
         }
     }
 
