@@ -321,6 +321,10 @@ Minecraft packs, work alongside it.
 - Doom's torches, candles, candelabras, burning barrels and floor lamps burn with the living flames
   (`c_torchFlames`, `c_fireFlames`), blue and green for Doom's blue and green torches. The flames are found
   in the pictures themselves, named in Doom Delver's `data/doomdelver-art.txt` (`DoomFlames`).
+  The pictures themselves stay still: Doom draws its lamps full-bright, and the full-bright shader's sway
+  took a candelabra's gold or a candle's wax for fire, drawing a wavering second copy over the still one.
+  The code half tells that shader Doom Delver's sheets (`u_stillSheets`), which it leaves alone; without
+  the code half they sway as before.
 - Doom's glowing things light what is round them in their own colour, as Delver's torches do: torches and
   burning barrels with a flicker, floor and tech lamps steadily, and the barrels of slime and the evil eye
   with a slow green pulse (`c_thingLight`). They share the moving lights lava gives, the nearest first.

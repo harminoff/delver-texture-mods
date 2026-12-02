@@ -1910,6 +1910,9 @@ public final class Main implements Runnable {
             watchSprites(sprites);
             tellFixedLights(sprites.shader);
         }
+        // Torches, fires and Doom's lamps: Doom's are left still (see sprite-fullbrite.frag).
+        ShaderInfo bright = ShaderManager.getShaderManager().getCompiledShader("sprite-fullbrite");
+        if (bright != null) tellStillSheets(bright.shader);
         if (!lightsAnnounced && fixedCount > 0) {
             lightsAnnounced = true;
             System.out.println("[Delver HD] relief and shine follow the level's fixed lights (" + levelLights.size + " in this level)");
@@ -1945,6 +1948,18 @@ public final class Main implements Runnable {
                     && !doomFlames.silenced((Light) entity)) levelLights.add((Light) entity);
             if (entity instanceof com.interrupt.dungeoneer.entities.Torch || entity instanceof com.interrupt.dungeoneer.entities.Fire) flames.add(entity);
         }
+    }
+
+    /** Doom Delver's sheets, which the full-bright pictures' shader leaves still: as many as it takes. */
+    private final float[] stillSheets = new float[8 * 3];
+
+    private void tellStillSheets(ShaderProgram shader) {
+        if (shader == null || !shader.isCompiled() || !shader.hasUniform("u_stillCount")) return;
+        int count = DoomFlames.stillSheets(stillSheets);
+        WorldProgram.beginQuietly(shader);
+        shader.setUniformf("u_stillCount", (float) count);
+        if (count > 0) shader.setUniform3fv("u_stillSheets", stillSheets, 0, stillSheets.length);
+        shader.end();
     }
 
     private void tellFixedLights(ShaderProgram shader) {
