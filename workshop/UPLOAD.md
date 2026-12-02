@@ -68,6 +68,9 @@ and started the game; the mod put saved settings back into its shaders as the ga
 
 ## Updating later
 
-1. Commit, then `.\tools\package-workshop.ps1`.
+1. Add the update at the top of `CHANGELOG.md` and write it for Steam in `workshop\changenotes.txt`. Commit,
+   then run `.\tools\package-workshop.ps1`. The package includes the changelog as `CHANGELOG.txt`.
 2. DelvEdit > Mods > Upload Mod to Workshop > pick `dist\Workshop\HDDelver` > **Update Mod**.
-3. Players need do nothing: their next start from Steam picks it up.
+3. On the item's **Change Notes** page, edit the new entry ("Mod Changed!") and paste in
+   `workshop\changenotes.txt`. If `workshop\description.txt` changed, paste it as the description too.
+4. Players need do nothing: their next start from Steam picks it up.
