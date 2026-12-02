@@ -13,6 +13,20 @@ Light, shadow, water, lava and solid things for Delver, and your favourite Minec
 [*][b]Every effect adjustable[/b] in a settings app, Simple or Expert, with ready-made configs (Full, Balanced, Performance, Natural, Cinematic, Moody, Subtle) and your own to save and share.
 [/list]
 
+[h2]With Doom Delver[/h2]
+
+Delver HD works with [b]Doom Delver[/b], which brings Doom's maps, monsters and guns into Delver. Doom's levels are lit and graded the same way, only a little grimier:
+[list]
+[*]Lamps, torches and barrels light the room around them, and slime barrels glow green.
+[*]Screens and light panels glow.
+[*]Doom's textures get relief and shine.
+[*]Its lamps, columns and barrels are solid.
+[*]Slime bubbles, and blood lies dark and glossy.
+[*]Shots fly as visible tracers.
+[/list]
+
+Each mod works alone. With both, Delver HD builds on Doom Delver's lighting instead of doubling it.
+
 [h2]Getting started[/h2]
 
 [b]Shaders only (nothing to install):[/b] in Delver, [i]Options > Graphics > Post Filter: HD[/i]. That gives the filter, water, lava and lighting.

@@ -1,0 +1,22 @@
+[b]Delver HD now works with Doom Delver[/b], which brings Doom's maps, monsters and guns into Delver. Each mod works alone; with both, Delver HD builds on Doom Delver's lighting instead of doubling it.
+
+[b]With Doom Delver[/b]
+[list]
+[*]Doom's levels are lit and graded like Delver HD, a little grimier. Lamps, torches, candles and burning barrels light the room around them, and slime barrels glow green.
+[*]Shadows fall from real light sources (panels, lamps, glowing liquids, the sky).
+[*]Doom Delver's lamp and lava lights are taken over, not doubled, so rooms aren't too bright.
+[*]Screens and ceiling light panels glow.
+[*]Relief and shine for Doom's textures, made when the game starts (newly imported maps too).
+[*]Columns, lamps, torches, candles and burning barrels are solid, with living flames. Lamps stand on the floor.
+[*]Slime glows and bubbles; blood lies dark and glossy (new setting: Water > Slime and blood).
+[*]Shots are visible: tracers, a muzzle flash and sparks where they hit. A gun in your hand has depth, and guns, wands and bows fire from the hand.
+[*]Monsters catch the light of Doom's lamps.
+[/list]
+
+[b]For every game[/b]
+[list]
+[*]Monsters, pickups and models shine by their material: steel and gold glint in the light.
+[*]The game's hard-edged halos round lights are off by default ("The game's halos round lights" brings them back).
+[*]Far-off thin things go soft in the depth of field instead of doubling.
+[*]Sparks settle on the floor.
+[/list]
