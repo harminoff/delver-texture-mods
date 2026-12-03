@@ -257,6 +257,7 @@ public final class Main implements Runnable {
                 Prof.mark("smokePuffs.tick");
                 tileFields.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position);
                 Prof.mark("tileFields.tick");
+            drip();
             }
             reloadChangedShaders();
             Prof.mark("reloadChangedShaders");
@@ -1102,6 +1103,30 @@ public final class Main implements Runnable {
         last[2] = now;
         last[3] = 1f;
         addRipple(thing.x, surface, thing.y, now, size);
+    }
+
+    private final java.util.Random dripDice = new java.util.Random();
+    private final float[] dripAt = new float[3];
+    private float nextDrip;
+    private boolean dripsAnnounced;
+
+    /**
+     * Water under a roof is dripped on: now and then a drop falls somewhere on a pool near you and rings
+     * it, as things moving in the water do. Only something to look at; nothing in the level changes.
+     */
+    private void drip() {
+        float amount = tuned("c_drips", 1f);
+        GlRenderer renderer = GameManager.renderer;
+        if (amount <= 0f || renderer == null || renderer.camera == null || renderer.loadedLevel != ripplesLevel) return;
+        float now = rippleClock();
+        if (now < nextDrip && nextDrip - now < 30f) return;   // the clock starts again now and then
+        nextDrip = now + (0.4f + dripDice.nextFloat() * 1.8f) / Math.min(amount, 4f);
+        if (!tileFields.roofedWater(dripDice, renderer.camera.position, 9f, dripAt)) return;
+        addRipple(dripAt[0], dripAt[2] + 0.05f, dripAt[1], now, 0.14f + dripDice.nextFloat() * 0.14f);
+        if (!dripsAnnounced) {
+            dripsAnnounced = true;
+            System.out.println("[Delver HD] drips ring the water under roofs");
+        }
     }
 
     private void addRipple(float x, float up, float y, float now, float size) {

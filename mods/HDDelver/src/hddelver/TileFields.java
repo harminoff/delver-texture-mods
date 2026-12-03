@@ -41,6 +41,9 @@ final class TileFields {
     private final float[] surface = new float[SIZE * SIZE];
     private final int[] queue = new int[SIZE * SIZE];
     private final int[] out = new int[SIZE * SIZE];
+    /** The water tiles of the map that have a roof over them, for drips. */
+    private final int[] roofed = new int[SIZE * SIZE];
+    private int roofedCount;
 
     /** Called once a frame, between frames: makes the map again when it is due. */
     void tick(Level level, Vector3 eye) {
@@ -80,6 +83,24 @@ final class TileFields {
         shader.setUniformf("u_fieldOrigin", (float) cornerX, (float) cornerY, 1f);
     }
 
+    /**
+     * A place on roofed water within reach of the eye, picked by the dice: across, along and the height
+     * of the water there. False when there is none.
+     */
+    boolean roofedWater(java.util.Random dice, Vector3 eye, float reach, float[] at) {
+        if (failed || !any || roofedCount == 0) return false;
+        for (int attempt = 0; attempt < 6; attempt++) {
+            int c = roofed[dice.nextInt(roofedCount)];
+            float x = cornerX + c % SIZE + dice.nextFloat(), y = cornerY + c / SIZE + dice.nextFloat();
+            if (Math.abs(x - eye.x) > reach || Math.abs(y - eye.z) > reach) continue;
+            at[0] = x;
+            at[1] = y;
+            at[2] = surface[c];
+            return true;
+        }
+        return false;
+    }
+
     private static boolean lava(Tile tile) {
         return tile.data.isLava || (tile.data.isWater && tile.data.hurts > 0
                 && tile.data.damageType == com.interrupt.dungeoneer.entities.items.Weapon.DamageType.FIRE);
@@ -94,6 +115,7 @@ final class TileFields {
         java.util.Arrays.fill(toWater, Integer.MAX_VALUE);
         java.util.Arrays.fill(toLava, Integer.MAX_VALUE);
         int waters = 0, lavas = 0, skies = 0;
+        roofedCount = 0;
         for (int j = 0; j < n; j++) {
             for (int i = 0; i < n; i++) {
                 int c = j * n + i;
@@ -114,6 +136,7 @@ final class TileFields {
                     toWater[c] = 0;
                     surface[c] = tile.floorHeight;
                     waters++;
+                    if (!tile.skyCeiling() && tile.ceilHeight - tile.floorHeight > 0.6f) roofed[roofedCount++] = c;
                 }
             }
         }
