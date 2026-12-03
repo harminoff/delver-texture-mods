@@ -31,6 +31,12 @@ uniform float u_pbrOn;
 // From the code half: the sheet being drawn from, in pixels across and up, and how wide one of its
 // textures is; 0 when unknown, and the sheet is then sampled as the game samples it.
 uniform vec3 u_sheetSize;
+// From the code half: what lies near each tile round the eye, one texel a tile: red how near water is
+// (1 on it, a quarter less each tile away), green how high that water's surface is (8 tiles down to 8 up),
+// blue how near lava is, alpha 1 under open sky. u_fieldOrigin is the level place of its corner, and 1
+// when there is one.
+uniform sampler2D u_fieldMap;
+uniform vec3 u_fieldOrigin;
 
 varying vec4 v_color;
 varying vec2 v_texCoords;
@@ -95,6 +101,13 @@ const float c_texSmooth = 1.0;
 // across it as you move; 0 lights it smoothly, screen pixel by screen pixel. Needs the code half.
 const float c_texelLight = 1.0;
 
+// Stone beside water: 1 draws it wet (darker, richer, glossy, its hollows filled first) from the water's
+// edge to about a tile away and a little way up the walls; 0 leaves it dry. Needs the code half.
+const float c_damp = 1.0;
+// The rippling light water throws on the walls and ceiling over it, as bright as the place is lit; 0 is
+// none. Needs the code half.
+const float c_waterLight = 1.0;
+
 // The step relief is measured over, in tiles: one texel of a 32-pixel texture.
 const float c_step = 1.0 / 32.0;
 
@@ -133,6 +146,34 @@ vec4 sheetAt(vec2 at) {
 
 float height(vec2 at) {
     return dot(texture2D(u_texture, at).rgb, vec3(0.299, 0.587, 0.114));
+}
+
+// Simplex noise, as the water's shader has it (Ian McEwan, Ashima Arts; MIT licence,
+// https://github.com/ashima/webgl-noise): for the light off water, which is the light on its bed.
+vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec2 mod289(vec2 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
+vec3 permute(vec3 x) { return mod289(((x * 34.0) + 1.0) * x); }
+float snoise(vec2 v) {
+    const vec4 C = vec4(0.211324865405187, 0.366025403784439, -0.577350269189626, 0.024390243902439);
+    vec2 i = floor(v + dot(v, C.yy));
+    vec2 x0 = v - i + dot(i, C.xx);
+    vec2 i1 = (x0.x > x0.y) ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+    vec4 x12 = x0.xyxy + C.xxzz;
+    x12.xy -= i1;
+    i = mod289(i);
+    vec3 p = permute(permute(i.y + vec3(0.0, i1.y, 1.0)) + i.x + vec3(0.0, i1.x, 1.0));
+    vec3 m = max(0.5 - vec3(dot(x0, x0), dot(x12.xy, x12.xy), dot(x12.zw, x12.zw)), 0.0);
+    m = m * m;
+    m = m * m;
+    vec3 x = 2.0 * fract(p * C.www) - 1.0;
+    vec3 h = abs(x) - 0.5;
+    vec3 ox = floor(x + 0.5);
+    vec3 a0 = x - ox;
+    m *= 1.79284291400159 - 0.85373472095314 * (a0 * a0 + h * h);
+    vec3 g;
+    g.x = a0.x * x0.x + h.x * x0.y;
+    g.yz = a0.yz * x12.xz + h.yz * x12.yw;
+    return 130.0 * dot(m, g);
 }
 
 // A place in the sheet kept inside one texture of its row of textures (cells across it; 0 when the
@@ -250,6 +291,40 @@ void main() {
     vec3 baked = v_color.rgb + dFdx(v_color.rgb) * snap.x + dFdy(v_color.rgb) * snap.y;
     toEye = normalize(eye - place);
 
+    // Water near by. Stone beside it is wet: from the water's edge to about a tile away, and a little way
+    // up the walls that stand in it; the dark hollows of a texture (mortar, cracks) fill first, so the
+    // edge of the wet follows the stones. And over the water its light plays on walls and ceilings: the
+    // bright lines on its bed, thrown up. Both are worked out at the middle of each texture pixel.
+    float damp = 0.0;
+    float lapped = 0.0;
+    if (u_fieldOrigin.z > 0.5 && v_hasUp > 0.5 && (c_damp > 0.0 || c_waterLight > 0.0)) {
+        // A little out from the surface, so a wall reads the open tile in front of it.
+        vec2 onMap = (place.xz + face.xz * 0.1 - u_fieldOrigin.xy) / 64.0;
+        vec4 field = (onMap.x > 0.0 && onMap.y > 0.0 && onMap.x < 1.0 && onMap.y < 1.0) ? texture2D(u_fieldMap, onMap) : vec4(0.0);
+        if (field.r > 0.3) {
+            float above = place.y - (field.g * 16.0 - 8.0);
+            float hollow = 0.5 - dot(tex_Color.rgb, vec3(0.299, 0.587, 0.114));
+            // Its edge wanders, as a wet patch's does, rather than running straight along the tiles.
+            float wander = snoise(place.xz * 1.7) * 0.07 + snoise(place.xz * 5.3 + 3.1) * 0.03;
+            damp = smoothstep(0.66, 0.9, field.r + hollow * 0.35 + wander) * (1.0 - smoothstep(0.1, 0.5, above))
+                 * smoothstep(-0.9, -0.5, above) * min(c_damp, 1.0) * tex_Color.a;
+            // Not on floors (the light comes from below), and not so far off that it would only sparkle.
+            float reach = smoothstep(0.45, 0.8, field.r) * smoothstep(0.0, 0.12, above) * (1.0 - smoothstep(1.2, 2.6, above))
+                        * (1.0 - smoothstep(0.35, 0.8, face.y)) * (1.0 - smoothstep(0.03, 0.08, pixel));
+            if (reach > 0.0 && c_waterLight > 0.0) {
+                vec2 q = abs(face.y) > 0.5 ? place.xz : vec2(place.x * face.z - place.z * face.x, place.y);
+                float t = u_time * 62.0;
+                float lineA = abs(snoise(q * 2.6 + vec2(t * 0.0021, -t * 0.0013)));
+                float lineB = abs(snoise(q * 3.7 - vec2(t * 0.0017, t * 0.0024) + 7.3));
+                lapped = pow(1.0 - min(lineA + lineB * 0.7, 1.0), 4.0) * reach * c_waterLight;
+            }
+        }
+    }
+    if (damp > 0.0) {
+        float grey = dot(tex_Color.rgb, vec3(0.299, 0.587, 0.114));
+        tex_Color.rgb = mix(tex_Color.rgb, max(mix(vec3(grey), tex_Color.rgb, 1.2), 0.0) * 0.74, damp);
+    }
+
     float relief = c_relief * v_lightMask * (1.0 - smoothstep(0.02, 0.06, pixel));
     if (relief > 0.0 && abs(det) > 1e-12) {
         vec2 dx = dFdx(v_texCoords);
@@ -293,6 +368,9 @@ void main() {
         }
     }
 
+    // Water lying on a surface is level: where it is wet, relief counts for less.
+    if (damp > 0.0) normal = normalize(mix(normal, face, 0.5 * damp));
+
     // How a texture with maps of its own shines, read as Minecraft's shader packs read the maps: red is
     // smoothness, from which comes the highlight's size; green is how much light the surface mirrors
     // straight on (stone about 4%), and from 230 up a metal, which mirrors its own colour. Rough stone
@@ -313,6 +391,7 @@ void main() {
     float rough = (1.0 - shineMap.r) * (1.0 - shineMap.r);
     float spread = max(rough * rough, 0.001);
     float gloss = mix(mix(c_gloss * 0.5, c_gloss * 2.5, guessed), clamp(2.0 / spread - 2.0, 1.0, 2000.0), mapped);
+    gloss = mix(gloss, max(gloss, 80.0), damp);
     float metal = mapped * smoothstep(0.85, 0.92, shineMap.g) + (1.0 - mapped) * guessed;
     float mirrors = mix(max(shineMap.g, 0.02), 1.0, metal);
     mirrors += (1.0 - mirrors) * pow(1.0 - max(dot(normal, toEye), 0.0), 5.0) * shineMap.r * shineMap.r;
@@ -404,6 +483,9 @@ void main() {
         }
     }
 
+    // The water's light: it gathers what light there is into bright lines, so it shows as the place is lit.
+    light *= 1.0 + lapped * vec3(0.9, 1.05, 1.2) * 1.2;
+
     // Shadows inside the surface. From where the line of sight met the surface, a line is followed
     // towards the light until it reaches the texture's top; where a raised part of the texture is in
     // the way, this texel is in its shadow.
@@ -431,7 +513,7 @@ void main() {
 
     // Bright and colourful surfaces (gold, wet stone, metal) shine most, in something of their own colour.
     float lum = dot(tex_Color.rgb, vec3(0.299, 0.587, 0.114));
-    float shines = mix(mix(0.15 + 0.3 * lum, 1.6, guessed), mapShine, mapped);
+    float shines = max(mix(mix(0.15 + 0.3 * lum, 1.6, guessed), mapShine, mapped), damp * 1.2);
     color.rgb += shine * c_shine * shines * mix(vec3(1.0), tex_Color.rgb, mix(0.5, 1.0, metal)) * tex_Color.a;
     // Parts the pack marks as giving light of their own.
     color.rgb += tex_Color.rgb * shineMap.b * mapped * c_mapGlow;

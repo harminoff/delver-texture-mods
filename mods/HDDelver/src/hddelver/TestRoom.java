@@ -17,7 +17,7 @@ import java.lang.reflect.Field;
  * when HDDELVER_ROOM is set as the game starts, and then it replaces the scene behind the menus.
  *
  *   HDDELVER_ROOM=1                 make the room
- *   HDDELVER_VIEW=name              where to look from: hall (default), torch, pool, pillar, ledge, lamp,
+ *   HDDELVER_VIEW=name              where to look from: hall (default), torch, pool, pillar, ledge, lamp, waterlight,
  *                                   figures, backlit, lava, fire, waterfall, lavafall, ice, channel, bend, missiles, pots, beams, puffs
  *   HDDELVER_VIEW=all               each view in turn, one to a picture (with HDDELVER_SHOT)
  *   HDDELVER_VIEW=x,y,h,x,y,h       or the eye's place and the place it looks at, in tiles (h is height)
@@ -57,8 +57,9 @@ final class TestRoom {
         {6.6f, 9.7f, 0.1f, 6.6f, 11.6f, -0.35f},     // pots: pots and spider eggs by the south wall
         {3.0f, 6.5f, 0.35f, 10.0f, 6.5f, 0.05f},     // beams: the Storm wand's lightning and a staff's beam, held still
         {12.5f, 10.6f, 0.0f, 12.5f, 7.5f, -0.35f},   // puffs: puffs of dust and smoke on the floor and in the air, held still
+        {7.7f, 7.4f, 0.1f, 10.0f, 8.4f, -0.2f},      // waterlight: the wall beside the pool, lit off the water, and the wet stone under it
     };
-    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice", "channel", "bend", "missiles", "pots", "beams", "puffs"};
+    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice", "channel", "bend", "missiles", "pots", "beams", "puffs", "waterlight"};
 
     private boolean built;
     /** A figure that wades round the pool, for ripples. */
@@ -185,7 +186,9 @@ final class TestRoom {
                 // Round the lava channel and the arm that joins it from the east, turning into it.
                 boolean channelWall = (x == 3 && y >= 7 && y <= 10 && y != 9) || (x <= 2 && y == 7)
                         || (x == 4 && (y == 8 || y == 10));
-                if (pillar || channelWall) continue;   // a tile left out is solid wall
+                // A stub of wall at the pool's south-east corner, for the light the water throws on it.
+                boolean stub = x == 10 && y == 8;
+                if (pillar || channelWall || stub) continue;   // a tile left out is solid wall
                 Tile tile = new Tile();
                 tile.floorHeight = -0.5f;
                 tile.ceilHeight = 1.5f;

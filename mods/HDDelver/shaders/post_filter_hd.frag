@@ -93,6 +93,11 @@ uniform mat3 u_toWorld;
 // wall has its floor above its ceiling. u_gridOrigin is the level place of its corner, and 1 when there is one.
 uniform sampler2D u_gridMap;
 uniform vec3 u_gridOrigin;
+// From the code half: what lies near each tile round the eye, one texel a tile: red how near water is
+// (1 on it, a quarter less each tile away), green how high that water's surface is (8 tiles down to 8 up).
+// u_fieldOrigin is the level place of its corner, and 1 when there is one. main.frag reads it too.
+uniform sampler2D u_fieldMap;
+uniform vec3 u_fieldOrigin;
 uniform float u_clock;
 // Shade kept from frame to frame (the code half's ShadeHistory): in the shading pass (u_pass 1) last
 // frame's is u_history; in the filter proper this frame's, blended, is u_shade. u_jitter turns the
@@ -135,6 +140,7 @@ const float c_shafts = 0.6;       // how far things standing in front of a torch
 const float c_shadows = 0.5;      // how dark the shadows are that things cast in torchlight; 0 switches them off
 const float c_wet = 0.18;         // how strongly floors mirror the room (needs the code half); 0 switches it off
 const float c_wetReach = 7.0;     // how far away, in tiles, something can be and still show in a floor
+const float c_damp = 1.0;         // 1 makes the floor beside water wet, mirroring the room clearly (main.frag darkens it and makes it shine); 0 leaves it dry
 const float c_bounce = 1.0;       // how much light and colour a surface picks up from lit ones beside it; 0 switches it off
 const float c_bounceReach = 1.8;  // how far, in tiles, that light carries
 const float c_mist = 0.15;        // how thick the mist lying on the floor is (needs the code half); 0 switches it off
@@ -1454,7 +1460,18 @@ void main() {
                 float own = dot(colour, vec3(0.299, 0.587, 0.114));
                 float round_ = dot(texture2D(u_texture3, v_texCoords).rgb, vec3(0.299, 0.587, 0.114));
                 float smooth_ = clamp(0.65 + (own - round_) * 5.0, 0.2, 1.0);
-                mirror.a *= glance * smooth_ * c_wet * fade * (1.0 - u_roughFloors);
+                // Beside water the floor is wet (see main.frag): it mirrors clearly, cracks and all, whatever it is made of.
+                float damp = 0.0;
+                if (c_damp > 0.0 && u_fieldOrigin.z > 0.5) {
+                    vec3 world = u_eyeAt + u_toWorld * here;
+                    vec2 onMap = (world.xz - u_fieldOrigin.xy) / 64.0;
+                    if (onMap.x > 0.0 && onMap.y > 0.0 && onMap.x < 1.0 && onMap.y < 1.0) {
+                        vec4 field = texture2D(u_fieldMap, onMap);
+                        float above = world.y - (field.g * 16.0 - 8.0);
+                        damp = smoothstep(0.66, 0.9, field.r) * (1.0 - smoothstep(0.1, 0.5, above)) * min(c_damp, 1.0);
+                    }
+                }
+                mirror.a *= glance * mix(smooth_, 1.0, damp) * mix(c_wet * (1.0 - u_roughFloors), max(c_wet, 0.42), damp) * fade;
             }
             // Ice and frost, where the code half's map of the tiles round the eye says.
             if (u_iceOrigin.z > 0.5 && (c_ice > 0.0 || c_frost > 0.0)) {

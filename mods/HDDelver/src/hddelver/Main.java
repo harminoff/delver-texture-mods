@@ -184,6 +184,26 @@ public final class Main implements Runnable {
         }
     }
 
+    /**
+     * Says once what the graphics card and its driver are, so that a fault a player reports can be told
+     * from one of the card's, and leaves out what the card has no room for.
+     */
+    private static void announceCard() {
+        try {
+            java.nio.IntBuffer count = com.badlogic.gdx.utils.BufferUtils.newIntBuffer(16);
+            Gdx.gl.glGetIntegerv(GL20.GL_MAX_TEXTURE_IMAGE_UNITS, count);
+            int units = count.get(0);
+            System.out.println("[Delver HD] graphics: " + Gdx.gl.glGetString(GL20.GL_RENDERER) + ", OpenGL " + Gdx.gl.glGetString(GL20.GL_VERSION)
+                    + ", shaders " + Gdx.gl.glGetString(GL20.GL_SHADING_LANGUAGE_VERSION) + ", " + units + " textures at once");
+            if (units > 0 && units <= TileFields.UNIT) {
+                TileFields.fits = false;
+                System.out.println("[Delver HD] no wet stone or light off water: this card reads " + units + " textures at once, and they need " + (TileFields.UNIT + 1));
+            }
+        } catch (Throwable problem) {
+            System.out.println("[Delver HD] could not ask about the graphics card: " + problem);
+        }
+    }
+
     private void everyFrameWork() {
         Prof.frame();
         Prof.on = devTools != null;
@@ -194,6 +214,7 @@ public final class Main implements Runnable {
             triedAfterFrames = true;
             afterFrames = AfterFrame.wrap(this);
             System.out.println(afterFrames ? "[Delver HD] drawings go back as each frame ends" : "[Delver HD] drawings go back as the next frame starts");
+            announceCard();
         }
         putDrawingsBack("");
         try {
@@ -234,6 +255,8 @@ public final class Main implements Runnable {
                 smokePuffs.tick(GameManager.renderer.loadedLevel, tuned("c_puffs", 1f) > 0.5f);
                 haloSwitch.everyFrame(tuned("c_gameHalos", 0f) > 0.5f);
                 Prof.mark("smokePuffs.tick");
+                tileFields.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position);
+                Prof.mark("tileFields.tick");
             }
             reloadChangedShaders();
             Prof.mark("reloadChangedShaders");
@@ -502,6 +525,8 @@ public final class Main implements Runnable {
     // ---- Normal and shine maps from texture mods ------------------------------------------------------
 
     private static final int NORMAL_UNIT = 7, SHINE_UNIT = 8, ICE_UNIT = 9, GRID_UNIT = 10, LAVA_UNIT = 13;
+    /** What lies near each tile (water, lava, open sky), for the shaders: on unit 14. */
+    private final TileFields tileFields = new TileFields();
     /** For each sheet of wall textures the game has loaded: its two maps, or an empty pair if it has none. */
     private final java.util.Map<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture[]> sheetMaps =
             new java.util.IdentityHashMap<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture[]>();
@@ -571,6 +596,8 @@ public final class Main implements Runnable {
         Prof.mark("world:addLavaLights");
         shareSheet(shader);
         Prof.mark("world:shareSheet");
+        tileFields.give(shader);
+        Prof.mark("world:tileFields");
         boolean on = false;
         if (!mapsOff && !worldHookFailed) {
             try {
@@ -2533,6 +2560,7 @@ public final class Main implements Runnable {
                 Prof.mark("filter:shareIce");
                 shareGrid(shader, camera.position);
                 Prof.mark("filter:shareGrid");
+                tileFields.give(shader);
                 count = fixedCount;
                 for (int i = 0; i < count; i++) {
                     seen.set(fixedAt[i * 3], fixedAt[i * 3 + 1], fixedAt[i * 3 + 2]).sub(camera.position);
