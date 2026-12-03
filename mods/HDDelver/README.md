@@ -29,6 +29,12 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   to Minecraft's shader packs with a converted pack. Walls, floors, monsters and items alike; no code needed.
 - **The "HD" filter.** Glow round torches, lava and anything bright; clearer detail; a film-like response to
   light; a little more colour; darker corners. You switch this on yourself (below).
+- **The tone of each place.** The shade of a place leans to the colour of its own fog, and the light a little
+  to the opposite, as a film is graded: red in the dungeon, green in the caves, teal in the sewers, violet
+  among the undead, blue in the cold. Taken from the level, so levels from other mods get theirs; a level
+  whose fog has no colour is left alone (`c_place`, needs the code half). And where there is little light
+  about you, the darkest parts of the picture lose their colour and lean blue, as eyes do in the dark
+  (`c_night`). Both are part of the HD filter.
 - **Water and lava.** Smooth ripples in place of blocky ones, a layer drifting underneath for depth, glints,
   and a brighter surface seen at a low angle. This is always on.
 - **Reflections and a bed for the water.** With the code half and Post Processing on, still water mirrors what
@@ -276,7 +282,7 @@ within a second. A file that won't build is ignored and the shader stays as it w
 For checking effects without playing, the code half can put a purpose-made room behind the menus: pillars, a
 pool, a ledge, a low beam, lava, three torches and a blue lamp. Start the game from its folder with
 `HDDELVER_ROOM=1` set, and `HDDELVER_VIEW` set to `hall`, `torch`, `pool`, `pillar`, `ledge`, `lamp`, `figures`, `backlit`, `lava`, `fire`, `waterfall`, `lavafall`, `ice`, `waterlight` or `all` (or six
-numbers: the eye's x, y and height, then the same for where it looks). `HDDELVER_SHOT=<folder>` saves five
+numbers: the eye's x, y and height, then the same for where it looks). `HDDELVER_FOG=r,g,b` gives the room a place's fog. `HDDELVER_SHOT=<folder>` saves five
 pictures there and closes the game; `HDDELVER_DEBUG=ao|shadow|haze|wet|bounce|mist|dust|focus` shows one effect alone. The room is
 described at the top of `src/hddelver/TestRoom.java`. None of this does anything in normal play.
 
@@ -300,7 +306,7 @@ Every strength is a named number at the top of its file:
 
 | File | Numbers |
 |---|---|
-| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs` (read by the code half), `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
+| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs` (read by the code half), `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_place`, `c_night`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
 | `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. In `main.frag` alone: `c_damp`, `c_waterLight`. |
 | `shaders/sprite-fullbrite.frag` | `c_flames` |
 | `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |

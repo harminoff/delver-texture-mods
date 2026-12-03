@@ -128,6 +128,8 @@ const float c_glowFrom = 0.42;    // how bright something must be to glow
 const float c_film = 0.65;        // how much of the film-like curve to apply
 const float c_exposure = 1.45;    // brightness going into that curve
 const float c_colour = 1.14;      // 1 leaves colour as it is
+const float c_place = 0.5;        // the place's own tone: the hue of the level's fog in the shade, a little of its opposite in the light (needs the code half)
+const float c_night = 0.35;       // the eye in the dark: where there is little light about you, the darkest parts lose their colour and lean blue
 const float c_corners = 0.30;     // how much darker the corners get
 const float c_grime = 1.0;        // Doom's levels (with Doom Delver): darkness that shows dirt rather than black, olive-brown shadows and worn colour; 0 grades them as Delver's own
 const float c_occlusion = 3.2;    // shade where surfaces meet (needs the code half)
@@ -1598,6 +1600,31 @@ void main() {
 
     float grey = dot(colour, vec3(0.299, 0.587, 0.114));
     colour = max(mix(vec3(grey), colour, c_colour), 0.0);
+
+    // The place's tone, as a film is graded: the shade leans to the hue of the level's own fog (red in the
+    // dungeon, green in the caves, teal in the sewers, violet among the undead, blue in the cold) and the
+    // light a little to its opposite, each at the brightness it had. Fog with no hue leaves it alone, and
+    // Doom's levels have their own grade.
+    float hueOfPlace = max(u_fogTone.r, max(u_fogTone.g, u_fogTone.b)) - min(u_fogTone.r, min(u_fogTone.g, u_fogTone.b));
+    float placed = c_place * smoothstep(0.02, 0.15, hueOfPlace) * (1.0 - grime);
+    if (placed > 0.0) {
+        vec3 weights = vec3(0.299, 0.587, 0.114);
+        vec3 hue = max(u_fogTone / max(u_fogTone.r, max(u_fogTone.g, u_fogTone.b)), 0.1);
+        vec3 opposite = 1.0 / hue;
+        hue /= dot(hue, weights);
+        opposite /= dot(opposite, weights);
+        grey = dot(colour, weights);
+        colour *= mix(vec3(1.0), hue, 0.2 * placed * (1.0 - smoothstep(0.08, 0.55, grey)));
+        colour *= mix(vec3(1.0), opposite, 0.07 * placed * smoothstep(0.45, 0.9, grey));
+    }
+
+    // The eye in the dark sees by its rods: little colour, and what there is leans blue. Only the darkest
+    // parts, and only while there is little light where you stand.
+    float night = c_night * (1.0 - smoothstep(0.25, 0.8, u_eyeAdaptation)) * (1.0 - grime);
+    if (night > 0.0) {
+        grey = dot(colour, vec3(0.299, 0.587, 0.114));
+        colour = mix(colour, grey * vec3(0.84, 0.98, 1.22), 0.7 * night * (1.0 - smoothstep(0.03, 0.3, grey)));
+    }
 
     vec2 fromCentre = v_texCoords - 0.5;
     colour *= 1.0 - (c_corners + 0.12 * grime) * smoothstep(0.35, 0.85, length(fromCentre) * 1.15);

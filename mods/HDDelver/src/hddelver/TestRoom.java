@@ -21,6 +21,7 @@ import java.lang.reflect.Field;
  *                                   figures, backlit, lava, fire, waterfall, lavafall, ice, channel, bend, missiles, pots, beams, puffs
  *   HDDELVER_VIEW=all               each view in turn, one to a picture (with HDDELVER_SHOT)
  *   HDDELVER_VIEW=x,y,h,x,y,h       or the eye's place and the place it looks at, in tiles (h is height)
+ *   HDDELVER_FOG=r,g,b              the colour of the room's fog (black without it), as a place's is
  *
  * The room is 16 tiles by 12 with a floor at -0.5 and a ceiling at 1.5:
  *   four pillars, a pool three tiles square in the middle, a ledge half a tile high along the east
@@ -338,6 +339,16 @@ final class TestRoom {
         level.fogEnd = 26f;
         level.viewDistance = 30f;
         level.fogColor.set(0f, 0f, 0f, 1f);
+        // HDDELVER_FOG=r,g,b gives the room a place's fog, for the tone the picture takes from it.
+        String fog = System.getenv("HDDELVER_FOG");
+        if (fog != null) {
+            try {
+                String[] parts = fog.split(",");
+                level.fogColor.set(Float.parseFloat(parts[0].trim()), Float.parseFloat(parts[1].trim()), Float.parseFloat(parts[2].trim()), 1f);
+            } catch (RuntimeException notThree) {
+                System.out.println("[Delver HD] HDDELVER_FOG wants three numbers, as 0.1,0.56,0.53");
+            }
+        }
         level.init(Level.Source.LEVEL_START);
         level.static_entities.addAll(flying);
         // The figures take their brightness from the level's light where they stand.
