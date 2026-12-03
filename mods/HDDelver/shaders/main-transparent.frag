@@ -72,6 +72,10 @@ const float c_upLight = 0.10;
 // Shine: how bright the highlight from a moving light is, and how tight (higher is smaller).
 const float c_shine = 0.4;
 const float c_gloss = 28.0;
+// How big a flame is, in tiles, for the highlight it makes: a flame is not a point, so close to one the
+// highlight on anything glossy is a patch its size, not a pinprick, and it tightens with distance. 0 takes
+// every light as a point.
+const float c_flameSize = 0.14;
 
 // The level's own light (its lamps and torches, baked in). How much of its colour it keeps: 1 is the
 // game's (orange torches, blue lamps), 0 makes it white. And its contrast: above 1, dim places grow
@@ -267,6 +271,8 @@ void main() {
     float rough = (1.0 - shineMap.r) * (1.0 - shineMap.r);
     float spread = max(rough * rough, 0.001);
     float gloss = mix(c_gloss, clamp(2.0 / spread - 2.0, 1.0, 2000.0), mapped);
+    // How rough that is, as the width of the highlight a point of light makes.
+    float spreadOut = sqrt(2.0 / (gloss + 2.0));
     float metal = mapped * smoothstep(0.85, 0.92, shineMap.g);
     float mirrors = mix(max(shineMap.g, 0.02), 1.0, metal);
     mirrors += (1.0 - mirrors) * pow(1.0 - max(dot(normal, toEye), 0.0), 5.0) * shineMap.r * shineMap.r;
@@ -307,7 +313,8 @@ void main() {
                 aimed += share;
                 float catches = max(dot(normal, direction), 0.0);
                 fromTorches += share * (catches - max(facesIt, 0.0));
-                float glint = pow(max(dot(normal, normalize(direction + toEye)), 0.0), gloss);
+                float wide = min(spreadOut + c_flameSize * 0.5 / max(span, 0.3), 1.0);
+                float glint = pow(max(dot(normal, normalize(direction + toEye)), 0.0), 2.0 / (wide * wide) - 2.0);
                 shine += u_FixedColour[i].rgb * share * glint * catches;
                 // The pool is two tiles across whatever the light's range, and no brighter for a brighter light.
                 float close = max(1.0 - span / min(u_FixedColour[i].a, 2.0), 0.0);
@@ -349,7 +356,8 @@ void main() {
                 vec3 direction = span > 0.0 ? toLight / span : normal;
                 float facing = max(dot(normal, direction), 0.0);
                 light += u_LightColors[i].rgb * falloff * mix(c_minFacing, 1.0, facing);
-                float glint = pow(max(dot(normal, normalize(direction + toEye)), 0.0), gloss);
+                float wide = min(spreadOut + c_flameSize * 0.5 / max(span, 0.3), 1.0);
+                float glint = pow(max(dot(normal, normalize(direction + toEye)), 0.0), 2.0 / (wide * wide) - 2.0);
                 shine += u_LightColors[i].rgb * falloff * glint * facing;
                 float bright = falloff * dot(u_LightColors[i].rgb, vec3(0.3333));
                 aim += direction * bright;
