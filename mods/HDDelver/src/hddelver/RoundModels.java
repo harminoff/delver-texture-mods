@@ -228,22 +228,15 @@ final class RoundModels {
                 // As big and as high as the game draws the picture: cropped to what is drawn in it, that is as
                 // tall as the atlas says, scaled by the thing's scale (applied to the model when drawn), with its
                 // middle at the atlas's offset (not scaled) below the thing's height.
-                int top = -1, bottom = -1;
-                for (int y = 0; y < picture.size; y++) {
-                    for (int x = 0; x < picture.size; x++) {
-                        if (!picture.solid[y * picture.size + x]) continue;
-                        if (top < 0) top = y;
-                        bottom = y;
-                    }
-                }
-                float tall = atlas.getClippedSizeMod()[tex].y * atlas.scale;          // the cropped picture, before the thing's scale
-                float unit = tall * picture.size / (bottom - top + 1);                 // the whole picture's height
+                // The whole cell is as tall as the sheet's scale; not sized by the rows made solid here, which
+                // a soft edge leaves fewer of than the game crops to (see Voxels.cropMiddleRow).
+                float unit = atlas.scale;                                              // the whole picture's height, before the thing's scale
                 // The game draws a picture's crop offset scaled by the sheet's scale and the thing's (Doom's sheets
                 // are drawn twice as big): Doom's things are placed as it does, or a lamp low in its picture floats.
                 // Pots (the sheet and the thing at scale 1, nearly always) stay as they were made.
                 float offset = atlas.getSpriteOffsets()[tex].y * (chosen ? atlas.scale * scale : 1f);
                 float middle = (0.5f - offset - atlas.y_offset) / Math.max(scale, 0.01f);
-                float middleRow = (top + bottom + 1) * 0.5f;
+                float middleRow = Voxels.cropMiddleRow(atlas, tex, picture.size);
                 if (burning != null && !lamp) {
                     for (int i = 0; i < burning.length; i++) if (burning[i]) picture.solid[i] = false;
                 }

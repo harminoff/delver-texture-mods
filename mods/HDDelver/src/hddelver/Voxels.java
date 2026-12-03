@@ -49,6 +49,16 @@ final class Voxels {
         return any ? picture : null;
     }
 
+    /**
+     * The row of a picture, counted from its top, where the middle of the game's crop of it lies. The game
+     * crops a sprite to every pixel it can see at all (alpha over 10), which takes in fainter pixels than are
+     * made solid here (alpha over 127), and places and sizes the sprite by that crop. A model placed by its
+     * own solid rows instead sits off, and sized by them comes out too big, wherever a picture has a soft edge.
+     */
+    static float cropMiddleRow(com.interrupt.dungeoneer.gfx.TextureAtlas atlas, int tex, int size) {
+        return (0.5f + atlas.getSpriteOffsets()[tex].y) * size;
+    }
+
     /** The picture as a texture of its own, kept in the game's store of textures under the name. */
     static void texture(Picture picture, String name) {
         Pixmap own = new Pixmap(picture.size, picture.size, Pixmap.Format.RGBA8888);
