@@ -39,7 +39,7 @@ final class TestRoom {
 
     private static final float[][] VIEWS = {
         // eye x, y, height; looks at x, y, height
-        {3.0f, 10.5f, 0.3f, 12.0f, 4.0f, -0.3f},     // hall: the whole room from the south-west
+        {5.6f, 10.7f, 0.3f, 12.0f, 4.0f, -0.3f},     // hall: the whole room from the south-west
         {4.5f, 6.5f, 0.2f, 1.2f, 6.5f, 0.1f},        // torch: the west wall's torch, head on
         {8.5f, 10.2f, 0.35f, 8.5f, 6.0f, -0.7f},     // pool: across the water to the north torch
         {3.0f, 4.5f, 0.2f, 11.5f, 4.5f, -0.3f},      // pillar: past two pillars, torch behind the eye
