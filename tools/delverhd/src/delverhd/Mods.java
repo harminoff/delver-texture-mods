@@ -26,6 +26,11 @@ final class Mods {
         final String key, name;
         final File folder;
         final boolean workshop, pack, code;
+        /**
+         * A pack made by an older converter than this app's: it has things at sizes the converter has since
+         * put right (plants as big as Minecraft draws them, most of all), until it is converted again.
+         */
+        final boolean old;
         boolean on;
 
         Mod(String key, String name, File folder, boolean workshop, boolean on) {
@@ -36,6 +41,7 @@ final class Mods {
             this.on = on;
             // The converter leaves a report in each mod it writes.
             this.pack = new File(folder, "mcpack2delver-report.txt").isFile();
+            this.old = pack && mcpack2delver.Main.versionOf(folder) < mcpack2delver.Main.VERSION;
             this.code = new File(folder, "java").isDirectory();
         }
 
@@ -194,6 +200,10 @@ final class Mods {
         if (packsOn.size() > 1) {
             notes.add(new Note(Kind.FIX, join(packsOn) + " are all switched on, but only one texture pack can show. Play keeps "
                     + look.name + ", the one converted last; pick another under Look."));
+        }
+        if (look != null && look.old) {
+            notes.add(new Note(Kind.NOTE, look.name + " was converted by an older DelverHD, which left plants and some items "
+                    + "bigger than Delver's own. Convert the pack again under Texture packs, with the same name, to put that right."));
         }
         Mod maps = find(mods, MAPS);
         if (maps != null && maps.on && look != null) {

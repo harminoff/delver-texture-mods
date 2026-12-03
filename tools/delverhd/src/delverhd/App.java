@@ -983,7 +983,7 @@ public final class App {
 
         // The choices are only made again when the mods themselves change, not under the pointer.
         StringBuilder sign = new StringBuilder();
-        for (Mods.Mod mod : state.mods) sign.append(mod.key).append(mod.on).append(mod.missing()).append('|');
+        for (Mods.Mod mod : state.mods) sign.append(mod.key).append(mod.on).append(mod.missing()).append(mod.old).append('|');
         if (!sign.toString().equals(shownMods)) {
             shownMods = sign.toString();
             showChoices(state.mods, state.along);
@@ -1044,7 +1044,8 @@ public final class App {
             textures.addItem(mod.name);
             if (mod == look) {
                 textures.setSelectedIndex(keys.size() - 1);
-                says = "Minecraft pack, converted " + day.format(new java.util.Date(new File(mod.folder, "mcpack2delver-report.txt").lastModified())) + ".";
+                says = "Minecraft pack, converted " + day.format(new java.util.Date(new File(mod.folder, "mcpack2delver-report.txt").lastModified()))
+                        + (mod.old ? " by an older DelverHD; convert it again for plants and items at Delver's sizes." : ".");
             }
         }
         if (look == null) textures.setSelectedIndex(0);
@@ -1543,7 +1544,14 @@ public final class App {
             JLabel name = label(mod.name, TEXT, Font.PLAIN, 13f);
             name.setToolTipText(mod.name);
             says.add(name, BorderLayout.NORTH);
-            says.add(label("converted " + when + (mod == look ? ", showing now" : ""), mod == look ? GOOD : DIM, Font.PLAIN, 11.5f), BorderLayout.SOUTH);
+            // One made by an older converter has plants and some items too big until it is converted again.
+            JLabel state = label("converted " + when + (mod == look ? ", showing now" : "") + (mod.old ? "; older sizes, convert it again" : ""),
+                    mod.old ? WANTING : mod == look ? GOOD : DIM, Font.PLAIN, 11.5f);
+            if (mod.old) {
+                state.setToolTipText("Converted by an older DelverHD, which left plants and some items bigger than Delver's own. "
+                        + "Convert the pack again with the same name to replace it.");
+            }
+            says.add(state, BorderLayout.SOUTH);
             row.add(says, BorderLayout.CENTER);
             row.add(button("Delete", false, () -> deletePack(mod)), BorderLayout.EAST);
             row.setBorder(BorderFactory.createEmptyBorder(2, 0, 2, 0));
