@@ -36,6 +36,21 @@ public final class Main {
      */
     private static final int SAFE_CELL = 128;
     private static final int MAX_CELL = 256;
+    /**
+     * The game takes a sprite to be the box round every pixel whose alpha is over this, and draws that box
+     * as big as its share of the cell. So a picture is measured here by the same pixels: a faint fringe the
+     * game counts makes the thing bigger in the level, whether or not anyone can see it.
+     */
+    private static final int SEEN = 10;
+    /**
+     * Goes up whenever pictures come out a different size or in a different place than before. It is
+     * written in the report, so the DelverHD app can say which packs are worth converting again.
+     *   1 (no line in the report)  plants and items as big as Minecraft draws them, later fitted to Delver's.
+     *   2  an item is no longer than Delver's whichever way it lies; pots are fitted; a fit is exact.
+     */
+    public static final int VERSION = 2;
+    /** How a report says which converter made it. */
+    private static final String VERSION_LINE = "Converter version ";
 
     public static void main(String[] args) {
         try {
@@ -332,6 +347,7 @@ public final class Main {
         PrintWriter writer = new PrintWriter(new File(modDir, "mcpack2delver-report.txt"), "UTF-8");
         try {
             writer.println("Made by mcpack2delver from: " + labels(packs));
+            writer.println(VERSION_LINE + VERSION);
             writer.println("Pack resolution " + resolution + ", cells of " + cell + " pixels");
             writer.println(summary);
             writer.println(mapSummary);
@@ -346,6 +362,34 @@ public final class Main {
         System.out.println(mapSummary);
         System.out.println("Wrote " + modDir.getAbsolutePath());
         return 0;
+    }
+
+    /**
+     * The version of the converter that made the mod in a folder: 1 for one made before reports said, 0 if
+     * the folder holds no report. A pack made by a version under {@link #VERSION} has some things too big.
+     */
+    public static int versionOf(File modDir) {
+        File report = new File(modDir, "mcpack2delver-report.txt");
+        if (!report.isFile()) {
+            return 0;
+        }
+        try {
+            java.io.BufferedReader reader = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(new FileInputStream(report), java.nio.charset.StandardCharsets.UTF_8));
+            try {
+                // It is among the first few lines; the cells come after a blank one.
+                for (String line; (line = reader.readLine()) != null && !line.isEmpty();) {
+                    if (line.startsWith(VERSION_LINE)) {
+                        return Integer.parseInt(line.substring(VERSION_LINE.length()).trim());
+                    }
+                }
+            } finally {
+                reader.close();
+            }
+        } catch (IOException | NumberFormatException unreadable) {
+            // Counts as made before reports said.
+        }
+        return 1;
     }
 
     private static String labels(List<Pack> packs) {
@@ -465,12 +509,12 @@ public final class Main {
         return pixels;
     }
 
-    /** The box round what can be seen in a cell of pixels, as {x0, y0, x1, y1} (the last two outside it), or null. */
+    /** The box round what the game sees in a cell of pixels, as {x0, y0, x1, y1} (the last two outside it), or null. */
     private static int[] box(int[] pixels, int cell) {
         int x0 = cell, y0 = cell, x1 = 0, y1 = 0;
         for (int y = 0; y < cell; y++) {
             for (int x = 0; x < cell; x++) {
-                if ((pixels[y * cell + x] >>> 24) >= 16) {
+                if ((pixels[y * cell + x] >>> 24) > SEEN) {
                     x0 = Math.min(x0, x);
                     y0 = Math.min(y0, y);
                     x1 = Math.max(x1, x + 1);
@@ -501,7 +545,7 @@ public final class Main {
         int left = DELVER_CELL, right = 0;
         for (int j = from; j < from + rows; j++) {
             for (int i = 0; i < DELVER_CELL; i++) {
-                if ((old[j * DELVER_CELL + i] >>> 24) >= 16) {
+                if ((old[j * DELVER_CELL + i] >>> 24) > SEEN) {
                     left = Math.min(left, i);
                     right = Math.max(right, i + 1);
                 }
@@ -523,21 +567,113 @@ public final class Main {
      * How much a picture must shrink to fit the space Delver's own picture took in its cell: a tuft of
      * Minecraft grass is most of a block tall, where Delver's is a small clump that levels are laid out
      * for (and some draw larger). 1 when it already fits; a picture is never made bigger.
-     * An item is measured by its longest side instead, as it may point another way than Delver's does
-     * (Minecraft's arrow lies across the cell from corner to corner, Delver's from side to side).
+     * An item may point another way than Delver's does, so the sides of the box round it say little: Minecraft's
+     * arrow lies across the cell from corner to corner and Delver's from side to side, the boxes round them
+     * are as wide, and the arrow in one is nearly half as long again. So an item must fit by the longer side
+     * of its box, and also be no longer than Delver's whichever way it lies (see lengths).
      */
-    private static double fitting(BufferedImage sheet, int x, int y, int[] picture, int cell, boolean longest) {
+    private static double fitting(BufferedImage sheet, int x, int y, int[] picture, int cell, boolean item) {
         int[] old = new int[DELVER_CELL * DELVER_CELL];
         sheet.getRGB(x, y, DELVER_CELL, DELVER_CELL, old, 0, DELVER_CELL);
         int[] was = box(old, DELVER_CELL), is = box(picture, cell);
         if (was == null || is == null) {
             return 1;
         }
-        double wide = (was[2] - was[0]) * (double) cell / DELVER_CELL, tall = (was[3] - was[1]) * (double) cell / DELVER_CELL;
-        if (longest) {
-            return Math.min(1, Math.max(wide, tall) / Math.max(is[2] - is[0], is[3] - is[1]));
+        double up = (double) cell / DELVER_CELL;
+        double wide = (was[2] - was[0]) * up, tall = (was[3] - was[1]) * up, side = Math.max(wide, tall);
+        double[] room = lengths(old, DELVER_CELL);
+        room[0] *= up;
+        room[1] *= up;
+        double factor = item ? Math.min(side / Math.max(is[2] - is[0], is[3] - is[1]), longer(room, lengths(picture, cell)))
+                : Math.min(wide / (is[2] - is[0]), tall / (is[3] - is[1]));
+        factor = Math.min(1, factor);
+        // Making a picture smaller smooths it, and the faint edge that leaves can still count with the game.
+        // So what comes out is measured, and made a pixel smaller for as long as it is over by half a pixel.
+        while (factor < 1 && factor * cell > 2) {
+            int[] small = shrunk(picture, factor, cell);
+            int[] now = box(small, cell);
+            if (now == null) {
+                break;
+            }
+            double[] over = { room[0] + 0.5, room[1] + 0.5 };
+            if (item ? Math.max(now[2] - now[0], now[3] - now[1]) <= side + 0.5 && longer(over, lengths(small, cell)) >= 1
+                    : now[2] - now[0] <= wide + 0.5 && now[3] - now[1] <= tall + 0.5) {
+                break;
+            }
+            factor -= 1.0 / cell;
         }
-        return Math.min(1, Math.min(wide / (is[2] - is[0]), tall / (is[3] - is[1])));
+        return factor;
+    }
+
+    /**
+     * How much room one picture's lengths leave for another's: 1 or more when the other is no longer, less
+     * when it is. Each way of measuring is fooled by some shape (see lengths), so the other picture counts
+     * as longer only where both ways say so, and then by the lesser of the two.
+     */
+    private static double longer(double[] room, double[] lengths) {
+        return Math.max(room[0] / lengths[0], room[1] / lengths[1]);
+    }
+
+    /**
+     * How long what the game sees in a cell of pixels is, whichever way it lies, measured two ways:
+     *   [0]  the distance between the two pixels of it that are furthest apart. Right for a sword, whose
+     *        guard is no part of its length; too much for a breastplate that fills the corners of its cell,
+     *        which this takes to be as long as the cell's diagonal.
+     *   [1]  the longer side of the smallest rectangle, turned any way, that holds all of it. Right for the
+     *        breastplate; too little for a short sword with a wide guard, which fits a square better than
+     *        it fits a rectangle laid along its blade.
+     * Both are right for what is long and thin, an arrow or a bone. An empty cell is {1, 1}.
+     */
+    private static double[] lengths(int[] pixels, int cell) {
+        // What reaches furthest any way is the first or the last pixel of its row.
+        int[] xs = new int[cell * 2], ys = new int[cell * 2];
+        int count = 0;
+        for (int y = 0; y < cell; y++) {
+            int first = -1, last = -1;
+            for (int x = 0; x < cell; x++) {
+                if ((pixels[y * cell + x] >>> 24) > SEEN) {
+                    if (first < 0) {
+                        first = x;
+                    }
+                    last = x;
+                }
+            }
+            if (first >= 0) {
+                xs[count] = first;
+                ys[count++] = y;
+                xs[count] = last;
+                ys[count++] = y;
+            }
+        }
+        if (count == 0) {
+            return new double[] { 1, 1 };
+        }
+        double apart = 0;
+        for (int a = 0; a < count; a++) {
+            for (int b = a; b < count; b++) {
+                // Each pixel counted whole.
+                apart = Math.max(apart, Math.hypot(Math.abs(xs[a] - xs[b]) + 1, Math.abs(ys[a] - ys[b]) + 1));
+            }
+        }
+        double least = Double.MAX_VALUE, held = 0;
+        for (int degrees = 0; degrees < 90; degrees++) {
+            double c = Math.cos(Math.toRadians(degrees)), s = Math.sin(Math.toRadians(degrees));
+            double low = Double.MAX_VALUE, high = -Double.MAX_VALUE, left = Double.MAX_VALUE, right = -Double.MAX_VALUE;
+            for (int i = 0; i < count; i++) {
+                double along = xs[i] * c + ys[i] * s, across = ys[i] * c - xs[i] * s;
+                low = Math.min(low, along);
+                high = Math.max(high, along);
+                left = Math.min(left, across);
+                right = Math.max(right, across);
+            }
+            // Each pixel counted whole: a square that, turned, reaches further from its middle.
+            double a = high - low + c + s, b = right - left + c + s;
+            if (a * b < least) {
+                least = a * b;
+                held = Math.max(a, b);
+            }
+        }
+        return new double[] { apart, held };
     }
 
     /** How far to move a picture so that its middle is where the middle of Delver's was. */

@@ -18,9 +18,11 @@
 #           copy in the middle), post (a vertical strip down the middle), top (the top three eighths),
 #           cap (the top quarter), left, right (a half).
 #   :flip   mirrors the picture left to right.
-#   :fit    on a sprites sheet: shrinks the picture, if need be, to fit the space Delver's own took in the cell.
-#           Used for plants, which Minecraft draws most of a block tall, ladders and items. On a sheet of items
-#           the picture, if shrunk, is centred where Delver's was.
+#   :fit    shrinks the picture, if need be, to fit the space Delver's own took in the cell: the game draws a
+#           thing as big as its picture is in its cell, so a bigger picture is a bigger thing in the level.
+#           Used for plants, which Minecraft draws most of a block tall, ladders, pots and items. On a sheet
+#           of items the picture is made no longer than Delver's, whichever way each lies, and if shrunk is
+#           centred where Delver's was.
 #   :fitframes  as :fit, with one size for every cell of the sheet with the same picture, taken from the cell
 #           with most room: the frames of an animation, such as a torch's, then don't change size.
 #
@@ -227,8 +229,8 @@ sheet textures/Temple/textures.png
 23 gold_block + vine@foliage
 
 # ================= Things that stand in the world =================
-# On a "sprites" sheet a picture keeps Minecraft's own size (those marked :fit are shrunk to Delver's) and is
-# moved to where Delver's was in the cell: on the floor, or against the ceiling for things that hang. "item/<name>" is an item's picture.
+# On a "sprites" sheet a picture is moved to where Delver's was in the cell and, marked :fit as all of these
+# are, shrunk to Delver's size where Minecraft's is bigger: on the floor, or against the ceiling for things that hang. "item/<name>" is an item's picture.
 # Magic effects, the gargoyle, braziers and icicles have no match and keep Delver's picture. So do the
 # crystals, which are two cells tall, and the pumpkin, which Minecraft only has as a block.
 
@@ -257,9 +259,9 @@ sheet textures/Dungeon/sprites.png sprites
 1  short_grass|grass@grass:fit
 2  hanging_roots|vine@foliage:fit
 3  dead_bush:fit
-4  item/flower_pot
-5  item/flower_pot
-6  item/flower_pot
+4  item/flower_pot:fit
+5  item/flower_pot:fit
+6  item/flower_pot:fit
 7  ladder:fit
 16 sugar_cane:fit
 21 hanging_roots|vine@foliage:fit

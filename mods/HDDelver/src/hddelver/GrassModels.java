@@ -163,24 +163,24 @@ final class GrassModels {
         try {
             Voxels.Picture picture = Voxels.read(sheet, atlas.columns, tex);
             if (picture != null && tex < atlas.getClippedSizeMod().length) {
-                int n = picture.size, top = -1, bottom = -1, left = n, right = -1;
+                int n = picture.size, left = n, right = -1;
                 for (int y = 0; y < n; y++) {
                     for (int x = 0; x < n; x++) {
                         if (!picture.solid[y * n + x]) continue;
-                        if (top < 0) top = y;
-                        bottom = y;
                         left = Math.min(left, x);
                         right = Math.max(right, x);
                     }
                 }
                 String textureName = "hd-item/plant/" + atlas.name + "/" + tex;
                 Voxels.ensureTexture(picture, textureName);
-                // As RoundModels: the cropped picture as tall as the atlas says, its middle at the atlas's
-                // offset (not scaled) below the thing's height.
-                float tall = atlas.getClippedSizeMod()[tex].y * atlas.scale;
-                float unit = tall * n / (bottom - top + 1);
+                // As RoundModels: as big and as high as the game draws the picture. The whole cell is as tall as
+                // the sheet's scale, and the game puts the middle of what it crops out of the cell at the atlas's
+                // offset (not scaled) below the thing's height. Not sized by the rows made solid here: the game
+                // crops to fainter pixels than those, and a picture with a soft edge (a pack's, or one made
+                // smaller) would come out bigger than the game draws it, by as much as the edge is wide.
+                float unit = atlas.scale;
                 float middle = (0.5f - atlas.getSpriteOffsets()[tex].y - atlas.y_offset) / Math.max(scale, 0.01f);
-                float originY = (top + bottom + 1) * 0.5f + middle * n / unit;
+                float originY = Voxels.cropMiddleRow(atlas, tex, n) + middle * n / unit;
                 Mesh mesh = crossed(picture, unit, (left + right + 1) * 0.5f, originY);
                 if (mesh != null) {
                     model = new Made();

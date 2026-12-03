@@ -4,6 +4,28 @@ What changed in each Steam Workshop upload of Delver HD
 ([item 3848328436](https://steamcommunity.com/sharedfiles/filedetails/?id=3848328436)). The newest is first.
 `workshop/changenotes.txt` holds the newest entry formatted for Steam's change notes.
 
+## December 3, 2026
+
+Converted Minecraft texture packs come out at Delver's sizes more exactly.
+
+### Texture packs
+
+- **Arrows and bones** are as long as Delver's. Minecraft draws them from corner to corner of the picture,
+  and they came out nearly half as long again. Maces and the smallest swords are a little shorter for the
+  same reason.
+- **Flower pots** are fitted to Delver's pots; they came out up to a sixth too big.
+- **Nothing a pixel over.** A plant, ladder, torch or item made smaller to fit could keep a faint edge that
+  the game still counted, and stand a pixel or two bigger than Delver's. A picture is now measured as the
+  game measures it.
+- **Packs converted before this update keep their old sizes.** The DelverHD app marks them on the Texture
+  packs page ("older sizes, convert it again") and says so on Play when one is showing. Convert the pack
+  again under the same name to replace it.
+
+### For every game
+
+- **Solid plants and pots** are the size the game draws their pictures. With a soft-edged picture, as many
+  texture packs have, they came out bigger: a dead bush in one pack by more than a quarter.
+
 ## December 2, 2026
 
 Delver HD now works with **Doom Delver**, the mod that brings Doom's maps, monsters and guns into Delver.

@@ -41,11 +41,16 @@ Only keep one converted pack switched on at a time: they all replace the same fi
   (about 370 cells). Its header explains the format. A cell can be one picture, or one with others drawn over
   part of it (bars in a window, a vine, a gold band, a potion's coloured liquid).
 - A sprite is moved to where Delver's stood in its cell: on the floor, or against the ceiling for things that
-  hang. Nothing comes out bigger than Delver's own picture: plants, ladders, torches and lanterns are shrunk
-  where need be to fit the space Delver's took (Minecraft draws a tuft of grass most of a block tall, which in
-  Delver's caves hides the way ahead), and the frames of a torch keep one size so it doesn't pulse. Items are
-  shrunk to be no longer than Delver's, whichever way they point, and centred where Delver's was. The report
-  says how far each was shrunk.
+  hang. Nothing comes out bigger than Delver's own picture: the game draws a thing as big as its picture is in
+  its cell, so a bigger picture is a bigger thing in the level. Plants, ladders, pots, torches and lanterns are
+  shrunk where need be to fit the space Delver's took (Minecraft draws a tuft of grass most of a block tall,
+  which in Delver's caves hides the way ahead), and the frames of a torch keep one size so it doesn't pulse.
+  Items are shrunk to be no longer than Delver's, whichever way they point (Minecraft's arrow and bone lie
+  from corner to corner, Delver's from side to side), and centred where Delver's was. A picture is measured as
+  the game measures it, down to its faintest pixels. The report says how far each was shrunk.
+- The report also says which version of the converter made the mod. When a later version changes how big
+  things come out, the DelverHD app marks the packs made before it; converting a pack again under the same
+  name replaces it.
 - Weapons are flipped, because Delver's point up and to the left and an item's picture is also how it looks in
   the hand.
 - The tool starts from Delver's own sheets, read from your `delver.jar`, so any cell the table leaves out or the
