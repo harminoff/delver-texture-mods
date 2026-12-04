@@ -27,6 +27,8 @@ uniform float u_FixedCount;
 uniform sampler2D u_normalMap;
 uniform sampler2D u_shineMap;
 uniform float u_pbrOn;
+// From the code half: 1 when the picture keeps light past full brightness (the HD filter tones it down), so it isn't rolled off here.
+uniform float u_hdr;
 // From the code half: the sheet being drawn from, in pixels across and up, and how wide one of its
 // textures is; 0 when unknown, and the sheet is then sampled as the game samples it.
 uniform vec3 u_sheetSize;
@@ -84,6 +86,7 @@ const float c_flameSize = 0.14;
 const float c_lightColour = 1.0;
 const float c_lightContrast = 1.0;
 const float c_highlights = 1.0;   // how softly light past full brightness rolls off, so stone by a torch keeps its detail; 0 cuts it off as the game does
+const float c_hdrBright = 2.0;   // with the HD filter's c_hdr: how many times brighter than its picture a thing that gives light is drawn, so it outshines a lit wall and glows by it; 1 leaves it as bright as its picture
 
 // How smoothly a texture's pixels meet: 1 blends the line between two of them over one pixel of the
 // screen, so slanted lines in a texture (mortar, cracks) are smooth instead of stepped and distant ones
@@ -394,8 +397,13 @@ void main() {
     // Parts the pack marks as giving light of their own.
     color.rgb += tex_Color.rgb * shineMap.b * mapped * c_mapGlow;
 
+    // What gives light of its own (the part of a texel the alpha marks as not lit by the room) is drawn
+    // brighter than its picture where the picture can keep it, so it outshines the stone it lights.
+    float ownLight = (1.0 - tex_Color.a) * smoothstep(0.3, 0.8, dot(color.rgb, vec3(0.299, 0.587, 0.114)));
+    color.rgb *= 1.0 + (c_hdrBright - 1.0) * u_hdr * ownLight;
     // Light past full brightness rolls off instead of being cut off at the top: right by a torch the
-    // stone keeps its detail rather than going flat yellow.
-    color.rgb = mix(color.rgb, rolledOff(color.rgb), c_highlights * tex_Color.a);
+    // stone keeps its detail rather than going flat yellow. Where the picture keeps such light, the HD
+    // filter rolls it off at the end instead, after the glow has seen how bright it is.
+    color.rgb = mix(color.rgb, rolledOff(color.rgb), c_highlights * tex_Color.a * (1.0 - u_hdr));
     gl_FragColor = mix(u_FogColor, color, v_fogFactor);
 }

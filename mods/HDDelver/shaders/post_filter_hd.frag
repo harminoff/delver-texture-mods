@@ -20,7 +20,12 @@ uniform sampler2D u_texture2;
 uniform sampler2D u_texture3;
 
 uniform vec2 u_resolution;
+// From the code half: the window's size in pixels, for drawing a smaller picture up to it.
+uniform vec2 u_window;
 uniform float u_eyeAdaptation;
+// From the code half: 1 when the picture (and the game's blurred copies of it) keep light brighter than
+// full, as c_hdr asks. The world's shaders then leave that light as it is and it is rolled off here.
+uniform float u_hdr;
 
 // From the mod's code half. u_lens is the camera's near and far distances and the tangent of half
 // its view angle across and up; u_fogReach is where the level's fog becomes solid.
@@ -93,6 +98,11 @@ uniform mat3 u_toWorld;
 // wall has its floor above its ceiling. u_gridOrigin is the level place of its corner, and 1 when there is one.
 uniform sampler2D u_gridMap;
 uniform vec3 u_gridOrigin;
+// From the code half: the light lit stone throws back and how open each tile is (the upper half), and what
+// each tile looks like from afar (the lower half), one texel a tile round the eye. u_spreadOrigin is the
+// level place of its corner, and 1 when there is one.
+uniform sampler2D u_spreadMap;
+uniform vec3 u_spreadOrigin;
 // From the code half: what lies near each tile round the eye, one texel a tile: red how near water is
 // (1 on it, a quarter less each tile away), green how high that water's surface is (8 tiles down to 8 up).
 // u_fieldOrigin is the level place of its corner, and 1 when there is one. main.frag reads it too.
@@ -105,6 +115,10 @@ uniform float u_clock;
 uniform float u_pass;
 uniform sampler2D u_history;
 uniform float u_historyOn;
+// The picture kept from frame to frame (the code half's ColourHistory): in the colour pass (u_pass 2) last
+// frame's finished picture, which this frame's is blended with; 1 in u_colourOn when there is one.
+uniform sampler2D u_colourHistory;
+uniform float u_colourOn;
 uniform sampler2D u_shade;
 uniform float u_shadeOn;
 uniform vec2 u_shadeSize;   // its size in pixels: half the screen's each way
@@ -137,12 +151,15 @@ const float c_grime = 1.0;        // Doom's levels (with Doom Delver): darkness 
 const float c_occlusion = 3.2;    // shade where surfaces meet (needs the code half)
 const float c_occlusionReach = 0.9;
 const float c_temporal = 1.0;     // 1 keeps shade and shadow from frame to frame and blends them, so they are smoother and steadier; 0 works them out afresh each frame; read by the code half
+const float c_taa = 1.0;          // 1 smooths the edges of everything by moving the picture a fraction of a pixel each frame and blending each frame with the last ones (needs the code half and OpenGL 4.1); 0 leaves each frame as it is; read by the code half
+const float c_taaBlend = 0.1;     // how much of the picture each new frame counts for: lower is smoother and steadier, higher follows what moves more closely
 const float c_temporalBlend = 0.15;   // how much of the shade each new frame counts for (lower is smoother but slower to follow what moves)
 const float c_horizonAO = 1.0;    // 1 works out that shade from how high the surroundings rise round each point (GTAO): exact creases, no dark rims; 0 the older count of nearby surfaces   // how far, in tiles, a surface shades its neighbours
 const float c_haze = 0.020;       // glow in the air round torches (needs the code half); 0 switches it off
 const float c_shafts = 0.6;       // how far things standing in front of a torch cut into that glow
 const float c_shadows = 0.5;      // how dark the shadows are that things cast in torchlight; 0 switches them off
 const float c_wet = 0.18;         // how strongly floors mirror the room (needs the code half); 0 switches it off
+const float c_mapMirror = 1.0;   // how much a reflection that leaves the screen is drawn from the level's map instead, in the colour of the wall or ceiling it meets (needs the code half); 0 lets it fade out
 const float c_wetReach = 7.0;     // how far away, in tiles, something can be and still show in a floor
 const float c_damp = 1.0;         // 1 makes the floor beside water wet, mirroring the room clearly (main.frag darkens it and makes it shine); 0 leaves it dry
 const float c_bounce = 1.0;       // how much light and colour a surface picks up from lit ones beside it; 0 switches it off
@@ -153,6 +170,8 @@ const float c_dust = 1.6;         // how bright the dust drifting in torchlight 
 const float c_shimmer = 1.0;      // how much the air wavers above flames and lava (needs the code half); 0 switches it off
 const float c_focus = 0.6;        // how much things well beyond what you look at go soft (needs the code half); 0 switches it off
 const float c_motion = 0.0;       // how much the picture streaks as the view turns (needs the code half); 0 is off
+const float c_upscale = 1.0;      // with c_canvas below 1, 1 draws the smaller picture up to the window with AMD's FSR 1 (edges kept sharp and clean), 0 simply stretches it (needs the code half)
+const float c_upSharp = 0.8;      // how much FSR sharpens the picture it has drawn up; 0 not at all
 const float c_smooth = 1.0;       // how much the edges of things are smoothed (needs the code half); 0 leaves them stepped
 const float c_ice = 1.0;          // how clearly ice floors mirror the room (needs the code half); 0 switches it off
 const float c_torchFlames = 1.0;  // living flames on solid torches: licking, flickering, white-hot at the heart; 0 leaves the picture's few flame pixels; read by the code half too
@@ -163,6 +182,9 @@ const float c_solidPlants = 1.0;  // 1 makes grass, weeds and hanging plants nea
 const float c_fireFlames = 1.0;   // fires burning on the floor get the living flames of torches (a tall tongue and two smaller) in place of their flat picture; 0 leaves the picture; read by the code half
 const float c_gameHalos = 0.0;     // 1 keeps the game's halos round its lights (the round glow with a hard edge, shown with its Shadows option on); 0 hides them, leaving its Shadows option as it is; read by the code half
 const float c_canvas = 0.0;        // how big the picture the game draws into is, in windows: 0 is the game's own size (the next powers of two above the window, often over twice its pixels: smoothest and slowest), 1 is the window's exactly, less is quicker and softer; read by the code half
+const float c_hdr = 1.0;           // 1 keeps light brighter than full in the picture the game draws into, so a flame or lava outshines a lit wall and glows by how bright it really is; 0 cuts it off at full as the game does; read by the code half
+const float c_hdrGlow = 1.0;       // how much more glow there is from light brighter than full (with c_hdr): 0 glows no more than a full white
+const float c_hdrBright = 2.0;     // with c_hdr: how many times brighter than its colours the living flames are taken to be for the glow; keep it the same as in main.frag
 const float c_drips = 1.0;         // how often a drop falls from the roof into water near you and rings it; 0 is never; read by the code half
 const float c_puffs = 1.0;         // 1 draws puffs of dust and smoke as soft lumpy balls of smoke, thinning out where they meet a wall or the floor; 0 leaves the game's flat puffs; read by the code half
 const float c_pieces = 1.0;        // 1 makes the bits that fly off broken barrels, crates, pots and snapped arrows solid: they tumble as they fly and lie flat where they land; 0 leaves the game's flat pictures; read by the code half
@@ -190,10 +212,20 @@ const float c_flame = 0.12;      // how wide a torch's flame is, in tiles: wider
 // the room, but it casts no shadow there, isn't mirrored in the floor, and isn't shaded by the room.
 const float c_hand = 0.6;  // how far, in tiles, from a surface something can be and still shade it
 
-// Light above a threshold, squared so that it comes in gently.
+// Light above a threshold, squared so that it comes in gently. Brighter than full (only with c_hdr) it
+// glows more again, up to c_hdrGlow more, easing off so a blinding flash doesn't wash out the screen.
 vec3 bright(vec3 colour) {
     vec3 over = max(colour - c_glowFrom, 0.0) / (1.0 - c_glowFrom);
-    return over * over;
+    vec3 up = min(over, 1.0);
+    vec3 beyond = max(over - 1.0, 0.0);
+    return up * up + c_hdrGlow * beyond / (1.0 + beyond);
+}
+
+// Light past full brightness rolled off towards full, as the world's shaders do when the picture can't
+// keep it: below 0.8 nothing changes.
+vec3 rolledOff(vec3 c) {
+    vec3 over = max(c - 0.8, 0.0);
+    return min(c, 0.8) + 0.2 * (1.0 - exp(-over / 0.2));
 }
 
 // The ACES film curve as fitted by Krzysztof Narkowicz: soft shoulder, firm toe.
@@ -233,7 +265,140 @@ float distanceAt(vec2 at) {
 // pixel-sharp detail of the textures is left as it is. Measured in one over the distance, which runs
 // evenly across any flat surface however steeply it is seen. At an edge the picture is blended along
 // the edge's own direction, as the FXAA method does.
+// Drawing a picture smaller than the window up to the window's size (c_canvas below 1): AMD's FidelityFX
+// Super Resolution 1, its edge-adaptive upscale (EASU) as it is, then a sharpen after its RCAS.
+//
+// Ported from ffx_fsr1.h (FidelityFX Super Resolution 1.0), without the faster paths that need newer GLSL.
+// Copyright (c) 2021 Advanced Micro Devices, Inc. All rights reserved.
+// Permission is hereby granted, free of charge, to any person obtaining a copy of this software and
+// associated documentation files (the "Software"), to deal in the Software without restriction, including
+// without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the
+// following conditions: The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT
+// LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO
+// EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
+// IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+// USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+vec3 easuTexel(vec2 cell) {
+    return texture2D(u_texture, (cell + 0.5) / u_resolution).rgb;
+}
+
+float easuLuma(vec3 c) {
+    return c.r * 0.5 + c.g + c.b * 0.5;
+}
+
+// One of the four bilinear corners round the point: which way the edge runs there and how sharp it is.
+void easuSet(inout vec2 dir, inout float len, float w, float lA, float lB, float lC, float lD, float lE) {
+    float dc = lD - lC, cb = lC - lB;
+    float lenX = max(abs(dc), abs(cb));
+    lenX = lenX > 0.0 ? 1.0 / lenX : 0.0;
+    float dirX = lD - lB;
+    dir.x += dirX * w;
+    lenX = clamp(abs(dirX) * lenX, 0.0, 1.0);
+    len += lenX * lenX * w;
+    float ec = lE - lC, ca = lC - lA;
+    float lenY = max(abs(ec), abs(ca));
+    lenY = lenY > 0.0 ? 1.0 / lenY : 0.0;
+    float dirY = lE - lA;
+    dir.y += dirY * w;
+    lenY = clamp(abs(dirY) * lenY, 0.0, 1.0);
+    len += lenY * lenY * w;
+}
+
+// One of the twelve texels, weighed by a lobe stretched along the edge.
+void easuTap(inout vec3 sum, inout float weight, vec2 off, vec2 dir, vec2 len2, float lob, float clp, vec3 c) {
+    vec2 v = vec2(off.x * dir.x + off.y * dir.y, off.x * -dir.y + off.y * dir.x) * len2;
+    float d2 = min(dot(v, v), clp);
+    float wB = 2.0 / 5.0 * d2 - 1.0;
+    float wA = lob * d2 - 1.0;
+    wB *= wB;
+    wA *= wA;
+    wB = 25.0 / 16.0 * wB - (25.0 / 16.0 - 1.0);
+    float w = wB * wA;
+    sum += c * w;
+    weight += w;
+}
+
+vec3 easu(vec2 at) {
+    vec2 pp = at * u_resolution - 0.5;
+    vec2 fp = floor(pp);
+    pp -= fp;
+    //    b c
+    //  e f g h
+    //  i j k l
+    //    n o
+    vec3 b = easuTexel(fp + vec2(0.0, -1.0)), c = easuTexel(fp + vec2(1.0, -1.0));
+    vec3 e = easuTexel(fp + vec2(-1.0, 0.0)), f = easuTexel(fp), g = easuTexel(fp + vec2(1.0, 0.0)), h = easuTexel(fp + vec2(2.0, 0.0));
+    vec3 i = easuTexel(fp + vec2(-1.0, 1.0)), j = easuTexel(fp + vec2(0.0, 1.0)), k = easuTexel(fp + vec2(1.0, 1.0)), l = easuTexel(fp + vec2(2.0, 1.0));
+    vec3 n = easuTexel(fp + vec2(0.0, 2.0)), o = easuTexel(fp + vec2(1.0, 2.0));
+    float bL = easuLuma(b), cL = easuLuma(c), eL = easuLuma(e), fL = easuLuma(f), gL = easuLuma(g), hL = easuLuma(h);
+    float iL = easuLuma(i), jL = easuLuma(j), kL = easuLuma(k), lL = easuLuma(l), nL = easuLuma(n), oL = easuLuma(o);
+
+    vec2 dir = vec2(0.0);
+    float len = 0.0;
+    easuSet(dir, len, (1.0 - pp.x) * (1.0 - pp.y), bL, eL, fL, gL, jL);
+    easuSet(dir, len, pp.x * (1.0 - pp.y), cL, fL, gL, hL, kL);
+    easuSet(dir, len, (1.0 - pp.x) * pp.y, fL, iL, jL, kL, nL);
+    easuSet(dir, len, pp.x * pp.y, gL, jL, kL, lL, oL);
+
+    vec2 dir2 = dir * dir;
+    float dirR = dir2.x + dir2.y;
+    bool zero = dirR < 1.0 / 32768.0;
+    dirR = zero ? 1.0 : inversesqrt(dirR);
+    dir.x = zero ? 1.0 : dir.x;
+    dir *= dirR;
+    len = len * 0.5;
+    len *= len;
+    float stretch = dot(dir, dir) / max(abs(dir.x), abs(dir.y));
+    vec2 len2 = vec2(1.0 + (stretch - 1.0) * len, 1.0 - 0.5 * len);
+    float lob = 0.5 + ((1.0 / 4.0 - 0.04) - 0.5) * len;
+    float clp = 1.0 / lob;
+
+    vec3 sum = vec3(0.0);
+    float weight = 0.0;
+    easuTap(sum, weight, vec2(0.0, -1.0) - pp, dir, len2, lob, clp, b);
+    easuTap(sum, weight, vec2(1.0, -1.0) - pp, dir, len2, lob, clp, c);
+    easuTap(sum, weight, vec2(-1.0, 1.0) - pp, dir, len2, lob, clp, i);
+    easuTap(sum, weight, vec2(0.0, 1.0) - pp, dir, len2, lob, clp, j);
+    easuTap(sum, weight, vec2(0.0, 0.0) - pp, dir, len2, lob, clp, f);
+    easuTap(sum, weight, vec2(-1.0, 0.0) - pp, dir, len2, lob, clp, e);
+    easuTap(sum, weight, vec2(1.0, 1.0) - pp, dir, len2, lob, clp, k);
+    easuTap(sum, weight, vec2(2.0, 1.0) - pp, dir, len2, lob, clp, l);
+    easuTap(sum, weight, vec2(2.0, 0.0) - pp, dir, len2, lob, clp, h);
+    easuTap(sum, weight, vec2(1.0, 0.0) - pp, dir, len2, lob, clp, g);
+    easuTap(sum, weight, vec2(1.0, 2.0) - pp, dir, len2, lob, clp, o);
+    easuTap(sum, weight, vec2(0.0, 2.0) - pp, dir, len2, lob, clp, n);
+    // Held between the four nearest, so the lobes' dips can't ring.
+    vec3 least = min(min(f, g), min(j, k)), most = max(max(f, g), max(j, k));
+    return clamp(sum / max(weight, 0.0001), least, most);
+}
+
+// The upscaled picture at a point of the window, sharpened after RCAS: each pixel is pushed away from the
+// four round it by as much as can be without going past their range. RCAS reads the four from the upscaled
+// picture; here they are read from the picture itself, a window's pixel away, which is close at these sizes
+// and saves four more upscales.
+vec3 upscaledAt(vec2 at) {
+    vec3 middle = easu(at);
+    if (c_upSharp <= 0.0) return middle;
+    vec2 pixel = 1.0 / u_window;
+    vec3 up = texture2D(u_texture, at + vec2(0.0, pixel.y)).rgb, down = texture2D(u_texture, at - vec2(0.0, pixel.y)).rgb;
+    vec3 left = texture2D(u_texture, at - vec2(pixel.x, 0.0)).rgb, right = texture2D(u_texture, at + vec2(pixel.x, 0.0)).rgb;
+    // The limits are found on colours held to full, as RCAS expects; the sharpen is applied to the real ones.
+    vec3 lo = clamp(min(min(up, down), min(left, right)), 0.0, 1.0);
+    vec3 hi = clamp(max(max(up, down), max(left, right)), 0.0, 1.0);
+    vec3 hitMin = lo / (4.0 * hi + 0.0001);
+    vec3 hitMax = (1.0 - hi) / min(4.0 * lo - 4.0, vec3(-0.0001));   // never 0 / 0 where all four are at full
+    vec3 lobeRGB = max(-hitMin, hitMax);
+    float lobe = max(-(0.25 - 1.0 / 16.0), min(max(lobeRGB.r, max(lobeRGB.g, lobeRGB.b)), 0.0)) * c_upSharp;
+    return max((lobe * (up + down + left + right) + middle) / (4.0 * lobe + 1.0), 0.0);
+}
+
 vec3 smoothedAt(vec2 at) {
+    // A picture smaller than the window is drawn up to it with FSR, which keeps edges clean itself.
+    if (c_upscale > 0.0 && u_window.x > u_resolution.x * 1.01) return upscaledAt(at);
     vec3 middle = texture2D(u_texture, at).rgb;
     if (c_smooth <= 0.0 || u_depthOn < 0.5) return middle;
     vec2 px = 1.0 / u_resolution;
@@ -612,6 +777,46 @@ vec3 embers(vec2 at, float reachOfSight) {
 // the eye: widest low down and narrowing to a tip, swaying more the higher it goes, its height
 // flickering, white-hot at its heart and yellow, orange and red towards its edges and tip, with a soft
 // glow round it. What stands in front of it hides it. behind is how far ahead the surface seen there is.
+// The living flames are drawn here, after the game has blurred the picture for the glow, so they would
+// give none. With c_hdr each is put into the three blurred copies as the blur would have spread it: a
+// patch of flame its size on screen, c_hdrBright times as bright as its colours, spread as far as each
+// copy is blurred. One hidden at its heart (behind a pillar, round a corner) gives none.
+const float c_flameGlow = 1.0;    // with c_hdr: how much the living flames add to the glow (0 none, 1 as if they were in the picture)
+void flameBlurs(vec2 at, out vec3 wide, out vec3 mid, out vec3 narrow) {
+    wide = vec3(0.0);
+    mid = vec3(0.0);
+    narrow = vec3(0.0);
+    vec3 up = levelUp();
+    float aspect = u_lens.z / u_lens.w;
+    for (int i = 0; i < 16; i++) {
+        if (float(i) < u_FlameCount) {
+            float size = u_FlameAt[i].w;
+            vec3 heart = u_FlameAt[i].xyz + up * size * 0.45;
+            if (heart.z > 0.1) {
+                vec2 on = 0.5 + 0.5 * heart.xy / (heart.z * u_lens.zw);
+                vec2 apart = (at - on) * vec2(aspect, 1.0);
+                float d2 = dot(apart, apart);
+                // How big the flame is on screen, in heights of the screen: about a third of it wide and its full height.
+                float s = 0.35 * size / (heart.z * u_lens.w) * 0.5;
+                if (d2 < 0.04 + 9.0 * s * s) {
+                    float shown = smoothstep(-0.02, 0.02, min(min(on.x, on.y), min(1.0 - on.x, 1.0 - on.y)));
+                    if (shown > 0.0) shown *= step(heart.z - 0.15, distanceAt(clamp(on, 0.001, 0.999)));
+                    float kind = u_FlameKind[i];
+                    vec3 fire = kind < 0.5 ? vec3(1.0, 0.55, 0.15) : (kind < 1.5 ? vec3(0.25, 0.5, 1.0) : vec3(0.35, 1.0, 0.3));
+                    vec3 bright_ = fire * c_hdrBright * (1.0 + 0.3 * u_FlameBeat[i].x) * shown * c_flameGlow;
+                    vec3 sigma = vec3(0.045, 0.025, 0.008);
+                    vec3 spread = sigma * sigma + 0.5 * s * s;
+                    vec3 caught = 1.0 - exp(-s * s / (2.0 * sigma * sigma));
+                    vec3 at_ = caught * exp(-d2 / (2.0 * spread));
+                    wide += bright_ * at_.x;
+                    mid += bright_ * at_.y;
+                    narrow += bright_ * at_.z;
+                }
+            }
+        }
+    }
+}
+
 vec3 torchFlames(vec2 at, float behind) {
     vec3 ray = normalize(vec3((at * 2.0 - 1.0) * u_lens.zw, 1.0));
     vec3 up = levelUp();
@@ -1225,6 +1430,39 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
     return dark / total;
 }
 
+// What a reflected line meets in the level's map, for when it leaves the screen: the line is followed
+// through the map of floors and ceilings part-tile by part-tile until it meets a wall, a ceiling or a
+// floor, and the tile there gives its colour from afar (its wall's, or its ceiling's, in the light there).
+// from and along are in the level (across, height, along); along is of length 1. rgb is the colour, a how
+// far to trust it: 0 when it met nothing, met open sky, or the maps aren't there.
+vec4 mapMirrored(vec3 from, vec3 along, float reach) {
+    if (u_gridOrigin.z < 0.5 || u_spreadOrigin.z < 0.5 || c_mapMirror <= 0.0) return vec4(0.0);
+    vec2 p = from.xz * GRID_SUB;
+    vec2 d = along.xz * GRID_SUB;
+    vec2 cell = floor(p);
+    vec2 way = vec2(d.x >= 0.0 ? 1.0 : -1.0, d.y >= 0.0 ? 1.0 : -1.0);
+    vec2 across = 1.0 / max(abs(d), vec2(0.00001));
+    vec2 next = (way * (cell - p) + max(way, 0.0)) * across;   // when the line leaves this part, each way
+    float t0 = 0.0;
+    for (int i = 0; i < 96; i++) {
+        float t1 = min(min(next.x, next.y), reach);
+        vec2 h = gridHeights(cell);
+        float y0 = from.y + along.y * t0, y1 = from.y + along.y * t1;
+        // A wall, or the line passing out through the ceiling or into the floor here.
+        if (h.x > h.y || max(y0, y1) > h.y || (i > 0 && min(y0, y1) < h.x)) {
+            vec2 onMap = (floor(cell / GRID_SUB) - u_spreadOrigin.xy + 0.5) / 64.0;
+            if (onMap.x < 0.0 || onMap.y < 0.0 || onMap.x > 1.0 || onMap.y > 1.0) return vec4(0.0);
+            vec4 look = texture2D(u_spreadMap, vec2(onMap.x, 0.5 + onMap.y * 0.5));
+            return vec4(look.rgb * 2.0, look.a * c_mapMirror * (1.0 - smoothstep(0.6 * reach, reach, t0)));
+        }
+        if (t1 >= reach) break;
+        t0 = t1;
+        if (next.x < next.y) { cell.x += way.x; next.x += across.x; }
+        else { cell.y += way.y; next.y += across.y; }
+    }
+    return vec4(0.0);
+}
+
 // What a floor mirrors at a point: a line is sent off the floor, as a mirror would send it, and
 // followed across the picture until it passes behind something. rgb is what it found there, a how far
 // to trust it. Only what is on screen can be found.
@@ -1235,13 +1473,15 @@ vec4 mirroredInFloor(vec2 at, vec3 here, vec3 look) {
     float gone = 0.0;
     vec2 on = at;
     bool found = false;
+    bool left = false;   // whether the line went off the screen, or past the eye, before meeting anything
     for (int i = 0; i < 20; i++) {
         place += along * stride;
         gone += stride;
         stride *= 1.22;
-        if (place.z < u_lens.x * 2.0 || gone > c_wetReach) break;
+        if (gone > c_wetReach) break;
+        if (place.z < u_lens.x * 2.0) { left = true; break; }
         on = screenOf(place);
-        if (on.x < 0.0 || on.x > 1.0 || on.y < 0.0 || on.y > 1.0) break;
+        if (on.x < 0.0 || on.x > 1.0 || on.y < 0.0 || on.y > 1.0) { left = true; break; }
         if (texture2D(u_depth, on).r > 0.99999) continue;   // open sky is left out
         float there = distanceAt(on);
         if (there < c_hand) continue;
@@ -1261,10 +1501,16 @@ vec4 mirroredInFloor(vec2 at, vec3 here, vec3 look) {
             break;
         }
     }
-    if (!found) return vec4(0.0);
-    vec2 edge = smoothstep(vec2(0.0), vec2(0.08), on) * (1.0 - smoothstep(vec2(0.92), vec2(1.0), on));
-    float fade = edge.x * edge.y * (1.0 - smoothstep(0.6 * c_wetReach, c_wetReach, gone));
-    return vec4(texture2D(u_texture, on).rgb, fade);
+    // Off the screen, or found near its edge: the level's map stands in for what can't be seen.
+    vec2 edge = found ? smoothstep(vec2(0.0), vec2(0.08), on) * (1.0 - smoothstep(vec2(0.92), vec2(1.0), on)) : vec2(0.0);
+    float onScreen = edge.x * edge.y;
+    vec4 far = vec4(0.0);
+    if ((left || (found && onScreen < 1.0)) && c_mapMirror > 0.0)
+        far = mapMirrored(u_eyeAt + u_toWorld * (here + u_up * 0.02), normalize(u_toWorld * along), c_wetReach);
+    if (!found) return far;
+    float fade = 1.0 - smoothstep(0.6 * c_wetReach, c_wetReach, gone);
+    vec3 seen = texture2D(u_texture, on).rgb;
+    return vec4(mix(far.rgb, seen, far.a > 0.0 ? onScreen : 1.0), max(onScreen, far.a) * fade);
 }
 
 // The glow of torchlight in the air between the eye and what it sees at a point. For a light in
@@ -1397,7 +1643,72 @@ vec4 shadePass() {
     return vec4(now, here.z, 1.0);
 }
 
+// YCoCg: brightness and two colour differences, in which the colours round a pixel make a tighter box.
+vec3 toYCoCg(vec3 c) {
+    return vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0.0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25)));
+}
+vec3 fromYCoCg(vec3 c) {
+    return vec3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z);
+}
+
+// The colour pass: this frame's picture, drawn a fraction of a pixel aside from the last (the code half
+// moves it each frame), blended with the picture kept from last frame where the same place in the level
+// was seen then. Over a few frames each pixel gathers the colour of several points across it: edges come
+// out smooth. What was kept is held inside the range of colours round the pixel now, so what moves, opens
+// up or changes leaves no ghost behind it. Light past full counts for less in the blend, so one bright
+// frame doesn't flash.
+vec4 colourPass() {
+    vec2 at = v_texCoords;
+    vec4 drawn = texture2D(u_texture, at);
+    if (u_colourOn < 0.5) return drawn;
+    vec2 texel = 1.0 / u_resolution;
+    vec3 now = toYCoCg(drawn.rgb);
+    vec3 sum = vec3(0.0), squares = vec3(0.0);
+    for (int j = -1; j <= 1; j++) {
+        for (int i = -1; i <= 1; i++) {
+            vec3 c = toYCoCg(texture2D(u_texture, at + vec2(float(i), float(j)) * texel).rgb);
+            sum += c;
+            squares += c * c;
+        }
+    }
+    vec3 mean = sum / 9.0;
+    vec3 spread = sqrt(max(squares / 9.0 - mean * mean, 0.0));
+    vec3 low = mean - spread, high = mean + spread;
+
+    // Where this was last frame. What is held in the hand moves with the eye, so it was where it is now.
+    vec2 then = at;
+    if (u_depthOn > 0.5) {
+        vec3 here = placeAt(at);
+        if (here.z > c_hand) {
+            vec3 before = u_prevToView * (u_eyeAt + u_toWorld * here - u_prevEye);
+            if (before.z <= 0.05) return drawn;
+            then = screenOf(before);
+        }
+    }
+    if (then.x < 0.0 || then.x > 1.0 || then.y < 0.0 || then.y > 1.0) return drawn;
+    vec3 kept = toYCoCg(texture2D(u_colourHistory, then).rgb);
+    // Held to the box round the colours now, along the line to their middle.
+    vec3 toKept = kept - mean;
+    vec3 room = (high - low) * 0.5 + 0.0001;
+    vec3 over = abs(toKept) / room;
+    float most = max(over.x, max(over.y, over.z));
+    if (most > 1.0) kept = mean + toKept / most;
+
+    // What changes by much of its brightness from one frame to the next (a bolt of lightning taking a new
+    // shape, a flash) follows the new frame, or the old one lingers beside it.
+    float change = abs(now.x - kept.x) / max(max(now.x, kept.x), 0.05);
+    float fresh = mix(c_taaBlend, 1.0, smoothstep(0.5, 0.9, change));
+    float weightNow = fresh / (1.0 + max(now.x, 0.0));
+    float weightKept = (1.0 - fresh) / (1.0 + max(kept.x, 0.0));
+    vec3 blended = (now * weightNow + kept * weightKept) / (weightNow + weightKept);
+    return vec4(max(fromYCoCg(blended), 0.0), drawn.a);
+}
+
 void main() {
+    if (u_pass > 1.5) {
+        gl_FragColor = colourPass();
+        return;
+    }
     if (u_pass > 0.5) {
         gl_FragColor = shadePass();
         return;
@@ -1584,10 +1895,17 @@ void main() {
 
     // Clarity. Held back where the picture is already bright, so torches don't get dark rings.
     vec3 detail = colour - narrow;
-    float headroom = 1.0 - max(colour.r, max(colour.g, colour.b));
+    float headroom = max(1.0 - max(colour.r, max(colour.g, colour.b)), 0.0);
     colour = max(colour + detail * c_clarity * headroom, 0.0);
 
     // Glow. The eye is wide open in the dark, so lights glow more there.
+    if (u_hdr > 0.5 && u_depthOn > 0.5 && u_FlameCount > 0.5 && c_torchFlames > 0.0 && c_flameGlow > 0.0) {
+        vec3 fw, fm, fn;
+        flameBlurs(v_texCoords, fw, fm, fn);
+        wide += fw;
+        mid += fm;
+        narrow += fn;
+    }
     vec3 glow = bright(wide) * 0.55 + bright(mid) * 0.30 + bright(narrow) * 0.15;
     colour += glow * c_glow * (1.25 - 0.6 * clamp(u_eyeAdaptation, 0.0, 1.0));
 
@@ -1618,9 +1936,11 @@ void main() {
     }
 
     // The film curve works on light itself, not on the screen's values.
-    vec3 light = pow(colour, vec3(2.2)) * c_exposure;
+    // Light brighter than full, kept with c_hdr, is rolled off here rather than in the world's shaders,
+    // after the glow and the shadows have had it at its true brightness.
+    vec3 light = pow(max(colour, 0.0), vec3(2.2)) * c_exposure;
     vec3 filmed = pow(film(light), vec3(1.0 / 2.2));
-    colour = mix(colour, filmed, c_film);
+    colour = mix(u_hdr > 0.5 ? rolledOff(colour) : colour, filmed, c_film);
 
     float grey = dot(colour, vec3(0.299, 0.587, 0.114));
     colour = max(mix(vec3(grey), colour, c_colour), 0.0);

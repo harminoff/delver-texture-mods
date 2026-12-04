@@ -2,7 +2,6 @@ package hddelver;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.GL20;
-import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.glutils.FrameBuffer;
 
 /**
@@ -20,8 +19,38 @@ final class DepthCanvas extends FrameBuffer {
 
     private int depthTexture;
 
-    DepthCanvas(int width, int height) {
-        super(Pixmap.Format.RGBA8888, width, height, false, false);
+    /**
+     * How far aside, in pixels, the next frame is drawn (ColourHistory sets it each frame for smooth edges;
+     * 0 draws it where the game would). Done with a viewport placed a fraction of a pixel aside, which moves
+     * everything drawn, the game's own shaders' work included, without touching the game's camera.
+     */
+    static float jitterX, jitterY;
+    /** Whether the graphics driver can place a viewport a fraction of a pixel aside (OpenGL 4.1). */
+    static final boolean CAN_JITTER = canJitter();
+
+    private static boolean canJitter() {
+        try {
+            return org.lwjgl.opengl.GLContext.getCapabilities().OpenGL41;
+        } catch (Throwable problem) {
+            return false;
+        }
+    }
+
+    @Override
+    protected void setFrameBufferViewport() {
+        if (CAN_JITTER && (jitterX != 0f || jitterY != 0f)) {
+            org.lwjgl.opengl.GL41.glViewportIndexedf(0, jitterX, jitterY, getWidth(), getHeight());
+        } else {
+            super.setFrameBufferViewport();
+        }
+    }
+
+    /** Whether its colour is in half floats, keeping light brighter than full for the HD filter. */
+    final boolean floats;
+
+    DepthCanvas(int width, int height, boolean floats) {
+        super(FloatPicture.colour(width, height, floats));
+        this.floats = floats;
         GL20 gl = Gdx.gl20;
         // Everything is done on our own texture unit, so what the game has bound stays bound.
         gl.glActiveTexture(GL20.GL_TEXTURE0 + UNIT);

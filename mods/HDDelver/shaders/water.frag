@@ -31,6 +31,7 @@ const float c_depth = 0.35;    // how much of the layer underneath shows
 const float c_glint = 0.5;     // how bright the glints are
 const float c_graze = 0.22;    // how much brighter the surface is far away
 const float c_lava = 1.0;      // how molten lava looks: a flowing, glowing liquid with a dark skin; 0 leaves it as it was
+const float c_hdrBright = 2.0;   // with the HD filter's c_hdr: how many times brighter than its picture a thing that gives light is drawn, so it outshines a lit wall and glows by it; 1 leaves it as bright as its picture
 const float c_lavaScale = 1.0; // how fine its swirls and patches of skin are: more makes them smaller
 const float c_lavaRelief = 1.0; // how much the plates of lava's crust stand out, shaded by the light and catching a dull sheen; 0 leaves them flat
 const float c_lavaFlow = 1.0;  // how fast lava pours down falls and its crust drifts: 1 as thick lava does, more is runnier
@@ -43,6 +44,7 @@ const float c_churn = 1.0;     // how much the water churns and foams where a fa
 const float c_mirror = 0.9;    // how strong reflections are; 0 switches them off
 const float c_waves = 0.010;   // how much ripples disturb reflections
 const float c_offScreen = 0.6; // how much water mirrors where what it would mirror is off the screen (looking down into it, say); 0 shows only the water there
+const float c_mapMirror = 1.0; // how much what is off the screen is drawn from the level's map, in the colour of the wall or ceiling the reflection meets, rather than guessed from the screen's edge (needs the code half); 0 guesses
 const float c_bed = 0.4;       // how far down, in tiles, the imagined bed lies
 const float c_bedLight = 0.55; // how bright the rippling light on the bed is; 0 switches it off
 const float c_bedDark = 0.35;  // how much darker the water is where you look straight down into it
@@ -64,6 +66,14 @@ uniform float u_FallCount;
 // drawn before them and so can't find them in its copy of the room.
 uniform vec4 u_FallFace[8];
 uniform vec3 u_eyeAt;
+// Also from the code half: the floors and ceilings round the eye, a texel to a quarter tile (floor in red and
+// green, ceiling in blue and alpha, 1/512 tiles from 64 down; a wall has its floor above its ceiling), and
+// what each tile looks like from afar (the lower half of the spread map), for reflections that leave the screen.
+uniform sampler2D u_gridMap;
+uniform vec3 u_gridOrigin;
+uniform sampler2D u_spreadMap;
+uniform vec3 u_spreadOrigin;
+const float GRID_SUB = 4.0;
 // Also from the code half: the lights that move (a carried torch, a fireball), where they are in the level
 // and how far each reaches, and their colours.
 uniform vec4 u_GlintAt[8];
@@ -80,6 +90,8 @@ uniform float u_rippleClock;
 // and where the map starts (z 1 when there is one).
 uniform sampler2D u_lavaMap;
 uniform vec3 u_lavaOrigin;
+// From the code half: 1 when the picture keeps light past full brightness (the HD filter tones it down).
+uniform float u_hdr;
 
 //
 // Description : Array and textureless GLSL 2D simplex noise function.
@@ -144,6 +156,51 @@ float height(vec2 place, float flow) {
        + snoise(place * 1.7 - vec2(u_time * 0.0026, u_time * 0.0015)) * 0.35;
 }
 
+vec2 gridHeights(vec2 cell) {
+  vec2 at = (cell - u_gridOrigin.xy * GRID_SUB + 0.5) / (64.0 * GRID_SUB);
+  if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) return vec2(-64.0, 64.0);
+  vec4 t = texture2D(u_gridMap, at) * 255.0;
+  return vec2(t.r * 256.0 + t.g, t.b * 256.0 + t.a) / 512.0 - 64.0;
+}
+
+// A direction seen from the eye (across, up, away) as one in the level.
+vec3 toLevel(vec3 v) {
+  return vec3(dot(u_toView[0], v), dot(u_toView[1], v), dot(u_toView[2], v));
+}
+
+// What a reflected line meets in the level's map, for when it leaves the screen: the line is followed
+// through the map of floors and ceilings part-tile by part-tile until it meets a wall, a ceiling or a
+// floor, and the tile there gives its colour from afar (its wall's, or its ceiling's, in the light there).
+// from and along are in the level (across, height, along); along is of length 1. rgb is the colour, a how
+// far to trust it: 0 when it met nothing, met open sky, or the maps aren't there.
+vec4 mapMirrored(vec3 from, vec3 along, float reach) {
+    if (u_gridOrigin.z < 0.5 || u_spreadOrigin.z < 0.5 || c_mapMirror <= 0.0) return vec4(0.0);
+    vec2 p = from.xz * GRID_SUB;
+    vec2 d = along.xz * GRID_SUB;
+    vec2 cell = floor(p);
+    vec2 way = vec2(d.x >= 0.0 ? 1.0 : -1.0, d.y >= 0.0 ? 1.0 : -1.0);
+    vec2 across = 1.0 / max(abs(d), vec2(0.00001));
+    vec2 next = (way * (cell - p) + max(way, 0.0)) * across;   // when the line leaves this part, each way
+    float t0 = 0.0;
+    for (int i = 0; i < 96; i++) {
+        float t1 = min(min(next.x, next.y), reach);
+        vec2 h = gridHeights(cell);
+        float y0 = from.y + along.y * t0, y1 = from.y + along.y * t1;
+        // A wall, or the line passing out through the ceiling or into the floor here.
+        if (h.x > h.y || max(y0, y1) > h.y || (i > 0 && min(y0, y1) < h.x)) {
+            vec2 onMap = (floor(cell / GRID_SUB) - u_spreadOrigin.xy + 0.5) / 64.0;
+            if (onMap.x < 0.0 || onMap.y < 0.0 || onMap.x > 1.0 || onMap.y > 1.0) return vec4(0.0);
+            vec4 look = texture2D(u_spreadMap, vec2(onMap.x, 0.5 + onMap.y * 0.5));
+            return vec4(look.rgb * 2.0, look.a * c_mapMirror * (1.0 - smoothstep(0.6 * reach, reach, t0)));
+        }
+        if (t1 >= reach) break;
+        t0 = t1;
+        if (next.x < next.y) { cell.x += way.x; next.x += across.x; }
+        else { cell.y += way.y; next.y += across.y; }
+    }
+    return vec4(0.0);
+}
+
 // How far the last ray mirrored() followed went before it met something; very far when it met nothing.
 float mirrorReach = 1000.0;
 
@@ -196,6 +253,9 @@ vec4 mirrored(vec3 from, vec3 along) {
     vec2 across = vec2(0.012, 0.0);
     vec3 there = (texture2D(u_scene, edgeAt).rgb * 2.0 + texture2D(u_scene, clamp(edgeAt + across, 0.002, 0.998)).rgb
                 + texture2D(u_scene, clamp(edgeAt - across, 0.002, 0.998)).rgb) * 0.25;
+    // Better, where the level's map knows: the wall or ceiling the ray would really meet.
+    vec4 far = mapMirrored(u_eyeAt + toLevel(from), normalize(toLevel(along)), 12.0);
+    there = mix(there, far.rgb, far.a);
     mirrorReach = 1000.0;
     return vec4(there, c_offScreen);
   }
@@ -620,6 +680,8 @@ void main() {
       float bursting = smoothstep(0.88, 0.95, life) * (1.0 - smoothstep(0.95, 1.0, life));
       lava = mix(lava, heatColour(0.55 + 0.2 * life + 0.4 * bursting), some * inside * (0.35 + 0.65 * bursting));
     }
+    // The glowing liquid is brighter than full where the picture can keep it; the dark crust is not.
+    lava *= 1.0 + (c_hdrBright - 1.0) * u_hdr * smoothstep(0.3, 0.8, dot(lava, vec3(0.299, 0.587, 0.114)));
     colour = mix(colour, lava, min(molten, 1.0));
   }
 
