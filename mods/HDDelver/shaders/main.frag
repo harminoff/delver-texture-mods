@@ -28,6 +28,8 @@ uniform float u_FixedCount;
 uniform sampler2D u_normalMap;
 uniform sampler2D u_shineMap;
 uniform float u_pbrOn;
+// From the code half: 1 when the picture keeps light past full brightness (the HD filter tones it down), so it isn't rolled off here.
+uniform float u_hdr;
 // From the code half: the sheet being drawn from, in pixels across and up, and how wide one of its
 // textures is; 0 when unknown, and the sheet is then sampled as the game samples it.
 uniform vec3 u_sheetSize;
@@ -37,6 +39,13 @@ uniform vec3 u_sheetSize;
 // when there is one.
 uniform sampler2D u_fieldMap;
 uniform vec3 u_fieldOrigin;
+// From the code half: the light lit stone throws back, spread through open tiles round the eye, one texel
+// a tile, in half its strength; its alpha is how open each tile is (how far one sees from it, less under a
+// low roof). u_spreadOrigin is the level place of its corner, and 1 when there is one.
+uniform sampler2D u_spreadMap;
+uniform vec3 u_spreadOrigin;
+// The level's ambient light, which the game adds to every corner's light (the vertex shader's own uniform).
+uniform vec4 u_AmbientColor;
 
 varying vec4 v_color;
 varying vec2 v_texCoords;
@@ -93,6 +102,7 @@ const float c_flameSize = 0.14;
 const float c_lightColour = 1.0;
 const float c_lightContrast = 1.0;
 const float c_highlights = 1.0;   // how softly light past full brightness rolls off, so stone by a torch keeps its detail; 0 cuts it off as the game does
+const float c_hdrBright = 2.0;   // with the HD filter's c_hdr: how many times brighter than its picture a thing that gives light is drawn, so it outshines a lit wall and glows by it; 1 leaves it as bright as its picture
 
 // How smoothly a texture's pixels meet: 1 blends the line between two of them over one pixel of the
 // screen, so slanted lines in a texture (mortar, cracks) are smooth instead of stepped and distant ones
@@ -116,6 +126,8 @@ const float c_soot = 1.0;
 // Worn stone: how much walls, floors and ceilings vary from patch to patch, a couple of tiles across, a
 // little lighter and warmer here, darker and cooler there, so that one texture laid over a whole room
 // looks less the same everywhere. 0 leaves every tile alike.
+const float c_spread = 0.2;     // light passed on between surfaces across the level: lit stone lights what is round it, round corners but not through walls (needs the code half); 0 is none
+const float c_mapShade = 0.5;   // shade in closed-in places from the level's map: corridors, alcoves, small rooms and under low roofs are darker, whatever is on screen (needs the code half); 0 is none
 const float c_worn = 1.0;
 
 // The step relief is measured over, in tiles: one texel of a 32-pixel texture.
@@ -445,6 +457,22 @@ void main() {
     // but not where the light comes from. Where the code half has said where the torches are, relief
     // and shine follow them; elsewhere relief is shaded as if lit from the eye.
     vec3 light = baked;
+    // Light passed on from the lit stone round about, and shade where the place is closed in, read a little
+    // out from a wall so it reads the open tile in front of it. Only on what the level's light reaches (not
+    // what glows of its own). The shade falls on the level's ambient light in full and on the light straight
+    // from lamps by half, so a torch still lights its corridor; not on what is passed on, which already
+    // stops at walls.
+    if (u_spreadOrigin.z > 0.5 && (c_spread > 0.0 || c_mapShade > 0.0)) {
+        vec2 onSpread = (place.xz + face.xz * 0.45 - u_spreadOrigin.xy) / 64.0;
+        if (onSpread.x > 0.0 && onSpread.y > 0.0 && onSpread.x < 1.0 && onSpread.y < 1.0) {
+            vec4 spreadHere = texture2D(u_spreadMap, vec2(onSpread.x, onSpread.y * 0.5));
+            float closed = 1.0 - spreadHere.a;
+            float mapShade = 1.0 - c_mapShade * closed * closed * v_lightMask;
+            vec3 ambient = min(u_AmbientColor.rgb, light);
+            light = ambient * mapShade + (light - ambient) * mix(1.0, mapShade, 0.5)
+                + spreadHere.rgb * 2.0 * c_spread * v_lightMask;
+        }
+    }
     float fromEye = c_fixedRelief * (dot(normal, toEye) - dot(face, toEye));
     float fromTorches = 0.0;
     float known = 0.0;
@@ -564,9 +592,14 @@ void main() {
     // Parts the pack marks as giving light of their own.
     color.rgb += tex_Color.rgb * shineMap.b * mapped * c_mapGlow;
 
+    // What gives light of its own (the part of a texel the alpha marks as not lit by the room) is drawn
+    // brighter than its picture where the picture can keep it, so it outshines the stone it lights.
+    float ownLight = (1.0 - tex_Color.a) * smoothstep(0.3, 0.8, dot(color.rgb, vec3(0.299, 0.587, 0.114)));
+    color.rgb *= 1.0 + (c_hdrBright - 1.0) * u_hdr * ownLight;
     // Light past full brightness rolls off instead of being cut off at the top: right by a torch the
-    // stone keeps its detail rather than going flat yellow.
-    color.rgb = mix(color.rgb, rolledOff(color.rgb), c_highlights * tex_Color.a);
+    // stone keeps its detail rather than going flat yellow. Where the picture keeps such light, the HD
+    // filter rolls it off at the end instead, after the glow has seen how bright it is.
+    color.rgb = mix(color.rgb, rolledOff(color.rgb), c_highlights * tex_Color.a * (1.0 - u_hdr));
     // From no more than full brightness: the roll-off above can leave stone by a flame brighter than that.
     color.rgb = mix(color.rgb, min(color.rgb, vec3(1.0)) * vec3(0.3, 0.28, 0.26), soot);
     // A magic item made solid glints as its picture does: pixels catching a shimmer that runs over it.

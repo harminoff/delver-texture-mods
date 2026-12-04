@@ -52,6 +52,8 @@ final class Settings {
     private static final String WATER = "shaders/water.frag";
     private static final String SPRITE = "shaders/sprite.frag";
     private static final String EDGES = "shaders/water-edges.frag";
+    /** Everything that draws something giving light of its own. */
+    private static final String[] GLOWING = {"shaders/main.frag", "shaders/main-transparent.frag", "shaders/sprite-fullbrite.frag", "shaders/water.frag", "shaders/post_filter_hd.frag"};
     private static final String[] LIT = {"shaders/main.frag", "shaders/main-transparent.frag", "shaders/sprite.frag"};
 
     static final List<Setting> ALL = new ArrayList<Setting>();
@@ -63,7 +65,13 @@ final class Settings {
         add("Picture", "Colour", "c_colour", 0.5, 1.6, false, "1 leaves colour as the game has it.", FILTER);
         add("Picture", "Brighter darks", "c_lift", 0, 1, false, "Lifts the darkest half of the picture and leaves the light as it is: for a dim screen or tired eyes.", FILTER);
         add("Picture", "Colour-blind aid", "c_colourAid", 0, 3, false, "0 is off. 1 for red-weak eyes, 2 for green-weak, 3 for blue-weak: the differences those eyes miss are moved into colours they see.", FILTER);
-        add("Picture", "Size of the picture drawn", "c_canvas", 0, 2, true, "0 is the game's own size, often over twice the window's pixels: smoothest and slowest. 1 draws exactly the window's pixels, much quicker on a weak graphics card. Less is quicker and softer.", FILTER);
+        add("Picture", "Size of the picture drawn", "c_canvas", 0, 2, true, "0 is the game's own size, often over twice the window's pixels: smoothest and slowest. 1 draws exactly the window's pixels, much quicker on a weak graphics card. Less is quicker still, drawn up to the window with FSR (below).", FILTER);
+        add("Picture", "FSR upscale", "c_upscale", 0, 1, true, "With the picture smaller than the window (size below 1): drawn up to the window with AMD's FidelityFX Super Resolution 1, which keeps edges clean and sharp, rather than simply stretched.", FILTER);
+        add("Picture", "FSR sharpening", "c_upSharp", 0, 2, true, "How much FSR sharpens the picture it has drawn up. 0 not at all.", FILTER);
+        add("Picture", "Light brighter than full", "c_hdr", 0, 1, true, "Flames, lava and bright light are kept brighter than a lit wall in the picture the game draws, and toned down to the screen at the end, so they glow by how bright they really are. Off cuts light off at full, as the game does.", FILTER);
+        add("Picture", "Glow from very bright light", "c_hdrGlow", 0, 2, false, "With light brighter than full on: how much more the brightest things glow. 0 glows no more than a full white.", FILTER);
+        add("Picture", "Brightness of glowing things", "c_hdrBright", 1, 4, true, "With light brighter than full on: how many times brighter than their pictures lava, flames and other things giving light are drawn, so they outshine the stone they light. 1 leaves them as bright as their pictures.", GLOWING);
+        add("Picture", "Glow from torch flames", "c_flameGlow", 0, 3, true, "With light brighter than full on: how much the living flames on torches and fires add to the glow. 1 is as if they had been in the picture; more gives small flames a wider halo, but a big fire turns into a ball of light.", FILTER);
         add("Picture", "Tone of the place", "c_place", 0, 1.5, true, "Each place's shade leans to the colour of its own fog: red in the dungeon, green in the caves, violet among the undead.", FILTER);
         add("Picture", "Eyes in the dark", "c_night", 0, 1, false, "Where there is little light about you, the darkest parts of the picture lose their colour and lean blue.", FILTER);
         add("Picture", "Depth of field", "c_focus", 0, 1, true, "Things well beyond what you look at go soft.", FILTER);
@@ -80,6 +88,8 @@ final class Settings {
         add("Shade and air", "Models in level shadows", "c_gridModels", 0, 1, true, "Columns, arches and other fixed models join the level's own shadows: torches set in niches light only what is in front of them. Models set right against a wall are left to the screen's shadows.", FILTER);
         add("Shade and air", "Contact shadows", "c_contact", 0, 1, true, "Short, soft shadows where things touch, from what is on screen: shelves, trims and what lies on them, without jagged teeth. Off brings back the older, longer screen shadows.", FILTER);
         add("Shade and air", "Light passed between surfaces", "c_bounce", 0, 3, true, "A surface picks up light and colour from lit ones beside it.", FILTER);
+        add("Shade and air", "Light carried across the level", "c_spread", 0, 1, true, "Light thrown back by lit stone is carried a few tiles through the level, round corners and down passages but never through a wall, so a lit room spills into the hall beside it and lava reddens the walls round it. Works from the level's map, so it is there off screen too; made again every few seconds.", new String[] {"shaders/main.frag", SPRITE});
+        add("Shade and air", "Shade in closed-in places", "c_mapShade", 0, 1, true, "Corridors, alcoves, small rooms and places under a low roof are darker than open halls, worked out from the level's map, so it holds whatever is on screen and reaches further than the shade in corners. Torches still light their corridors.", new String[] {"shaders/main.frag", SPRITE});
         add("Shade and air", "The game's halos round lights", "c_gameHalos", 0, 1, true, "The round glow with a hard edge the game lays round each torch and lamp. Off (as the mod comes) hides them; the game's own Shadows option stays as it is.", FILTER);
         add("Shade and air", "Haze round torches", "c_haze", 0, 0.06, true, "A glow in the air near each torch.", FILTER);
         add("Shade and air", "Shafts in the haze", "c_shafts", 0, 1, true, "Things in front of a torch cut into its haze.", FILTER);
@@ -88,6 +98,7 @@ final class Settings {
         add("Shade and air", "Flicker of torchlight", "c_flicker", 0, 0.5, true, "The light round each torch wavers with its flame.", FILTER);
         add("Shade and air", "Sparks from flames and lava", "c_embers", 0, 3, true, "Glowing sparks rise and fade.", FILTER);
         add("Shade and air", "Mist on the floor", "c_mist", 0, 0.4, true, "A thin mist lying on the lowest floor near you.", FILTER);
+        add("Picture", "Smooth edges over frames", "c_taa", 0, 1, true, "Each frame is drawn a fraction of a pixel aside from the last and blended with the frames before, where the same place was seen: the edges of everything and the fine detail of far floors stop crawling and stepping. Textures come out a little softer. Needs a graphics card with OpenGL 4.1.", FILTER);
         add("Shade and air", "Smooth edges", "c_smooth", 0, 1, true, "The outlines of things and the creases where walls meet floors are smoothed, not stepped.", FILTER);
         add("Shade and air", "Ice that mirrors", "c_ice", 0, 1.5, true, "Ice floors in cold places mirror the room clearly.", FILTER);
         add("Shade and air", "Slippery ice", "c_slide", 0, 1, true, "Ice in cold places is slippery to walk on: you slide, and turn more slowly.", FILTER);
@@ -116,7 +127,8 @@ final class Settings {
         add("Surfaces", "Highlights from moving lights", "c_shine", 0, 1.5, false, "Highlights from a torch you carry, fireballs and the like.", WORLD);
 
         add("Water", "Reflections", "c_mirror", 0, 1.5, true, "Water mirrors what stands above it.", WATER);
-        add("Water", "Mirroring past the screen", "c_offScreen", 0, 1, true, "Where what water would mirror is off the screen (looking down into it), the room at the screen's edge stands in.", WATER);
+        add("Water", "Mirroring past the screen", "c_offScreen", 0, 1, true, "Where what water would mirror is off the screen (looking down into it), the room stands in for it: from the level's map where it can (see below), or else the room at the screen's edge.", WATER);
+        add("Water", "Reflections from the map", "c_mapMirror", 0, 1, true, "A reflection in water or a wet floor that leaves the screen is followed through the level's map to the wall or ceiling it meets, and drawn in that surface's colour and light, so it doesn't smear or fade at the edge. Needs level shadows (c_gridShadows) on. 0 goes back to guessing from the screen.", new String[] {WATER, "shaders/post_filter_hd.frag"});
         add("Water", "Waves in reflections", "c_waves", 0, 0.04, true, "How much the swell disturbs reflections.", WATER);
         add("Water", "Light on the bed", "c_bedLight", 0, 1.2, true, "Rippling light under the surface.", WATER);
         add("Water", "Light off water on walls", "c_waterLight", 0, 2, true, "Water throws its rippling light on the walls and ceiling close over it.", MAIN);
@@ -161,21 +173,21 @@ final class Settings {
      */
     static final String[] TABS = {"Lighting and shadows", "Things", "Water and lava", "Surfaces", "Air", "Picture"};
     private static final String[] LAYOUT = {
-        "*c_shadows *c_occlusion *c_lightContrast *c_gridShadows *c_bounce *c_gameHalos c_lightColour c_torchFacing c_torchGlow c_flicker"
+        "*c_shadows *c_occlusion *c_lightContrast *c_gridShadows *c_bounce *c_spread *c_mapShade *c_gameHalos c_lightColour c_torchFacing c_torchGlow c_flicker"
             + " c_highlights c_keepsLit c_flame c_contact c_gridModels c_horizonAO c_temporal c_texelLight",
         "*c_solidTorches *c_torchFlames *c_solidItems *c_solidHeld *c_solidPlants *c_solidPots *c_projectiles *c_fireFlames *c_puffs c_pieces c_burst c_spriteSmooth"
             + " c_side c_rim c_soft c_flames",
         "*c_mirror *c_lava *c_falls *c_lavaLight *c_ooze c_lavaScale c_lavaFlow c_lavaRelief c_bubbles c_rings c_drips c_shore c_lavaRim c_churn"
-            + " c_spray c_bedLight c_waterLight c_torchGlint c_waves c_offScreen c_glint",
+            + " c_spray c_bedLight c_waterLight c_torchGlint c_waves c_offScreen c_mapMirror c_glint",
         "*c_depthMap *c_torchRelief *c_wet *c_damp *c_soot c_worn c_mapRelief c_depthShadow c_relief c_texSmooth c_upLight c_torchShine c_shine c_mapGlow"
             + " c_ice c_frost c_slide",
         "*c_haze *c_dust *c_mist c_shafts c_shimmer c_embers",
-        "*c_glow *c_film *c_colour *c_focus *c_place *c_canvas c_night c_lift c_colourAid c_clarity c_corners c_motion c_smooth",
+        "*c_glow *c_film *c_colour *c_focus *c_place *c_canvas c_upscale c_upSharp *c_hdr *c_taa c_hdrGlow c_hdrBright c_flameGlow c_night c_lift c_colourAid c_clarity c_corners c_motion c_smooth",
     };
 
     /** The settings the mod only switches on or off (at their highest, on; at their lowest, off). */
     private static final String TOGGLES = "c_solidPlants c_fireFlames c_solidPots c_projectiles c_puffs c_pieces c_burst c_gameHalos c_solidItems c_solidHeld"
-            + " c_solidTorches c_gridShadows c_gridModels c_contact c_horizonAO c_temporal"
+            + " c_solidTorches c_gridShadows c_gridModels c_contact c_horizonAO c_temporal c_hdr c_taa c_upscale"
             // These two blend the new look with the game's half and half in between: no use but on or off.
             + " c_lava c_falls";
 
@@ -332,7 +344,7 @@ final class Settings {
     private static final String[][] CHANGES = {
         // Every effect at the value that switches it off, to compare with the game's own look. Moving lights
         // are still lit pixel by pixel and water still ripples smoothly: no setting reaches those.
-        {"Off", "c_pieces=0 c_burst=0 c_soot=0 c_worn=0 c_drips=0 c_damp=0 c_waterLight=0 c_place=0 c_night=0 c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_ooze=0 c_glint=0 c_side=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaLight=0 c_falls=0 c_churn=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0 c_torchGlint=0 c_shore=0 c_offScreen=0 c_flame=0 c_highlights=0 c_solidTorches=0 c_torchFlames=0 c_solidItems=0 c_solidHeld=0 c_gridShadows=0 c_gridModels=0 c_contact=0 c_texelLight=0 c_horizonAO=0 c_temporal=0 c_projectiles=0 c_solidPots=0 c_fireFlames=0 c_solidPlants=0 c_puffs=0"},
+        {"Off", "c_pieces=0 c_burst=0 c_soot=0 c_worn=0 c_drips=0 c_damp=0 c_waterLight=0 c_place=0 c_night=0 c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_ooze=0 c_glint=0 c_side=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaLight=0 c_falls=0 c_churn=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0 c_torchGlint=0 c_shore=0 c_offScreen=0 c_flame=0 c_highlights=0 c_hdr=0 c_hdrGlow=0 c_hdrBright=1 c_flameGlow=0 c_spread=0 c_mapShade=0 c_mapMirror=0 c_taa=0 c_upscale=0 c_solidTorches=0 c_torchFlames=0 c_solidItems=0 c_solidHeld=0 c_gridShadows=0 c_gridModels=0 c_contact=0 c_texelLight=0 c_horizonAO=0 c_temporal=0 c_projectiles=0 c_solidPots=0 c_fireFlames=0 c_solidPlants=0 c_puffs=0"},
         // Only what costs little: no shadows, reflections, bounce, depth or corner shading.
         {"Performance", "c_canvas=1 c_bounce=0 c_shadows=0 c_wet=0 c_shafts=0 c_mirror=0 c_occlusion=0 c_dust=0 c_embers=0 c_focus=0 c_depthMap=0 c_mist=0"},
         // Everything but the two costliest effects.

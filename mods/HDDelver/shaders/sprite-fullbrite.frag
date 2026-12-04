@@ -24,6 +24,8 @@ uniform int u_sprite_columns;
 // (as the game gives them above), to leave still. None without the code half.
 uniform vec3 u_stillSheets[8];
 uniform float u_stillCount;
+// From the code half: 1 when the picture keeps light past full brightness (the HD filter tones it down).
+uniform float u_hdr;
 
 // Whether the sheet being drawn from is one of those.
 bool stillSheet() {
@@ -42,6 +44,7 @@ varying float v_fogFactor;
 varying float v_eyeDistance;
 varying vec3 v_place;
 
+const float c_hdrBright = 2.0;   // with the HD filter's c_hdr: how many times brighter than its picture a thing that gives light is drawn, so it outshines a lit wall and glows by it; 1 leaves it as bright as its picture
 const float c_flames = 1.0;    // how much flames sway and lick; 0 leaves them as the game draws them
 
 // Yellow and orange count as fire; red, white and the rest don't.
@@ -72,6 +75,9 @@ void main() {
 
     vec4 color = v_color * texel;
     if (color.a < 0.01) discard;
+    // Flames, fires and lamps are brighter than their pictures where the picture can keep it; their dark
+    // parts (a stick, a lamp's iron) are left as they are.
+    color.rgb *= 1.0 + (c_hdrBright - 1.0) * u_hdr * smoothstep(0.3, 0.8, dot(color.rgb, vec3(0.299, 0.587, 0.114)));
 
     gl_FragColor = mix(u_FogColor, color, v_fogFactor);
 }

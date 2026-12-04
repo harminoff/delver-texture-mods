@@ -196,6 +196,10 @@ public final class Main implements Runnable {
             int units = count.get(0);
             System.out.println("[Delver HD] graphics: " + Gdx.gl.glGetString(GL20.GL_RENDERER) + ", OpenGL " + Gdx.gl.glGetString(GL20.GL_VERSION)
                     + ", shaders " + Gdx.gl.glGetString(GL20.GL_SHADING_LANGUAGE_VERSION) + ", " + units + " textures at once");
+            if (units > 0 && units <= LightSpread.UNIT) {
+                LightSpread.fits = false;
+                System.out.println("[Delver HD] no light passed on across the level: this card reads " + units + " textures at once, and it needs " + (LightSpread.UNIT + 1));
+            }
             if (units > 0 && units <= TileFields.UNIT) {
                 TileFields.fits = false;
                 System.out.println("[Delver HD] no wet stone or light off water: this card reads " + units + " textures at once, and they need " + (TileFields.UNIT + 1));
@@ -221,6 +225,7 @@ public final class Main implements Runnable {
         try {
             if (liveLook.everyFrame()) forgetSheets();
             giveFilterDepth();
+            tellHdr();
             Prof.mark("giveFilterDepth");
             watchWater();
             Prof.mark("watchWater");
@@ -261,6 +266,8 @@ public final class Main implements Runnable {
                 Prof.mark("pieces.tick");
                 tileFields.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position);
                 Prof.mark("tileFields.tick");
+                lightSpread.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position, true);
+                Prof.mark("lightSpread.tick");
             drip();
             }
             reloadChangedShaders();
@@ -296,8 +303,82 @@ public final class Main implements Runnable {
     private boolean canvasFailed;
     private String announcedSize;
 
+    /** A half-float picture was refused by the graphics driver: light is cut off at full, as the game does. */
+    private boolean hdrFailed;
+    /** Whether this frame's picture keeps light brighter than full; the shaders stop cutting it off then. */
+    private boolean hdrNow;
+    private static final String[] GLOW_FIELDS = {"blurFrameBuffer1", "blurFrameBuffer2", "blurFrameBuffer3", "blurFrameBufferPingPong"};
+    private Field[] glowFields;
+
+    /**
+     * The canvas, in half floats if asked. If the driver refuses those but takes the same size in eight
+     * bits, half floats are given up for good; a size that is refused either way is the caller's to handle.
+     */
+    private DepthCanvas makeCanvas(int width, int height, boolean floats) {
+        if (!floats) return new DepthCanvas(width, height, false);
+        try {
+            return new DepthCanvas(width, height, true);
+        } catch (RuntimeException refused) {
+            DepthCanvas plain = new DepthCanvas(width, height, false);
+            hdrFailed = true;
+            System.out.println("[Delver HD] no half-float picture (" + refused.getMessage() + "); light is cut off at full as before");
+            return plain;
+        }
+    }
+
+    /**
+     * The game blurs each frame into these four for the filter's glow. With a half-float canvas they are
+     * half floats too, or the glow would see a flame no brighter than a lit wall; otherwise the game's own.
+     */
+    private void keepGlowFloats(GlRenderer renderer, boolean floats) throws Exception {
+        if (glowFields == null) {
+            Field[] found = new Field[GLOW_FIELDS.length];
+            for (int i = 0; i < found.length; i++) {
+                found[i] = GlRenderer.class.getDeclaredField(GLOW_FIELDS[i]);
+                found[i].setAccessible(true);
+            }
+            glowFields = found;
+        }
+        for (Field field : glowFields) {
+            FrameBuffer had = (FrameBuffer) field.get(renderer);
+            if (had == null || (had instanceof FloatPicture) == floats) continue;
+            FrameBuffer made;
+            try {
+                made = floats ? new FloatPicture(had.getWidth(), had.getHeight())
+                        : new FrameBuffer(Pixmap.Format.RGBA8888, had.getWidth(), had.getHeight(), false, false);
+            } catch (RuntimeException refused) {
+                if (!floats) throw refused;
+                // The canvas goes back to eight bits next frame, and these with it.
+                hdrFailed = true;
+                System.out.println("[Delver HD] no half-float glow (" + refused.getMessage() + "); light is cut off at full as before");
+                return;
+            }
+            field.set(renderer, made);
+            had.dispose();
+            GlRenderer.clearBoundTexture();
+        }
+    }
+
+    /** Tells the shaders that light the level whether the picture keeps light past full, so they stop cutting it off. */
+    private void tellHdr() {
+        float value = hdrNow ? 1f : 0f;
+        tellHdr(GlRenderer.smoothLighting, value);
+        tellHdr(GlRenderer.smoothLightingTransparent, value);
+        ShaderInfo[] named = {GlRenderer.worldShaderInfo, GlRenderer.modelShaderInfo, GlRenderer.spriteShaderInfo, GlRenderer.waterShaderInfo};
+        for (ShaderInfo info : named) if (info != null) tellHdr(info.shader, value);
+        for (ShaderInfo info : ShaderManager.getShaderManager().loadedShaders.values()) if (info != null) tellHdr(info.shader, value);
+    }
+
+    private static void tellHdr(ShaderProgram shader, float value) {
+        if (shader == null || !shader.isCompiled() || !shader.hasUniform("u_hdr")) return;
+        WorldProgram.beginQuietly(shader);
+        shader.setUniformf("u_hdr", value);
+        shader.end();
+    }
+
     private void giveFilterDepth() throws Exception {
         GlRenderer renderer = GameManager.renderer;
+        hdrNow = false;
         if (renderer == null || Options.instance == null || !Options.instance.enablePostProcessing) return;
 
         if (canvasField == null) {
@@ -320,23 +401,30 @@ public final class Main implements Runnable {
             width = Math.max(16, Math.min(Math.round(Gdx.graphics.getWidth() * scale), 8192));
             height = Math.max(16, Math.min(Math.round(Gdx.graphics.getHeight() * scale), 8192));
         }
-        if (!(canvas instanceof DepthCanvas) || canvas.getWidth() != width || canvas.getHeight() != height) {
+        // Light brighter than full is kept only for the HD filter, which tones it down to the screen's; any
+        // other filter would show it cut off.
+        String filter = Options.instance.postProcessFilter;
+        ShaderInfo info = filter == null ? null : ShaderManager.getShaderManager().getCompiledShader(filter);
+        boolean hdFilter = info != null && info.shader != null && info.shader.isCompiled() && info.shader.hasUniform("u_depth");
+        boolean floats = hdFilter && !hdrFailed && tuned("c_hdr", 1f) > 0f;
+        if (!(canvas instanceof DepthCanvas) || canvas.getWidth() != width || canvas.getHeight() != height
+                || ((DepthCanvas) canvas).floats != floats) {
             DepthCanvas ours;
             try {
-                ours = new DepthCanvas(width, height);
+                ours = makeCanvas(width, height, floats);
             } catch (RuntimeException refused) {
                 if (scale <= 0f) throw refused;
                 // Not at that size: back to the game's, for good.
                 canvasFailed = true;
                 System.out.println("[Delver HD] no canvas of " + width + "x" + height + " (" + refused.getMessage() + "); keeping the game's size");
                 if (canvas instanceof DepthCanvas) return;
-                ours = new DepthCanvas(gameCanvasWidth, gameCanvasHeight);
+                ours = makeCanvas(gameCanvasWidth, gameCanvasHeight, floats);
             }
             canvasField.set(renderer, ours);
             canvas.dispose();
             GlRenderer.clearBoundTexture();
             canvas = ours;
-            String size = ours.getWidth() + "x" + ours.getHeight();
+            String size = ours.getWidth() + "x" + ours.getHeight() + (ours.floats ? ", light past full kept" : "");
             if (!size.equals(announcedSize)) {
                 announcedSize = size;
                 announced = true;
@@ -345,13 +433,11 @@ public final class Main implements Runnable {
             }
         }
         ((DepthCanvas) canvas).bindDepth();
+        hdrNow = ((DepthCanvas) canvas).floats;
+        keepGlowFloats(renderer, hdrNow);
 
-        String filter = Options.instance.postProcessFilter;
-        if (filter == null) return;
-        ShaderInfo info = ShaderManager.getShaderManager().getCompiledShader(filter);
-        if (info == null || info.shader == null || !info.shader.isCompiled()) return;
+        if (!hdFilter) return;
         ShaderProgram shader = info.shader;
-        if (!shader.hasUniform("u_depth")) return;
         // Swap in a copy that calls filterStarts as the game begins drawing with it.
         if (!(shader instanceof FilterProgram) && !filterHookFailed) {
             FilterProgram ours = new FilterProgram(shader.getVertexShaderSource(), shader.getFragmentShaderSource(), this);
@@ -376,6 +462,7 @@ public final class Main implements Runnable {
         if (shader.hasUniform("u_depthOn")) shader.setUniformf("u_depthOn", filterView);
         if (shader.hasUniform("u_lens")) shader.setUniformf("u_lens", camera.near, camera.far, tanX, tanY);
         if (shader.hasUniform("u_fogReach")) shader.setUniformf("u_fogReach", GlRenderer.fogEnd);
+        if (shader.hasUniform("u_hdr")) shader.setUniformf("u_hdr", hdrNow ? 1f : 0f);
         FilterProgram.endQuietly(shader);
     }
 
@@ -562,6 +649,7 @@ public final class Main implements Runnable {
     private static final int NORMAL_UNIT = 7, SHINE_UNIT = 8, ICE_UNIT = 9, GRID_UNIT = 10, LAVA_UNIT = 13;
     /** What lies near each tile (water, lava, open sky), for the shaders: on unit 14. */
     private final TileFields tileFields = new TileFields();
+    private final LightSpread lightSpread = new LightSpread();
     /** For each sheet of wall textures the game has loaded: its two maps, or an empty pair if it has none. */
     private final java.util.Map<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture[]> sheetMaps =
             new java.util.IdentityHashMap<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture[]>();
@@ -647,6 +735,7 @@ public final class Main implements Runnable {
         shareSheet(shader);
         Prof.mark("world:shareSheet");
         tileFields.give(shader);
+        lightSpread.give(shader);
         Prof.mark("world:tileFields");
         boolean on = false;
         if (!mapsOff && !worldHookFailed) {
@@ -2098,6 +2187,43 @@ public final class Main implements Runnable {
         }
     }
 
+    private final ColourHistory colourHistory = new ColourHistory();
+    private final Vector3 colourEye = new Vector3();
+    private Level colourLevel;
+    private boolean colourAnnounced;
+
+    /**
+     * Smooth edges from frame to frame (c_taa): the filter's colour pass, run now, before the game draws
+     * the filter, and the next frame drawn a fraction of a pixel aside. Needs the depth canvas (to find
+     * where each pixel was last frame) and a driver that can place the viewport between pixels. Forgotten
+     * on a new level and a jump of the eye.
+     */
+    private void keepColour(ShaderProgram shader) {
+        if (!shader.hasUniform("u_colourOn")) return;
+        boolean wanted = tuned("c_taa", 1f) > 0.5f && filterView > 0.5f && DepthCanvas.CAN_JITTER && !colourHistory.failed();
+        try {
+            Object canvas = canvasField == null ? null : canvasField.get(GameManager.renderer);
+            if (!wanted || !(canvas instanceof DepthCanvas)) {
+                if (!colourAnnounced && tuned("c_taa", 1f) > 0.5f) {
+                    colourAnnounced = true;
+                    System.out.println("[Delver HD] edges not smoothed from frame to frame: OpenGL 4.1 " + DepthCanvas.CAN_JITTER
+                            + ", failed " + colourHistory.failed() + ", canvas " + (canvas == null ? null : canvas.getClass().getSimpleName()));
+                }
+                colourHistory.forget();
+                return;
+            }
+            PerspectiveCamera camera = GameManager.renderer.camera;
+            Level level = GameManager.renderer.loadedLevel;
+            if (level != colourLevel || colourEye.dst2(camera.position) > 1.5f * 1.5f) colourHistory.forget();
+            colourLevel = level;
+            colourEye.set(camera.position);
+            colourHistory.run(shader, ((DepthCanvas) canvas).getColorBufferTexture());
+        } catch (Throwable problem) {
+            colourHistory.forget();
+            System.out.println("[Delver HD] edges aren't smoothed from frame to frame: " + problem);
+        }
+    }
+
     private final ShadeHistory shadeHistory = new ShadeHistory();
     private final Vector3 shadeEye = new Vector3();
     private Level shadeLevel;
@@ -2654,6 +2780,7 @@ public final class Main implements Runnable {
                 shareGrid(shader, camera.position);
                 Prof.mark("filter:shareGrid");
                 tileFields.give(shader);
+                lightSpread.give(shader);
                 count = fixedCount;
                 for (int i = 0; i < count; i++) {
                     seen.set(fixedAt[i * 3], fixedAt[i * 3 + 1], fixedAt[i * 3 + 2]).sub(camera.position);
@@ -2748,6 +2875,10 @@ public final class Main implements Runnable {
         } catch (Throwable problem) {
             shader.setUniformf("u_up", 0f, 0f, 0f);
         }
+        // The window's size, for drawing a smaller picture up to it (c_canvas below 1).
+        if (shader.hasUniform("u_window")) shader.setUniformf("u_window", Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+        keepColour(shader);
+        Prof.mark("filter:keepColour");
         keepShade(shader);
         Prof.mark("filter:keepShade");
         // The world is drawn, and the filter has been told what it needs of the solid models: the game's own
@@ -2965,6 +3096,7 @@ public final class Main implements Runnable {
 
     /** Called as the game starts drawing monsters, items, smoke and the like. */
     void spritesStart(ShaderProgram shader) {
+        lightSpread.give(shader);
         boolean on = false;
         if (softFailures < 3 && !"0".equals(System.getenv("HDDELVER_SOFT"))) {
             try {
@@ -3006,6 +3138,9 @@ public final class Main implements Runnable {
         shader.setUniformf("u_lens", camera.near, camera.far, tanX, tanY);
         shader.setUniformMatrix("u_toView", toView);
         if (shader.hasUniform("u_eyeAt")) shader.setUniformf("u_eyeAt", camera.position);
+        // For reflections that leave the screen: the level's floors and ceilings, and its tiles' colours.
+        shareGrid(shader, camera.position);
+        lightSpread.give(shader);
         if (!waterAnnounced) {
             waterAnnounced = true;
             System.out.println("[Delver HD] water can see the scene");

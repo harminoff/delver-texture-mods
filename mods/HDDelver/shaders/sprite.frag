@@ -31,6 +31,15 @@ uniform float u_softOn;
 uniform float u_tex_width;
 uniform float u_tex_height;
 uniform int u_sprite_columns;
+// From the code half: 1 when the picture keeps light past full brightness (the HD filter tones it down), so it isn't rolled off here.
+uniform float u_hdr;
+// From the code half: the light lit stone throws back, spread through open tiles round the eye, one texel
+// a tile, in half its strength; its alpha is how open each tile is (how far one sees from it, less under a
+// low roof). u_spreadOrigin is the level place of its corner, and 1 when there is one.
+uniform sampler2D u_spreadMap;
+uniform vec3 u_spreadOrigin;
+// The level's ambient light, which the game adds to every corner's light (the vertex shader's own uniform).
+uniform vec4 u_AmbientColor;
 
 varying vec4 v_color;
 varying vec2 v_texCoords;
@@ -52,6 +61,8 @@ const float c_lightColour = 1.0;
 const float c_lightContrast = 1.0;
 const float c_highlights = 1.0;
 const float c_spriteShine = 0.8;  // how brightly metal on a monster or a picture (armour, guns, brass, steel) glints where a light catches it; skin and cloth a little; 0 is none   // how softly light past full brightness rolls off, so stone by a torch keeps its detail; 0 cuts it off as the game does
+const float c_spread = 0.2;      // light passed on between surfaces across the level: monsters and items take the light the stone round them throws back, round corners but not through walls (needs the code half); 0 is none
+const float c_mapShade = 0.5;    // shade in closed-in places from the level's map, as on walls and floors (needs the code half); 0 is none
 
 // The light, with the colour and contrast chosen above.
 // How light past full brightness is rolled off: unchanged up to 0.8, then easing towards 1.
@@ -122,7 +133,21 @@ float height(vec2 at) {
 
 void main() {
     vec4 texel = spriteAt(v_texCoords);
-    vec4 color = vec4(graded(v_color.rgb), v_color.a) * texel;
+    vec3 baked = v_color.rgb;
+    // Light passed on from the lit stone round about, and shade where the place is closed in, as walls and
+    // floors take them.
+    if (u_spreadOrigin.z > 0.5 && (c_spread > 0.0 || c_mapShade > 0.0)) {
+        vec2 onSpread = (v_place.xz - u_spreadOrigin.xy) / 64.0;
+        if (onSpread.x > 0.0 && onSpread.y > 0.0 && onSpread.x < 1.0 && onSpread.y < 1.0) {
+            vec4 spreadHere = texture2D(u_spreadMap, vec2(onSpread.x, onSpread.y * 0.5));
+            float closed = 1.0 - spreadHere.a;
+            float mapShade = 1.0 - c_mapShade * closed * closed;
+            vec3 ambient = min(u_AmbientColor.rgb * v_color.a, baked);
+            baked = ambient * mapShade + (baked - ambient) * mix(1.0, mapShade, 0.5)
+                + spreadHere.rgb * 2.0 * c_spread;
+        }
+    }
+    vec4 color = vec4(graded(baked), v_color.a) * texel;
     if (color.a < 0.01) discard;
 
     if (u_FixedCount > 0.5) {
@@ -209,7 +234,8 @@ void main() {
     }
 
     // Light past full brightness rolls off instead of being cut off at the top: right by a torch the
-    // stone keeps its detail rather than going flat yellow.
-    color.rgb = mix(color.rgb, rolledOff(color.rgb), c_highlights * 1.0);
+    // stone keeps its detail rather than going flat yellow. Where the picture keeps such light, the HD
+    // filter rolls it off at the end instead, after the glow has seen how bright it is.
+    color.rgb = mix(color.rgb, rolledOff(color.rgb), c_highlights * (1.0 - u_hdr));
     gl_FragColor = mix(u_FogColor, color, v_fogFactor);
 }

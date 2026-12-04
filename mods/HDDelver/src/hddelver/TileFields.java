@@ -101,7 +101,7 @@ final class TileFields {
         return false;
     }
 
-    private static boolean lava(Tile tile) {
+    static boolean lava(Tile tile) {
         return tile.data.isLava || (tile.data.isWater && tile.data.hurts > 0
                 && tile.data.damageType == com.interrupt.dungeoneer.entities.items.Weapon.DamageType.FIRE);
     }
