@@ -17,10 +17,11 @@ import java.lang.reflect.Field;
  * when HDDELVER_ROOM is set as the game starts, and then it replaces the scene behind the menus.
  *
  *   HDDELVER_ROOM=1                 make the room
- *   HDDELVER_VIEW=name              where to look from: hall (default), torch, pool, pillar, ledge, lamp,
+ *   HDDELVER_VIEW=name              where to look from: hall (default), torch, pool, pillar, ledge, lamp, waterlight,
  *                                   figures, backlit, lava, fire, waterfall, lavafall, ice, channel, bend, missiles, pots, beams, puffs
  *   HDDELVER_VIEW=all               each view in turn, one to a picture (with HDDELVER_SHOT)
  *   HDDELVER_VIEW=x,y,h,x,y,h       or the eye's place and the place it looks at, in tiles (h is height)
+ *   HDDELVER_FOG=r,g,b              the colour of the room's fog (black without it), as a place's is
  *
  * The room is 16 tiles by 12 with a floor at -0.5 and a ceiling at 1.5:
  *   four pillars, a pool three tiles square in the middle, a ledge half a tile high along the east
@@ -38,7 +39,7 @@ final class TestRoom {
 
     private static final float[][] VIEWS = {
         // eye x, y, height; looks at x, y, height
-        {3.0f, 10.5f, 0.3f, 12.0f, 4.0f, -0.3f},     // hall: the whole room from the south-west
+        {1.5f, 5.6f, 0.7f, 12.0f, 8.5f, -0.3f},      // hall: the whole room from the west
         {4.5f, 6.5f, 0.2f, 1.2f, 6.5f, 0.1f},        // torch: the west wall's torch, head on
         {8.5f, 10.2f, 0.35f, 8.5f, 6.0f, -0.7f},     // pool: across the water to the north torch
         {3.0f, 4.5f, 0.2f, 11.5f, 4.5f, -0.3f},      // pillar: past two pillars, torch behind the eye
@@ -57,8 +58,9 @@ final class TestRoom {
         {6.6f, 9.7f, 0.1f, 6.6f, 11.6f, -0.35f},     // pots: pots and spider eggs by the south wall
         {3.0f, 6.5f, 0.35f, 10.0f, 6.5f, 0.05f},     // beams: the Storm wand's lightning and a staff's beam, held still
         {12.5f, 10.6f, 0.0f, 12.5f, 7.5f, -0.35f},   // puffs: puffs of dust and smoke on the floor and in the air, held still
+        {7.7f, 7.4f, 0.1f, 10.0f, 8.4f, -0.2f},      // waterlight: the wall beside the pool, lit off the water, and the wet stone under it
     };
-    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice", "channel", "bend", "missiles", "pots", "beams", "puffs"};
+    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice", "channel", "bend", "missiles", "pots", "beams", "puffs", "waterlight"};
 
     private boolean built;
     /** A figure that wades round the pool, for ripples. */
@@ -185,7 +187,9 @@ final class TestRoom {
                 // Round the lava channel and the arm that joins it from the east, turning into it.
                 boolean channelWall = (x == 3 && y >= 7 && y <= 10 && y != 9) || (x <= 2 && y == 7)
                         || (x == 4 && (y == 8 || y == 10));
-                if (pillar || channelWall) continue;   // a tile left out is solid wall
+                // A stub of wall at the pool's south-east corner, for the light the water throws on it.
+                boolean stub = x == 10 && y == 8;
+                if (pillar || channelWall || stub) continue;   // a tile left out is solid wall
                 Tile tile = new Tile();
                 tile.floorHeight = -0.5f;
                 tile.ceilHeight = 1.5f;
@@ -335,6 +339,16 @@ final class TestRoom {
         level.fogEnd = 26f;
         level.viewDistance = 30f;
         level.fogColor.set(0f, 0f, 0f, 1f);
+        // HDDELVER_FOG=r,g,b gives the room a place's fog, for the tone the picture takes from it.
+        String fog = System.getenv("HDDELVER_FOG");
+        if (fog != null) {
+            try {
+                String[] parts = fog.split(",");
+                level.fogColor.set(Float.parseFloat(parts[0].trim()), Float.parseFloat(parts[1].trim()), Float.parseFloat(parts[2].trim()), 1f);
+            } catch (RuntimeException notThree) {
+                System.out.println("[Delver HD] HDDELVER_FOG wants three numbers, as 0.1,0.56,0.53");
+            }
+        }
         level.init(Level.Source.LEVEL_START);
         level.static_entities.addAll(flying);
         // The figures take their brightness from the level's light where they stand.

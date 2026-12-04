@@ -500,6 +500,8 @@ final class DevTools {
                 if (com.interrupt.dungeoneer.overlays.OverlayManager.instance != null) com.interrupt.dungeoneer.overlays.OverlayManager.instance.clear();
                 Player player = Game.instance != null ? Game.instance.player : null;
                 if (player != null) player.hp = player.getMaxHp();
+                // "god=1": and nothing hurts the player from here on (a level can still spring monsters on them).
+                if (player != null && "1".equals(ask.get("god"))) player.godMode = true;
                 json("{\"monstersTakenOut\":" + gone + "}");
                 return true;
             }
@@ -538,6 +540,67 @@ final class DevTools {
                 if (frame < hold + after) return false;
                 pressAttack(false);
                 json("{\"thingsBefore\":" + before + ",\"thingsAfter\":" + tools.thingsAbout() + ",\"frames\":[" + notes + "]}");
+                return true;
+            }
+        };
+        if (path.equals("/smash")) return new Job(ask) {
+            // For testing in a copy of the game only: breaks what can be broken within "radius" tiles of the
+            // player, as a blow from the player's side would.
+            boolean step(DevTools tools) {
+                Level level = Game.GetLevel();
+                Player player = Game.instance != null ? Game.instance.player : null;
+                int broken = 0;
+                if (level != null && player != null) {
+                    float reach = f("radius", 3f);
+                    for (int i = 0; i < level.entities.size; i++) {
+                        Entity e = level.entities.get(i);
+                        if (!(e instanceof com.interrupt.dungeoneer.entities.Breakable) || !e.isActive) continue;
+                        float dx = e.x - player.x, dy = e.y - player.y;
+                        float far = (float) Math.sqrt(dx * dx + dy * dy);
+                        if (far > reach) continue;
+                        e.hit(dx / Math.max(far, 0.01f), dy / Math.max(far, 0.01f), 1000, 0.1f, com.interrupt.dungeoneer.entities.items.Weapon.DamageType.PHYSICAL, player);
+                        broken++;
+                    }
+                }
+                json("{\"hit\":" + broken + "}");
+                return true;
+            }
+        };
+        if (path.equals("/slay")) return new Job(ask) {
+            // For testing in a copy of the game only: the monsters within "radius" tiles of the player (those
+            // called "name", if given) die, as by a blow of "damage" (over 500 past their health and the game
+            // leaves no body). The player gains nothing by it, so no level-up screen comes over the picture.
+            boolean step(DevTools tools) {
+                Level level = Game.GetLevel();
+                Player player = Game.instance != null ? Game.instance.player : null;
+                int dead = 0;
+                if (level != null && player != null) {
+                    float reach = f("radius", 4f);
+                    int had = player.exp;
+                    // So far short of the next level that no kill here reaches it.
+                    player.exp = Integer.MIN_VALUE / 2;
+                    try {
+                        for (int i = 0; i < level.entities.size; i++) {
+                            Entity e = level.entities.get(i);
+                            if (!(e instanceof com.interrupt.dungeoneer.entities.Monster) || !e.isActive) continue;
+                            if (Math.hypot(e.x - player.x, e.y - player.y) > reach) continue;
+                            com.interrupt.dungeoneer.entities.Monster monster = (com.interrupt.dungeoneer.entities.Monster) e;
+                            if (has("name") && !ask.get("name").equalsIgnoreCase(monster.name)) continue;
+                            monster.hp = -(int) f("damage", 1f);
+                            monster.die(level);
+                            dead++;
+                        }
+                    } finally {
+                        player.exp = had;
+                    }
+                }
+                json("{\"died\":" + dead + "}");
+                return true;
+            }
+        };
+        if (path.equals("/pieces")) return new Job(ask) {
+            boolean step(DevTools tools) {
+                json(tools.main.piecesReport());
                 return true;
             }
         };

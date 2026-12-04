@@ -155,8 +155,8 @@ packs, and the game found and set up on Setup.
   Picture. Within a tab the strengths that change the picture most come first. **Simple** shows only those;
   **Expert** shows every strength (tabs beside the strengths' tabs; the app remembers which you chose).
   At the top is the **Delver HD effects** switch (off shows Delver as it comes; the mod stays installed) and
-  the **config**: a named set of every strength. The app comes with eight (Off, Performance,
-  Balanced, Full, Natural, Cinematic, Moody, Subtle; Full is the mod as it comes, Off every effect the sliders
+  the **config**: a named set of every strength. The app comes with nine (Off, Performance,
+  Balanced, Full, Natural, Cinematic, Moody, Subtle, Steady; Full is the mod as it comes, Off every effect the sliders
   reach switched off to compare with the game's own look). Change the sliders and **Save as new...** keeps
   them as a config of yours, by name, in the app; **Save** keeps further changes in it, **Delete** removes it.
   **Share...** copies a config as one line to paste to someone (or pastes one), and exports or imports a file.

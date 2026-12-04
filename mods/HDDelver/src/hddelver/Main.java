@@ -178,9 +178,30 @@ public final class Main implements Runnable {
             fireFlames.drawEnds();
             grassModels.drawEnds();
             smokePuffs.drawEnds();
+            pieces.drawEnds();
             Prof.mark(where + "drawEnds");
         } catch (Throwable problem) {
             System.out.println("[Delver HD] putting drawings back: " + problem);
+        }
+    }
+
+    /**
+     * Says once what the graphics card and its driver are, so that a fault a player reports can be told
+     * from one of the card's, and leaves out what the card has no room for.
+     */
+    private static void announceCard() {
+        try {
+            java.nio.IntBuffer count = com.badlogic.gdx.utils.BufferUtils.newIntBuffer(16);
+            Gdx.gl.glGetIntegerv(GL20.GL_MAX_TEXTURE_IMAGE_UNITS, count);
+            int units = count.get(0);
+            System.out.println("[Delver HD] graphics: " + Gdx.gl.glGetString(GL20.GL_RENDERER) + ", OpenGL " + Gdx.gl.glGetString(GL20.GL_VERSION)
+                    + ", shaders " + Gdx.gl.glGetString(GL20.GL_SHADING_LANGUAGE_VERSION) + ", " + units + " textures at once");
+            if (units > 0 && units <= TileFields.UNIT) {
+                TileFields.fits = false;
+                System.out.println("[Delver HD] no wet stone or light off water: this card reads " + units + " textures at once, and they need " + (TileFields.UNIT + 1));
+            }
+        } catch (Throwable problem) {
+            System.out.println("[Delver HD] could not ask about the graphics card: " + problem);
         }
     }
 
@@ -194,6 +215,7 @@ public final class Main implements Runnable {
             triedAfterFrames = true;
             afterFrames = AfterFrame.wrap(this);
             System.out.println(afterFrames ? "[Delver HD] drawings go back as each frame ends" : "[Delver HD] drawings go back as the next frame starts");
+            announceCard();
         }
         putDrawingsBack("");
         try {
@@ -234,6 +256,11 @@ public final class Main implements Runnable {
                 smokePuffs.tick(GameManager.renderer.loadedLevel, tuned("c_puffs", 1f) > 0.5f);
                 haloSwitch.everyFrame(tuned("c_gameHalos", 0f) > 0.5f);
                 Prof.mark("smokePuffs.tick");
+                pieces.tick(GameManager.renderer.loadedLevel, tuned("c_pieces", 1f) > 0.5f, tuned("c_burst", 1f) > 0.5f);
+                Prof.mark("pieces.tick");
+                tileFields.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position);
+                Prof.mark("tileFields.tick");
+            drip();
             }
             reloadChangedShaders();
             Prof.mark("reloadChangedShaders");
@@ -263,6 +290,11 @@ public final class Main implements Runnable {
         });
     }
 
+    /** The size of the game's own canvas, and whether a size of the mod's choosing was refused. */
+    private int gameCanvasWidth, gameCanvasHeight;
+    private boolean canvasFailed;
+    private String announcedSize;
+
     private void giveFilterDepth() throws Exception {
         GlRenderer renderer = GameManager.renderer;
         if (renderer == null || Options.instance == null || !Options.instance.enablePostProcessing) return;
@@ -274,16 +306,41 @@ public final class Main implements Runnable {
         FrameBuffer canvas = (FrameBuffer) canvasField.get(renderer);
         if (canvas == null) return;
 
-        // The game makes a new canvas when the window changes size; swap ours in each time.
+        // The game makes a new canvas when the window changes size; swap ours in each time. The game's
+        // is as big as the next powers of two above the window (4096 by 2048 for a window 2752 by 1152:
+        // more than twice the pixels to draw). c_canvas above 0 makes ours that many times the window.
         if (!(canvas instanceof DepthCanvas)) {
-            DepthCanvas ours = new DepthCanvas(canvas.getWidth(), canvas.getHeight());
+            gameCanvasWidth = canvas.getWidth();
+            gameCanvasHeight = canvas.getHeight();
+        }
+        float scale = canvasFailed ? 0f : Math.min(tuned("c_canvas", 0f), 2f);
+        int width = gameCanvasWidth, height = gameCanvasHeight;
+        if (scale > 0f) {
+            width = Math.max(16, Math.min(Math.round(Gdx.graphics.getWidth() * scale), 8192));
+            height = Math.max(16, Math.min(Math.round(Gdx.graphics.getHeight() * scale), 8192));
+        }
+        if (!(canvas instanceof DepthCanvas) || canvas.getWidth() != width || canvas.getHeight() != height) {
+            DepthCanvas ours;
+            try {
+                ours = new DepthCanvas(width, height);
+            } catch (RuntimeException refused) {
+                if (scale <= 0f) throw refused;
+                // Not at that size: back to the game's, for good.
+                canvasFailed = true;
+                System.out.println("[Delver HD] no canvas of " + width + "x" + height + " (" + refused.getMessage() + "); keeping the game's size");
+                if (canvas instanceof DepthCanvas) return;
+                ours = new DepthCanvas(gameCanvasWidth, gameCanvasHeight);
+            }
             canvasField.set(renderer, ours);
             canvas.dispose();
             GlRenderer.clearBoundTexture();
             canvas = ours;
-            if (!announced) {
+            String size = ours.getWidth() + "x" + ours.getHeight();
+            if (!size.equals(announcedSize)) {
+                announcedSize = size;
                 announced = true;
-                System.out.println("[Delver HD] depth is available to filters (" + ours.getWidth() + "x" + ours.getHeight() + ")");
+                System.out.println("[Delver HD] depth is available to filters (" + size + ", the window is "
+                        + Gdx.graphics.getWidth() + "x" + Gdx.graphics.getHeight() + ")");
             }
         }
         ((DepthCanvas) canvas).bindDepth();
@@ -502,6 +559,8 @@ public final class Main implements Runnable {
     // ---- Normal and shine maps from texture mods ------------------------------------------------------
 
     private static final int NORMAL_UNIT = 7, SHINE_UNIT = 8, ICE_UNIT = 9, GRID_UNIT = 10, LAVA_UNIT = 13;
+    /** What lies near each tile (water, lava, open sky), for the shaders: on unit 14. */
+    private final TileFields tileFields = new TileFields();
     /** For each sheet of wall textures the game has loaded: its two maps, or an empty pair if it has none. */
     private final java.util.Map<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture[]> sheetMaps =
             new java.util.IdentityHashMap<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture[]>();
@@ -566,11 +625,15 @@ public final class Main implements Runnable {
             Prof.mark("world:grassModels.drawStarts");
             smokePuffs.drawStarts(tuned("c_puffs", 1f) > 0.5f);
             Prof.mark("world:smokePuffs.drawStarts");
+            pieces.drawStarts(tuned("c_pieces", 1f) > 0.5f);
+            Prof.mark("world:pieces.drawStarts");
         }
         addLavaLights();
         Prof.mark("world:addLavaLights");
         shareSheet(shader);
         Prof.mark("world:shareSheet");
+        tileFields.give(shader);
+        Prof.mark("world:tileFields");
         boolean on = false;
         if (!mapsOff && !worldHookFailed) {
             try {
@@ -1075,6 +1138,30 @@ public final class Main implements Runnable {
         last[2] = now;
         last[3] = 1f;
         addRipple(thing.x, surface, thing.y, now, size);
+    }
+
+    private final java.util.Random dripDice = new java.util.Random();
+    private final float[] dripAt = new float[3];
+    private float nextDrip;
+    private boolean dripsAnnounced;
+
+    /**
+     * Water under a roof is dripped on: now and then a drop falls somewhere on a pool near you and rings
+     * it, as things moving in the water do. Only something to look at; nothing in the level changes.
+     */
+    private void drip() {
+        float amount = tuned("c_drips", 1f);
+        GlRenderer renderer = GameManager.renderer;
+        if (amount <= 0f || renderer == null || renderer.camera == null || renderer.loadedLevel != ripplesLevel) return;
+        float now = rippleClock();
+        if (now < nextDrip && nextDrip - now < 30f) return;   // the clock starts again now and then
+        nextDrip = now + (0.4f + dripDice.nextFloat() * 1.8f) / Math.min(amount, 4f);
+        if (!tileFields.roofedWater(dripDice, renderer.camera.position, 9f, dripAt)) return;
+        addRipple(dripAt[0], dripAt[2] + 0.05f, dripAt[1], now, 0.14f + dripDice.nextFloat() * 0.14f);
+        if (!dripsAnnounced) {
+            dripsAnnounced = true;
+            System.out.println("[Delver HD] drips ring the water under roofs");
+        }
     }
 
     private void addRipple(float x, float up, float y, float now, float size) {
@@ -2219,6 +2306,12 @@ public final class Main implements Runnable {
     }
     private final GrassModels grassModels = new GrassModels();
     private final SmokePuffs smokePuffs = new SmokePuffs();
+    private final Pieces pieces = new Pieces();
+
+    /** For the dev tools: how many broken-off bits are solid just now. */
+    String piecesReport() {
+        return pieces.report();
+    }
     private final HaloSwitch haloSwitch = new HaloSwitch();
     private final float[] puffWorld = new float[SmokePuffs.PUFFS * 4];
     private final float[] puffSeen = new float[SmokePuffs.PUFFS * 4];
@@ -2533,6 +2626,7 @@ public final class Main implements Runnable {
                 Prof.mark("filter:shareIce");
                 shareGrid(shader, camera.position);
                 Prof.mark("filter:shareGrid");
+                tileFields.give(shader);
                 count = fixedCount;
                 for (int i = 0; i < count; i++) {
                     seen.set(fixedAt[i * 3], fixedAt[i * 3 + 1], fixedAt[i * 3 + 2]).sub(camera.position);

@@ -93,6 +93,11 @@ uniform mat3 u_toWorld;
 // wall has its floor above its ceiling. u_gridOrigin is the level place of its corner, and 1 when there is one.
 uniform sampler2D u_gridMap;
 uniform vec3 u_gridOrigin;
+// From the code half: what lies near each tile round the eye, one texel a tile: red how near water is
+// (1 on it, a quarter less each tile away), green how high that water's surface is (8 tiles down to 8 up).
+// u_fieldOrigin is the level place of its corner, and 1 when there is one. main.frag reads it too.
+uniform sampler2D u_fieldMap;
+uniform vec3 u_fieldOrigin;
 uniform float u_clock;
 // Shade kept from frame to frame (the code half's ShadeHistory): in the shading pass (u_pass 1) last
 // frame's is u_history; in the filter proper this frame's, blended, is u_shade. u_jitter turns the
@@ -123,7 +128,11 @@ const float c_glowFrom = 0.42;    // how bright something must be to glow
 const float c_film = 0.65;        // how much of the film-like curve to apply
 const float c_exposure = 1.45;    // brightness going into that curve
 const float c_colour = 1.14;      // 1 leaves colour as it is
+const float c_place = 0.5;        // the place's own tone: the hue of the level's fog in the shade, a little of its opposite in the light (needs the code half)
+const float c_night = 0.35;       // the eye in the dark: where there is little light about you, the darkest parts lose their colour and lean blue
 const float c_corners = 0.30;     // how much darker the corners get
+const float c_lift = 0.0;         // brighter darks, for a dim screen or tired eyes: the darkest half of the picture is lifted and the light left as it is; 0 is off
+const float c_colourAid = 0.0;    // for eyes that tell some colours apart poorly: 0 off, 1 red-weak (protan), 2 green-weak (deutan), 3 blue-weak (tritan); the differences those eyes miss are moved into colours they see
 const float c_grime = 1.0;        // Doom's levels (with Doom Delver): darkness that shows dirt rather than black, olive-brown shadows and worn colour; 0 grades them as Delver's own
 const float c_occlusion = 3.2;    // shade where surfaces meet (needs the code half)
 const float c_occlusionReach = 0.9;
@@ -135,6 +144,7 @@ const float c_shafts = 0.6;       // how far things standing in front of a torch
 const float c_shadows = 0.5;      // how dark the shadows are that things cast in torchlight; 0 switches them off
 const float c_wet = 0.18;         // how strongly floors mirror the room (needs the code half); 0 switches it off
 const float c_wetReach = 7.0;     // how far away, in tiles, something can be and still show in a floor
+const float c_damp = 1.0;         // 1 makes the floor beside water wet, mirroring the room clearly (main.frag darkens it and makes it shine); 0 leaves it dry
 const float c_bounce = 1.0;       // how much light and colour a surface picks up from lit ones beside it; 0 switches it off
 const float c_bounceReach = 1.8;  // how far, in tiles, that light carries
 const float c_mist = 0.15;        // how thick the mist lying on the floor is (needs the code half); 0 switches it off
@@ -152,7 +162,11 @@ const float c_solidPots = 1.0;    // 1 makes pots, urns and eggs round solid sha
 const float c_solidPlants = 1.0;  // 1 makes grass, weeds and hanging plants near the eye two crossed solid layers of their picture, the same from every side; 0 leaves them flat pictures; read by the code half
 const float c_fireFlames = 1.0;   // fires burning on the floor get the living flames of torches (a tall tongue and two smaller) in place of their flat picture; 0 leaves the picture; read by the code half
 const float c_gameHalos = 0.0;     // 1 keeps the game's halos round its lights (the round glow with a hard edge, shown with its Shadows option on); 0 hides them, leaving its Shadows option as it is; read by the code half
+const float c_canvas = 0.0;        // how big the picture the game draws into is, in windows: 0 is the game's own size (the next powers of two above the window, often over twice its pixels: smoothest and slowest), 1 is the window's exactly, less is quicker and softer; read by the code half
+const float c_drips = 1.0;         // how often a drop falls from the roof into water near you and rings it; 0 is never; read by the code half
 const float c_puffs = 1.0;         // 1 draws puffs of dust and smoke as soft lumpy balls of smoke, thinning out where they meet a wall or the floor; 0 leaves the game's flat puffs; read by the code half
+const float c_pieces = 1.0;        // 1 makes the bits that fly off broken barrels, crates, pots and snapped arrows solid: they tumble as they fly and lie flat where they land; 0 leaves the game's flat pictures; read by the code half
+const float c_burst = 1.0;         // 1 bursts a monster the game gives no death (it would only vanish) into chunks of its own picture, and a ghost into a drift of glowing motes; 0 leaves them vanishing; read by the code half
 const float c_projectiles = 1.0;   // 1 makes arrows and thrown things solid, pointing the way they fly, and bolts of magic glowing cores with streaks behind them; 0 leaves them flat pictures; read by the code half too
 const float c_solidTorches = 1.0; // 1 makes torches solid little models with depth, lit like the walls; 0 leaves them flat pictures; read by the code half
 const float c_slide = 0.8;        // how slippery ice is to walk on, 0 not at all; read by the code half, which sets it
@@ -183,6 +197,21 @@ vec3 bright(vec3 colour) {
 }
 
 // The ACES film curve as fitted by Krzysztof Narkowicz: soft shoulder, firm toe.
+// For eyes weak in one kind of cone. The colour is taken to what the three kinds of cone catch, the
+// weak kind is filled in from the other two as such an eye does (Vienot, Brettel and Mollon's figures),
+// and what was lost on the way is put into the colours that eye still tells apart (Fidaner's daltonize).
+vec3 aided(vec3 c) {
+    vec3 cones = vec3(dot(c, vec3(17.8824, 43.5161, 4.11935)), dot(c, vec3(3.45565, 27.1554, 3.86714)), dot(c, vec3(0.0299566, 0.184309, 1.46709)));
+    if (c_colourAid < 1.5) cones.x = 2.02344 * cones.y - 2.52581 * cones.z;
+    else if (c_colourAid < 2.5) cones.y = 0.494207 * cones.x + 1.24827 * cones.z;
+    else cones.z = -0.395913 * cones.x + 0.801109 * cones.y;
+    vec3 seen = vec3(dot(cones, vec3(0.0809444479, -0.130504409, 0.116721066)), dot(cones, vec3(-0.0102485335, 0.0540193266, -0.113614708)),
+                     dot(cones, vec3(-0.000365296938, -0.00412161469, 0.693511405)));
+    vec3 lost = c - seen;
+    if (c_colourAid < 2.5) return c + vec3(0.0, 0.7 * lost.r + lost.g, 0.7 * lost.r + lost.b);
+    return c + vec3(lost.r + 0.7 * lost.b, lost.g + 0.7 * lost.b, 0.0);
+}
+
 vec3 film(vec3 x) {
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
@@ -1345,7 +1374,10 @@ vec2 keptShade(vec2 at, float away) {
 // level last frame, where that place was seen then and was the same surface (as far away from the eye as
 // it should be). A new frame counts for c_temporalBlend of it. rgb: open, shadow, distance.
 vec4 shadePass() {
-    vec2 at = v_texCoords;
+    // A pixel of this pass is two of the picture's each way when the picture is the window's size, and its
+    // middle is then the corner where four of them meet: read there, depth comes from now one and now
+    // another of the four, in stripes. A quarter of a pixel aside is inside one.
+    vec2 at = v_texCoords + 0.25 / u_resolution;
     if (u_depthOn < 0.5 || texture2D(u_depth, at).r > 0.99999) return vec4(1.0, 0.0, -1.0, 1.0);
     vec3 here = placeAt(at);
     float fade = shadeFade(here);
@@ -1454,7 +1486,18 @@ void main() {
                 float own = dot(colour, vec3(0.299, 0.587, 0.114));
                 float round_ = dot(texture2D(u_texture3, v_texCoords).rgb, vec3(0.299, 0.587, 0.114));
                 float smooth_ = clamp(0.65 + (own - round_) * 5.0, 0.2, 1.0);
-                mirror.a *= glance * smooth_ * c_wet * fade * (1.0 - u_roughFloors);
+                // Beside water the floor is wet (see main.frag): it mirrors clearly, cracks and all, whatever it is made of.
+                float damp = 0.0;
+                if (c_damp > 0.0 && u_fieldOrigin.z > 0.5) {
+                    vec3 world = u_eyeAt + u_toWorld * here;
+                    vec2 onMap = (world.xz - u_fieldOrigin.xy) / 64.0;
+                    if (onMap.x > 0.0 && onMap.y > 0.0 && onMap.x < 1.0 && onMap.y < 1.0) {
+                        vec4 field = texture2D(u_fieldMap, onMap);
+                        float above = world.y - (field.g * 16.0 - 8.0);
+                        damp = smoothstep(0.66, 0.9, field.r) * (1.0 - smoothstep(0.1, 0.5, above)) * min(c_damp, 1.0);
+                    }
+                }
+                mirror.a *= glance * mix(smooth_, 1.0, damp) * mix(c_wet * (1.0 - u_roughFloors), max(c_wet, 0.42), damp) * fade;
             }
             // Ice and frost, where the code half's map of the tiles round the eye says.
             if (u_iceOrigin.z > 0.5 && (c_ice > 0.0 || c_frost > 0.0)) {
@@ -1582,8 +1625,40 @@ void main() {
     float grey = dot(colour, vec3(0.299, 0.587, 0.114));
     colour = max(mix(vec3(grey), colour, c_colour), 0.0);
 
+    // The place's tone, as a film is graded: the shade leans to the hue of the level's own fog (red in the
+    // dungeon, green in the caves, teal in the sewers, violet among the undead, blue in the cold) and the
+    // light a little to its opposite, each at the brightness it had. Fog with no hue leaves it alone, and
+    // Doom's levels have their own grade.
+    float hueOfPlace = max(u_fogTone.r, max(u_fogTone.g, u_fogTone.b)) - min(u_fogTone.r, min(u_fogTone.g, u_fogTone.b));
+    float placed = c_place * smoothstep(0.02, 0.15, hueOfPlace) * (1.0 - grime);
+    if (placed > 0.0) {
+        vec3 weights = vec3(0.299, 0.587, 0.114);
+        vec3 hue = max(u_fogTone / max(u_fogTone.r, max(u_fogTone.g, u_fogTone.b)), 0.1);
+        vec3 opposite = 1.0 / hue;
+        hue /= dot(hue, weights);
+        opposite /= dot(opposite, weights);
+        grey = dot(colour, weights);
+        colour *= mix(vec3(1.0), hue, 0.2 * placed * (1.0 - smoothstep(0.08, 0.55, grey)));
+        colour *= mix(vec3(1.0), opposite, 0.07 * placed * smoothstep(0.45, 0.9, grey));
+    }
+
+    // The eye in the dark sees by its rods: little colour, and what there is leans blue. Only the darkest
+    // parts, and only while there is little light where you stand.
+    float night = c_night * (1.0 - smoothstep(0.25, 0.8, u_eyeAdaptation)) * (1.0 - grime);
+    if (night > 0.0) {
+        grey = dot(colour, vec3(0.299, 0.587, 0.114));
+        colour = mix(colour, grey * vec3(0.84, 0.98, 1.22), 0.7 * night * (1.0 - smoothstep(0.03, 0.3, grey)));
+    }
+
+    if (c_lift > 0.0) {
+        grey = dot(colour, vec3(0.299, 0.587, 0.114));
+        colour = mix(colour, pow(max(colour, 0.0), vec3(0.72)), min(c_lift, 1.0) * (1.0 - smoothstep(0.0, 0.55, grey)));
+    }
+
     vec2 fromCentre = v_texCoords - 0.5;
     colour *= 1.0 - (c_corners + 0.12 * grime) * smoothstep(0.35, 0.85, length(fromCentre) * 1.15);
+
+    if (c_colourAid > 0.5) colour = aided(clamp(colour, 0.0, 1.0));
 
     colour += (pattern(v_texCoords * u_resolution) - 0.5) / 255.0;
 

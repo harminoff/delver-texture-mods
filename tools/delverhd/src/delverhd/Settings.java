@@ -61,6 +61,11 @@ final class Settings {
         add("Picture", "Clarity", "c_clarity", 0, 0.8, false, "Local contrast: makes detail stand out.", FILTER);
         add("Picture", "Film look", "c_film", 0, 1, false, "A film-like response to light: soft highlights, firm darks.", FILTER);
         add("Picture", "Colour", "c_colour", 0.5, 1.6, false, "1 leaves colour as the game has it.", FILTER);
+        add("Picture", "Brighter darks", "c_lift", 0, 1, false, "Lifts the darkest half of the picture and leaves the light as it is: for a dim screen or tired eyes.", FILTER);
+        add("Picture", "Colour-blind aid", "c_colourAid", 0, 3, false, "0 is off. 1 for red-weak eyes, 2 for green-weak, 3 for blue-weak: the differences those eyes miss are moved into colours they see.", FILTER);
+        add("Picture", "Size of the picture drawn", "c_canvas", 0, 2, true, "0 is the game's own size, often over twice the window's pixels: smoothest and slowest. 1 draws exactly the window's pixels, much quicker on a weak graphics card. Less is quicker and softer.", FILTER);
+        add("Picture", "Tone of the place", "c_place", 0, 1.5, true, "Each place's shade leans to the colour of its own fog: red in the dungeon, green in the caves, violet among the undead.", FILTER);
+        add("Picture", "Eyes in the dark", "c_night", 0, 1, false, "Where there is little light about you, the darkest parts of the picture lose their colour and lean blue.", FILTER);
         add("Picture", "Depth of field", "c_focus", 0, 1, true, "Things well beyond what you look at go soft.", FILTER);
         add("Picture", "Motion blur", "c_motion", 0, 2, true, "The picture streaks as the view turns. Off as the mod comes.", FILTER);
         add("Picture", "Dark screen corners", "c_corners", 0, 0.8, false, "How much darker the corners of the screen are.", FILTER);
@@ -88,6 +93,9 @@ final class Settings {
         add("Shade and air", "Slippery ice", "c_slide", 0, 1, true, "Ice in cold places is slippery to walk on: you slide, and turn more slowly.", FILTER);
         add("Shade and air", "Frost on walls", "c_frost", 0, 2, true, "Rime on walls in cold places, gathered low and in corners, glinting.", FILTER);
         add("Shade and air", "Reflections in floors", "c_wet", 0, 1, true, "Floors mirror the room a little.", FILTER);
+        add("Surfaces", "Soot over flames", "c_soot", 0, 1.5, true, "A torch blackens the wall over it and the ceiling above.", MAIN);
+        add("Surfaces", "Worn stone", "c_worn", 0, 2, false, "Walls and floors vary a little from patch to patch, so one texture over a whole room looks less the same everywhere.", MAIN);
+        add("Surfaces", "Wet stone beside water", "c_damp", 0, 1, true, "Stone at the edge of water is wet: darker, glossy, and mirroring the room.", MAIN, FILTER);
 
         add("Light", "Colour of the light", "c_lightColour", 0, 1, false, "1 keeps the game's orange torches and coloured lamps; 0 makes all light white.", LIT);
         add("Light", "Contrast of the light", "c_lightContrast", 0.5, 2.5, false, "Above 1, dim places grow darker and lit ones stay bright: deeper shade, as in daylight.", LIT);
@@ -111,6 +119,7 @@ final class Settings {
         add("Water", "Mirroring past the screen", "c_offScreen", 0, 1, true, "Where what water would mirror is off the screen (looking down into it), the room at the screen's edge stands in.", WATER);
         add("Water", "Waves in reflections", "c_waves", 0, 0.04, true, "How much the swell disturbs reflections.", WATER);
         add("Water", "Light on the bed", "c_bedLight", 0, 1.2, true, "Rippling light under the surface.", WATER);
+        add("Water", "Light off water on walls", "c_waterLight", 0, 2, true, "Water throws its rippling light on the walls and ceiling close over it.", MAIN);
         add("Water", "Molten lava", "c_lava", 0, 1, false, "Lava as glowing liquid under drifting plates of dark crust, pouring down its falls.", WATER, "shaders/water.vert");
         add("Water", "Size of lava's crust", "c_lavaScale", 0.4, 3, false, "How big the plates of lava's crust and the ropes of its falls are: more makes them smaller.", WATER);
         add("Water", "Lava flow speed", "c_lavaFlow", 0.2, 3, false, "How fast lava pours down falls and its crust drifts: 1 as thick lava does, more is runnier.", WATER);
@@ -118,6 +127,7 @@ final class Settings {
         add("Water", "Bubbles in lava", "c_bubbles", 0, 2, false, "How often bubbles swell and burst in lava.", WATER);
         add("Water", "Slime and blood", "c_ooze", 0, 1, false, "Green slime glows from within and bubbles, as Doom's nukage does; blood lies dark, thick and glossy. Told apart by their colour; off draws them as water.", WATER);
         add("Water", "Ripples where things move", "c_rings", 0, 3, true, "Rings spread across water where you, monsters or things thrown go in or wade.", WATER);
+        add("Water", "Drips into water", "c_drips", 0, 3, true, "Under a roof, drops fall into water near you now and then and ring it. More is more often.", FILTER);
         add("Water", "Waterfalls", "c_falls", 0, 1, false, "Falling water as a rushing sheet of white streaks.", WATER);
         add("Water", "Torch glints", "c_torchGlint", 0, 2, true, "A carried torch and other moving lights glint on the water, broken up by its ripples.", WATER);
         add("Water", "Soft foam at the edges", "c_shore", 0, 2, true, "Where water meets the floor and walls, a soft line of foam laps; 0 is the game's blocky edge.", EDGES);
@@ -134,6 +144,8 @@ final class Settings {
         add("Monsters and items", "Solid arrows and glowing bolts", "c_projectiles", 0, 1, true, "Arrows and thrown things are solid and fly point first; bolts of magic are glowing cores with a streak behind them, not flat pictures.", FILTER);
         add("Monsters and items", "Solid items", "c_solidItems", 0, 1, true, "Items lying about are small solid models made from their picture, turning slowly where they lie; 0 is flat pictures.", FILTER);
         add("Monsters and items", "Soft dust and smoke", "c_puffs", 0, 1, true, "Puffs of dust and smoke (where things land, are struck or burst) are lumpy balls of smoke, round from every side, that thin out where they meet a wall or the floor, in place of flat pictures.", FILTER);
+        add("Monsters and items", "Solid broken bits", "c_pieces", 0, 1, true, "The bits that fly off a broken barrel, crate or pot, and the halves of a snapped arrow, are solid: they tumble as they fly and lie flat where they land; 0 is flat pictures.", FILTER);
+        add("Monsters and items", "Vanishing monsters burst", "c_burst", 0, 1, true, "A monster the game gives no death, which would only vanish, bursts into chunks of its own picture; a ghost goes up in a drift of glowing motes. 0 leaves them vanishing.", FILTER);
         add("Monsters and items", "Solid held weapon", "c_solidHeld", 0, 1, true, "What you hold is a solid model posed as the game poses its picture, swings included; 0 is the flat picture.", FILTER);
         add("Monsters and items", "Solid torches", "c_solidTorches", 0, 1, true, "Torches are small solid models made from their picture, leaning out from the wall, instead of flat cards; 0 is the game's flat ones.", FILTER);
         add("Monsters and items", "Living flames", "c_torchFlames", 0, 1.5, true, "Solid torches burn with a licking, flickering flame, white-hot at its heart; 0 keeps the picture's few flame pixels.", FILTER);
@@ -151,18 +163,18 @@ final class Settings {
     private static final String[] LAYOUT = {
         "*c_shadows *c_occlusion *c_lightContrast *c_gridShadows *c_bounce *c_gameHalos c_lightColour c_torchFacing c_torchGlow c_flicker"
             + " c_highlights c_keepsLit c_flame c_contact c_gridModels c_horizonAO c_temporal c_texelLight",
-        "*c_solidTorches *c_torchFlames *c_solidItems *c_solidHeld *c_solidPlants *c_solidPots *c_projectiles *c_fireFlames *c_puffs c_spriteSmooth"
+        "*c_solidTorches *c_torchFlames *c_solidItems *c_solidHeld *c_solidPlants *c_solidPots *c_projectiles *c_fireFlames *c_puffs c_pieces c_burst c_spriteSmooth"
             + " c_side c_rim c_soft c_flames",
-        "*c_mirror *c_lava *c_falls *c_lavaLight *c_ooze c_lavaScale c_lavaFlow c_lavaRelief c_bubbles c_rings c_shore c_lavaRim c_churn"
-            + " c_spray c_bedLight c_torchGlint c_waves c_offScreen c_glint",
-        "*c_depthMap *c_torchRelief *c_wet c_mapRelief c_depthShadow c_relief c_texSmooth c_upLight c_torchShine c_shine c_mapGlow"
+        "*c_mirror *c_lava *c_falls *c_lavaLight *c_ooze c_lavaScale c_lavaFlow c_lavaRelief c_bubbles c_rings c_drips c_shore c_lavaRim c_churn"
+            + " c_spray c_bedLight c_waterLight c_torchGlint c_waves c_offScreen c_glint",
+        "*c_depthMap *c_torchRelief *c_wet *c_damp *c_soot c_worn c_mapRelief c_depthShadow c_relief c_texSmooth c_upLight c_torchShine c_shine c_mapGlow"
             + " c_ice c_frost c_slide",
         "*c_haze *c_dust *c_mist c_shafts c_shimmer c_embers",
-        "*c_glow *c_film *c_colour *c_focus c_clarity c_corners c_motion c_smooth",
+        "*c_glow *c_film *c_colour *c_focus *c_place *c_canvas c_night c_lift c_colourAid c_clarity c_corners c_motion c_smooth",
     };
 
     /** The settings the mod only switches on or off (at their highest, on; at their lowest, off). */
-    private static final String TOGGLES = "c_solidPlants c_fireFlames c_solidPots c_projectiles c_puffs c_gameHalos c_solidItems c_solidHeld"
+    private static final String TOGGLES = "c_solidPlants c_fireFlames c_solidPots c_projectiles c_puffs c_pieces c_burst c_gameHalos c_solidItems c_solidHeld"
             + " c_solidTorches c_gridShadows c_gridModels c_contact c_horizonAO c_temporal"
             // These two blend the new look with the game's half and half in between: no use but on or off.
             + " c_lava c_falls";
@@ -315,14 +327,14 @@ final class Settings {
     }
 
     /** The presets the app comes with, in the order it shows them. */
-    static final String[] PRESETS = {"Off", "Performance", "Balanced", "Full", "Natural", "Cinematic", "Moody", "Subtle"};
+    static final String[] PRESETS = {"Off", "Performance", "Balanced", "Full", "Natural", "Cinematic", "Moody", "Subtle", "Steady"};
 
     private static final String[][] CHANGES = {
         // Every effect at the value that switches it off, to compare with the game's own look. Moving lights
         // are still lit pixel by pixel and water still ripples smoothly: no setting reaches those.
-        {"Off", "c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_ooze=0 c_glint=0 c_side=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaLight=0 c_falls=0 c_churn=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0 c_torchGlint=0 c_shore=0 c_offScreen=0 c_flame=0 c_highlights=0 c_solidTorches=0 c_torchFlames=0 c_solidItems=0 c_solidHeld=0 c_gridShadows=0 c_gridModels=0 c_contact=0 c_texelLight=0 c_horizonAO=0 c_temporal=0 c_projectiles=0 c_solidPots=0 c_fireFlames=0 c_solidPlants=0 c_puffs=0"},
+        {"Off", "c_pieces=0 c_burst=0 c_soot=0 c_worn=0 c_drips=0 c_damp=0 c_waterLight=0 c_place=0 c_night=0 c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_ooze=0 c_glint=0 c_side=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaLight=0 c_falls=0 c_churn=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0 c_torchGlint=0 c_shore=0 c_offScreen=0 c_flame=0 c_highlights=0 c_solidTorches=0 c_torchFlames=0 c_solidItems=0 c_solidHeld=0 c_gridShadows=0 c_gridModels=0 c_contact=0 c_texelLight=0 c_horizonAO=0 c_temporal=0 c_projectiles=0 c_solidPots=0 c_fireFlames=0 c_solidPlants=0 c_puffs=0"},
         // Only what costs little: no shadows, reflections, bounce, depth or corner shading.
-        {"Performance", "c_bounce=0 c_shadows=0 c_wet=0 c_shafts=0 c_mirror=0 c_occlusion=0 c_dust=0 c_embers=0 c_focus=0 c_depthMap=0 c_mist=0"},
+        {"Performance", "c_canvas=1 c_bounce=0 c_shadows=0 c_wet=0 c_shafts=0 c_mirror=0 c_occlusion=0 c_dust=0 c_embers=0 c_focus=0 c_depthMap=0 c_mist=0"},
         // Everything but the two costliest effects.
         {"Balanced", "c_bounce=0 c_depthMap=0"},
         // The mod as it comes.
@@ -333,9 +345,12 @@ final class Settings {
         // A film look: soft distance, thick air, dark corners, a little streaking.
         {"Cinematic", "c_focus=0.9 c_film=0.85 c_corners=0.45 c_haze=0.03 c_mist=0.2 c_glow=1.1 c_motion=0.4 c_dust=2.2 c_shafts=1"},
         // Darker and heavier: deep shadows and corners, low mist, restless torchlight.
-        {"Moody", "c_shadows=0.95 c_occlusion=4.5 c_corners=0.5 c_colour=1 c_mist=0.25 c_torchFacing=1 c_glow=0.7 c_flicker=0.3 c_bounce=0.8"},
+        {"Moody", "c_place=0.9 c_night=0.8 c_shadows=0.95 c_occlusion=4.5 c_corners=0.5 c_colour=1 c_mist=0.25 c_torchFacing=1 c_glow=0.7 c_flicker=0.3 c_bounce=0.8"},
         // Close to the game's own look, with better light: no mist, dust or soft distance, little gloss.
-        {"Subtle", "c_mist=0 c_dust=0 c_wet=0.15 c_focus=0 c_haze=0.01 c_shimmer=0.5 c_embers=0.5 c_bounce=0.8 c_film=0.4 c_corners=0.15 c_depthMap=0.06 c_flames=0.6 c_flicker=0.1 c_torchRelief=1.6 c_clarity=0.15"},
+        // The full look with what moves of its own accord held still, for those it tires or sickens: no
+        // wavering air or light, no streaking or soft distance, calmer reflections.
+        {"Steady", "c_shimmer=0 c_flicker=0 c_motion=0 c_focus=0 c_waves=0.008 c_drips=0 c_embers=0.5 c_dust=0.8"},
+        {"Subtle", "c_place=0.25 c_night=0.25 c_mist=0 c_dust=0 c_wet=0.15 c_damp=0.6 c_waterLight=0.6 c_focus=0 c_haze=0.01 c_shimmer=0.5 c_embers=0.5 c_bounce=0.8 c_film=0.4 c_corners=0.15 c_depthMap=0.06 c_flames=0.6 c_flicker=0.1 c_torchRelief=1.6 c_clarity=0.15"},
     };
 
     /** Every setting's value under a preset the app comes with (low, medium and high are older names). */

@@ -29,6 +29,22 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   to Minecraft's shader packs with a converted pack. Walls, floors, monsters and items alike; no code needed.
 - **The "HD" filter.** Glow round torches, lava and anything bright; clearer detail; a film-like response to
   light; a little more colour; darker corners. You switch this on yourself (below).
+- **The tone of each place.** The shade of a place leans to the colour of its own fog, and the light a little
+  to the opposite, as a film is graded: red in the dungeon, green in the caves, teal in the sewers, violet
+  among the undead, blue in the cold. Taken from the level, so levels from other mods get theirs; a level
+  whose fog has no colour is left alone (`c_place`, needs the code half). And where there is little light
+  about you, the darkest parts of the picture lose their colour and lean blue, as eyes do in the dark
+  (`c_night`). Both are part of the HD filter.
+- **For comfort.** Brighter darks for a dim screen (`c_lift`), and an aid for eyes that tell some colours
+  apart poorly (`c_colourAid`: 1 red-weak, 2 green-weak, 3 blue-weak), both off as the mod comes; the DelverHD
+  app's Steady config holds still what moves of its own accord (wavering air and light, streaking, soft
+  distance). Part of the HD filter.
+- **A smaller picture for weak graphics cards.** The game draws each frame into a picture as big as the next
+  powers of two above the window (4096 by 2048 for a window 2752 by 1152), over twice the pixels the window
+  has. `c_canvas` 1 makes it exactly the window's size, and less than 1 smaller still; 0 leaves the game's.
+  In a dungeon room at that window size, drawing the world took the graphics card about 3.0 ms a frame at the
+  game's size, 1.4 ms at 1 and 1.0 ms at 0.75 (an RTX 3080; the filter's own time does not change). Needs the
+  code half. The app's Performance config uses 1.
 - **Water and lava.** Smooth ripples in place of blocky ones, a layer drifting underneath for depth, glints,
   and a brighter surface seen at a low angle. This is always on.
 - **Reflections and a bed for the water.** With the code half and Post Processing on, still water mirrors what
@@ -150,6 +166,15 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   light from what is round it, so it glows faintly near torches. Part of the HD filter; needs the code half.
 - **Wet-looking floors.** Floors mirror the room a little: pillars, walls, torches, monsters, more strongly at
   a low angle and less in the cracks of a texture than on its faces. Part of the HD filter; needs the code half.
+- **Wet stone and light off water.** Stone at the edge of water is wet: darker, glossy, mirroring the room
+  more than a dry floor does, most in its cracks, in a patch that wanders rather than following the tiles
+  (`c_damp`). And water throws its rippling light on the walls and ceiling close over it (`c_waterLight`).
+  Both need the code half, which tells the shaders where the water near you is. Under a roof, drops fall
+  into water near you now and then and ring it (`c_drips`; the rings are `c_rings`).
+- **Soot and worn stone.** A torch blackens the wall over its flame and the ceiling above it (`c_soot`, needs
+  the code half; warm lights only, and near you). And walls, floors and ceilings vary a little from patch to
+  patch, lighter and warmer here, darker and cooler there, so one texture laid over a whole room looks less
+  the same everywhere (`c_worn`; no code needed).
 - **Ice and frost.** In cold places (the Cold area's textures), ice floors mirror the room clearly, most at a
   low angle and in a cool tint, while snow on them stays matte (`c_ice`); and rime frosts the walls, gathered
   at their foot and in corners and broken into patches, with specks of crystal that glint as you move
@@ -179,6 +204,18 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   lights its puffs (the room's light and the moving lights), paler on top, wearing away from the middle out
   into a ragged ring as the game fades them, as its pictures do, and thinning out softly where they meet a
   wall or the floor instead of being cut off flat (`c_puffs`, needs the code half; 0 leaves them flat).
+
+- **Broken bits.** The splinters and shards the game throws out when a barrel, a crate or a pot breaks, when
+  an arrow snaps or a door is broken down, are small pictures turned to the eye. With the code half each is
+  solid, made from its own picture: it tumbles end over end as it flies and flops flat where it lands. They
+  are still the game's own bits (it moves them and takes them away); only how they are drawn changes, and
+  only while a frame is drawn, so nothing of it is saved (`c_pieces`; 0 leaves them flat).
+
+- **Vanishing monsters burst.** Most monsters fall as the game shows them and leave a body. One the game
+  gives no death only vanishes, as does any monster hit so hard that no body is left. Such a monster comes
+  apart into up to twenty-five solid chunks of its own picture as it stood, which fly out, fall and lie some
+  seconds; a ghost, being light, goes up in a drift of glowing motes instead. The chunks and motes are the
+  game's own particles, so a save holds nothing new (`c_burst`, needs the code half; 0 leaves them vanishing).
 
 - **Solid items.** With the code half, items lying about are small solid models made from their own picture,
   every solid pixel a little block, lit as the room is, each turning slowly where it lies as dropped things do
@@ -271,15 +308,15 @@ within a second. A file that won't build is ignored and the shader stays as it w
 
 For checking effects without playing, the code half can put a purpose-made room behind the menus: pillars, a
 pool, a ledge, a low beam, lava, three torches and a blue lamp. Start the game from its folder with
-`HDDELVER_ROOM=1` set, and `HDDELVER_VIEW` set to `hall`, `torch`, `pool`, `pillar`, `ledge`, `lamp`, `figures`, `backlit`, `lava`, `fire`, `waterfall`, `lavafall`, `ice` or `all` (or six
-numbers: the eye's x, y and height, then the same for where it looks). `HDDELVER_SHOT=<folder>` saves five
+`HDDELVER_ROOM=1` set, and `HDDELVER_VIEW` set to `hall`, `torch`, `pool`, `pillar`, `ledge`, `lamp`, `figures`, `backlit`, `lava`, `fire`, `waterfall`, `lavafall`, `ice`, `waterlight` or `all` (or six
+numbers: the eye's x, y and height, then the same for where it looks). `HDDELVER_FOG=r,g,b` gives the room a place's fog. `HDDELVER_SHOT=<folder>` saves five
 pictures there and closes the game; `HDDELVER_DEBUG=ao|shadow|haze|wet|bounce|mist|dust|focus` shows one effect alone. The room is
 described at the top of `src/hddelver/TestRoom.java`. None of this does anything in normal play.
 
 ## What it can't do
 
 There is no ray tracing. Shadows and reflections only come from what is already on screen, so a shadow can
-vanish when the thing casting it leaves the picture, and only the four nearest torches cast them. Water
+vanish when the thing casting it leaves the picture, and only the eight nearest torches cast them. Water
 can't be seen through to a real floor, because the game has none under it.
 
 A level's fixed lights (torches, lamps) are baked in by the game with no direction. With the code half, the
@@ -296,8 +333,8 @@ Every strength is a named number at the top of its file:
 
 | File | Numbers |
 |---|---|
-| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs` (read by the code half), `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
-| `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. |
+| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs`, `c_pieces`, `c_burst`, `c_drips`, `c_canvas` (read by the code half), `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_place`, `c_night`, `c_lift`, `c_colourAid`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
+| `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_flameSize`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. In `main.frag` alone: `c_damp`, `c_waterLight`, `c_soot`, `c_worn`. |
 | `shaders/sprite-fullbrite.frag` | `c_flames` |
 | `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |
 | `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_spriteSmooth`, `c_highlights`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
