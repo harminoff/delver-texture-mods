@@ -42,9 +42,52 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
 - **A smaller picture for weak graphics cards.** The game draws each frame into a picture as big as the next
   powers of two above the window (4096 by 2048 for a window 2752 by 1152), over twice the pixels the window
   has. `c_canvas` 1 makes it exactly the window's size, and less than 1 smaller still; 0 leaves the game's.
+  Smaller than the window, the HD filter draws it up to the window with AMD's FidelityFX Super Resolution 1
+  (`c_upscale`): its edge-adaptive upscale, then a sharpen after its RCAS (`c_upSharp`, 0.8). Edges stay
+  clean and close to what the window's own size gives, where a plain stretch blurs them. In the test room at
+  0.67, edges came out as crisp as at full size; the sharpen makes them a touch crisper still.
   In a dungeon room at that window size, drawing the world took the graphics card about 3.0 ms a frame at the
   game's size, 1.4 ms at 1 and 1.0 ms at 0.75 (an RTX 3080; the filter's own time does not change). Needs the
   code half. The app's Performance config uses 1.
+- **Light brighter than full.** The game draws each frame into a picture of eight bits a colour, so any
+  light brighter than full white is cut off there: a torch's flame, lava and stone right beside a torch all
+  end up the same white or yellow, and the glow round them can't tell them apart. With the code half and the
+  HD filter, that picture (and the game's blurred copies of it, which the glow is made from) keeps half
+  floats instead, so light past full is kept as it is. The world's shaders then leave it alone, the glow grows
+  with how bright a thing really is (`c_hdrGlow` sets how much more), and the filter rolls it down to the
+  screen at the very end. What gives light of its own (lava, the game's flames and fires, glowing parts of
+  textures) is drawn brighter than its picture (`c_hdrBright`, twice as the mod comes), so lava's seams throw
+  a glow over the crust round them. The living flames on torches and fires, which the filter draws after the
+  game has blurred the picture, are put into the glow as if they had been in it (`c_flameGlow`); one hidden
+  at its heart gives none. `c_hdr` 0 cuts it off as the game does; another filter, or a graphics card that
+  refuses half floats, gets the game's picture. With it on, `c_highlights` has no effect: the filter does
+  that roll-off instead.
+- **Light carried across the level.** The game lights each spot only from the lamps that reach it straight;
+  nothing bounces. With the code half, the light the game gives each open tile near you (less the level's
+  ambient light, which is everywhere alike), and lava's glow, is spread a few tiles through open tiles, round
+  corners and down passages but never through a wall, and walls, floors, monsters and items take it as light
+  thrown back (`c_spread`, 0.2 as the mod comes; 1 is as strong again as the light itself). Unlike
+  `c_bounce`, which works from what is on screen, it comes from the level's map, so it is there when its
+  source is behind you. Made on the processor in about 4 ms every few seconds or as you walk on, from a
+  64-tile square round you, and read from texture unit 15: a graphics card that can't read 16 textures at
+  once goes without.
+- **Shade in closed-in places.** From the same map: each open tile near you is given how far one can see from
+  it along eight ways (up to four tiles), less under a low roof. Corridors, alcoves, dead ends and small rooms
+  are then darker than open halls (`c_mapShade`, 0.5 as the mod comes): the level's ambient light in full, the
+  light straight from lamps by half, so a torch still lights its corridor. It works from the map, not the
+  screen, so it holds as you turn and reaches further than the shade in corners (`c_occlusion`), which keeps
+  the small detail. In the test room it darkens a picture by 2 to 7 levels in 255 on average.
+- **Reflections from the map.** A reflection in water or a wet floor is found by following the mirrored line
+  across the picture, so what is off the screen can't be found that way: water used to guess it from the
+  room at the screen's edge (which smears when you look down into a pool), and wet floors let it fade. Now,
+  with the code half, the line is followed on through the level's map of floors and ceilings (the one the
+  level shadows use, so `c_gridShadows` must be on) to the wall or ceiling it meets, and that surface is
+  drawn in its own colour: the mean of its texture, in the light where it is. The same map as the light
+  spread holds those colours, in a second half below it, so it needs no texture unit of its own. The colours
+  are the textures' means, not their pictures, so a far reflection shows the right colour and brightness
+  but no detail; ripples hide the rest. `c_mapMirror` (1 as the mod comes) sets how much; 0 goes back to
+  the guess. Reading each sheet of textures for its colours takes a few milliseconds once, as a level
+  loads.
 - **Water and lava.** Smooth ripples in place of blocky ones, a layer drifting underneath for depth, glints,
   and a brighter surface seen at a low angle. This is always on.
 - **Reflections and a bed for the water.** With the code half and Post Processing on, still water mirrors what
@@ -241,6 +284,18 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   (`c_texSmooth`; 0 is the game's hard pixels). And the outlines of things (pillars, ledges, monsters,
   items) and the creases where walls meet floors are smoothed in the HD filter, found by where the depth of
   the picture jumps or bends, so the detail inside textures is left as it is (`c_smooth`).
+- **Smooth edges over frames.** With the code half and the HD filter, each frame is drawn a fraction of a
+  pixel aside from the last (eight places spread over a pixel, in turn), by placing the picture's viewport
+  between pixels, which moves everything the game draws, its own shaders' work included, without touching
+  its camera. Before the filter, each new frame is blended with the one kept from before, read where the
+  same place in the level was seen then (what is held in the hand is read where it is). Over a few frames
+  each pixel gathers the colour of several points across it: edges, mortar lines and the fine detail of far
+  floors stop stepping and crawling. What was kept is held inside the range of colours round each pixel now,
+  and a pixel that changes by much of its brightness from one frame to the next (lightning, a flash) takes
+  the new frame, so what moves leaves no ghost. Textures come out a little softer. `c_taa` (on as the mod
+  comes) switches it; `c_taaBlend` (0.1) is how much each new frame counts for. It needs OpenGL 4.1, for a
+  viewport between pixels; on an older driver it stays off. It works at the size of the game's picture, so
+  `c_canvas` 1 makes it cheaper too.
 - **Light by texture pixel.** Walls, floors and ceilings are lit one texture pixel at a time, from each pixel's
   middle: the game's own light, the torches' and moving lights' fall in the art's own blocky steps and don't
   crawl across it as you move. Where a texture is drawn with depth, the pixel seen is the one lit. Off where a
@@ -333,12 +388,12 @@ Every strength is a named number at the top of its file:
 
 | File | Numbers |
 |---|---|
-| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs`, `c_pieces`, `c_burst`, `c_drips`, `c_canvas` (read by the code half), `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_place`, `c_night`, `c_lift`, `c_colourAid`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
-| `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_flameSize`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. In `main.frag` alone: `c_damp`, `c_waterLight`, `c_soot`, `c_worn`. |
-| `shaders/sprite-fullbrite.frag` | `c_flames` |
+| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs`, `c_pieces`, `c_burst`, `c_drips`, `c_canvas`, `c_hdr` (both read by the code half), `c_upscale`, `c_upSharp`, `c_hdrGlow`, `c_hdrBright`, `c_flameGlow`, `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_place`, `c_night`, `c_lift`, `c_colourAid`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_taa` (read by the code half), `c_taaBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_mapMirror` (also in `water.frag`; keep them the same), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
+| `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_flameSize`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. In `main.frag` alone: `c_spread`, `c_mapShade` (both also in `sprite.frag`; keep them the same), `c_damp`, `c_waterLight`, `c_soot`, `c_worn`. |
+| `shaders/sprite-fullbrite.frag` | `c_flames`, `c_hdrBright` (also in `main.frag`, `main-transparent.frag`, `water.frag` and `post_filter_hd.frag`; keep them the same) |
 | `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |
-| `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_spriteSmooth`, `c_highlights`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
-| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_ooze`, `c_lava`, `c_lavaScale`, `c_lavaFlow`, `c_lavaRelief`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_offScreen`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
+| `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_spriteSmooth`, `c_highlights`, `c_spread`, `c_mapShade`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
+| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_ooze`, `c_lava`, `c_lavaScale`, `c_lavaFlow`, `c_lavaRelief`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_offScreen`, `c_mapMirror`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
 
 After a change, run `tools\check-shaders.ps1` from the repo: a shader with a mistake in it makes the game draw
 plain magenta, and the check finds the mistake first.
@@ -404,6 +459,8 @@ Minecraft packs, work alongside it.
   from Steam), and "Make maps" does them too. Without Delver HD the extra files do nothing.
 
 `water.frag` includes the simplex noise function by Ian McEwan, Ashima Arts (MIT licence), as Delver's own does.
+`post_filter_hd.frag` includes a port of AMD FidelityFX Super Resolution 1 (EASU, and a sharpen after RCAS),
+Copyright (c) 2021 Advanced Micro Devices, Inc. (MIT licence; the notice is in the shader).
 
 ## Dev tools (for making the mod)
 
