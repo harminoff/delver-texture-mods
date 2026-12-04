@@ -1,11 +1,12 @@
-[b]Converted Minecraft texture packs come out at Delver's sizes more exactly.[/b]
+[b]Converted Minecraft texture packs come out at Delver's sizes more exactly, and with the right pictures.[/b]
 
 [b]Texture packs[/b]
 [list]
+[*]Ladders, sugar cane, maces and axes are no longer nonsense in packs that bring their own 3D models. Such a pack's texture is made for its model (the model's sides laid out beside each other, or one part of the thing); the converter now takes the next pack's picture instead, or keeps Delver's own.
 [*]Arrows and bones are as long as Delver's. Minecraft draws them from corner to corner, and they came out nearly half as long again. Maces and the smallest swords are a little shorter for the same reason.
 [*]Flower pots are fitted to Delver's pots; they came out up to a sixth too big.
 [*]A plant, ladder, torch or item made smaller to fit no longer stands a pixel or two over: a picture is measured as the game measures it.
-[*]Packs converted before this update keep their old sizes. The Delver HD app marks them on the Texture packs page ("older sizes, convert it again"); convert the pack again under the same name to replace it.
+[*]Packs converted before this update keep their old sizes and pictures. The Delver HD app marks them on the Texture packs page ("older converter, convert it again"); convert the pack again under the same name to replace it.
 [/list]
 
 [b]For every game[/b]

@@ -11,7 +11,9 @@
 #
 # A layer is  <block>[|<block>...][@tint][:mode][:flip][:fit|:fitframes]
 #   block   a file in assets/minecraft/textures/block, without ".png"; the first one the pack has is used.
-#           "#rrggbb" is a plain colour.
+#           "#rrggbb" is a plain colour. On a "sprites" sheet, and for any item, a texture counts as missing
+#           when the pack's own 3D model of that name shows it is no picture of the thing: a layout of the
+#           model's sides, or one part of it. The next block is tried, then the next pack.
 #   @tint   Minecraft stores grass, leaves, vines and water in grey and colours them in game. A grey texture is
 #           multiplied by the tint; one the pack already coloured is left alone.
 #   :mode   which part of the cell an upper layer covers: over (all of it, the default), inset (a half-size

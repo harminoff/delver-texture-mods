@@ -41,14 +41,16 @@ public final class Main {
      * as big as its share of the cell. So a picture is measured here by the same pixels: a faint fringe the
      * game counts makes the thing bigger in the level, whether or not anyone can see it.
      */
-    private static final int SEEN = 10;
+    static final int SEEN = 10;
     /**
-     * Goes up whenever pictures come out a different size or in a different place than before. It is
-     * written in the report, so the DelverHD app can say which packs are worth converting again.
+     * Goes up whenever pictures come out a different size, in a different place or from a different texture
+     * than before. It is written in the report, so the DelverHD app can say which packs are worth converting
+     * again.
      *   1 (no line in the report)  plants and items as big as Minecraft draws them, later fitted to Delver's.
      *   2  an item is no longer than Delver's whichever way it lies; pots are fitted; a fit is exact.
+     *   3  a texture made for a pack's own 3D model is passed over (see Model).
      */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
     /** How a report says which converter made it. */
     private static final String VERSION_LINE = "Converter version ";
 
@@ -170,7 +172,7 @@ public final class Main {
         Map<Integer, Integer> widths = new HashMap<Integer, Integer>();
         for (Mapping.Sheet sheet : mapping.sheets) {
             for (List<Mapping.Layer> layers : sheet.cells.values()) {
-                Found found = find(layers.get(0), mapping, packs);
+                Found found = find(layers.get(0), sheet, mapping, packs, null);
                 if (found != null && found.image != null) {
                     Integer count = widths.get(found.image.getWidth());
                     widths.put(found.image.getWidth(), count == null ? 1 : count + 1);
@@ -194,6 +196,8 @@ public final class Main {
         }
 
         List<String> report = new ArrayList<String>();
+        // Every texture some pack had but that was passed over as no picture of its thing, and why: see Model.
+        Map<String, String> passedOver = new java.util.LinkedHashMap<String, String>();
         int drawn = 0, partial = 0, kept = 0, mapped = 0;
         for (Mapping.Sheet sheet : mapping.sheets) {
             ZipEntry entry = delver.getEntry(sheet.path);
@@ -228,7 +232,7 @@ public final class Main {
             for (Map.Entry<Integer, List<Mapping.Layer>> e : sheet.cells.entrySet()) {
                 Mapping.Layer layer = e.getValue().get(0);
                 int index = e.getKey();
-                Found found = layer.fitFrames && index < columns * rows ? find(layer, mapping, packs) : null;
+                Found found = layer.fitFrames && index < columns * rows ? find(layer, sheet, mapping, packs, null) : null;
                 if (found == null) {
                     last = -2;
                     continue;
@@ -258,8 +262,9 @@ public final class Main {
                 int[] pixels = null;
                 int[][] cellMaps = null;
                 boolean missedUpper = false;
+                Map<String, String> passed = new java.util.LinkedHashMap<String, String>();
                 for (Mapping.Layer layer : e.getValue()) {
-                    Found found = find(layer, mapping, packs);
+                    Found found = find(layer, sheet, mapping, packs, passed);
                     if (found == null) {
                         if (pixels == null) {
                             break;
@@ -302,9 +307,13 @@ public final class Main {
                         line.append(" + ").append(found.name).append(':').append(layer.mode.name().toLowerCase());
                     }
                 }
+                passedOver.putAll(passed);
+                // Why is said once, at the top of the report; a cell names the texture and its pack.
+                String aside = passed.isEmpty() ? "" : "  [passed over: " + String.join(", ", passed.keySet()) + "]";
                 if (pixels == null) {
                     kept++;
-                    report.add(line + "kept Delver's (the pack has no " + e.getValue().get(0).blocks + ")");
+                    report.add(line + "kept Delver's (" + (passed.isEmpty() ? "the pack has no " : "no pack has a picture of ")
+                            + e.getValue().get(0).blocks + ")" + aside);
                     continue;
                 }
                 // A cell Delver draws solid must stay solid, or the level shows through it.
@@ -324,7 +333,7 @@ public final class Main {
                 } else {
                     drawn++;
                 }
-                report.add(line.toString());
+                report.add(line + aside);
             }
             File file = new File(modDir, sheet.path);
             File parent = file.getParentFile();
@@ -344,6 +353,14 @@ public final class Main {
         String mapSummary = mapped == 0
                 ? "The pack has no normal and shine maps for these blocks; Delver HD will work relief and shine out from the pictures."
                 : mapped + " cells have the pack's normal and shine maps, which Delver HD uses with its code half running.";
+        List<String> passSummary = new ArrayList<String>();
+        if (!passedOver.isEmpty()) {
+            passSummary.add(passedOver.size() + (passedOver.size() == 1 ? " texture was" : " textures were")
+                    + " passed over as no picture of the thing, and the next choice used:");
+            for (Map.Entry<String, String> e : passedOver.entrySet()) {
+                passSummary.add("  " + e.getKey() + ": " + e.getValue());
+            }
+        }
         PrintWriter writer = new PrintWriter(new File(modDir, "mcpack2delver-report.txt"), "UTF-8");
         try {
             writer.println("Made by mcpack2delver from: " + labels(packs));
@@ -351,6 +368,9 @@ public final class Main {
             writer.println("Pack resolution " + resolution + ", cells of " + cell + " pixels");
             writer.println(summary);
             writer.println(mapSummary);
+            for (String line : passSummary) {
+                writer.println(line);
+            }
             writer.println("Cells that aren't listed keep Delver's picture by design.");
             for (String line : report) {
                 writer.println(line);
@@ -360,13 +380,17 @@ public final class Main {
         }
         System.out.println(summary);
         System.out.println(mapSummary);
+        for (String line : passSummary) {
+            System.out.println(line);
+        }
         System.out.println("Wrote " + modDir.getAbsolutePath());
         return 0;
     }
 
     /**
      * The version of the converter that made the mod in a folder: 1 for one made before reports said, 0 if
-     * the folder holds no report. A pack made by a version under {@link #VERSION} has some things too big.
+     * the folder holds no report. A pack made by a version under {@link #VERSION} has some things too big
+     * or drawn from the wrong texture.
      */
     public static int versionOf(File modDir) {
         File report = new File(modDir, "mcpack2delver-report.txt");
@@ -409,7 +433,16 @@ public final class Main {
         Pack pack;
     }
 
-    private static Found find(Mapping.Layer layer, Mapping mapping, List<Pack> packs) throws IOException {
+    /**
+     * What a layer is drawn from: the first of its blocks that some pack has, looking in the packs in order.
+     * For a thing that stands in the world and for an item, the texture must also be a picture of the thing.
+     * Where a pack's own 3D model shows that it isn't (see Model), the texture is passed over like a missing
+     * one, and noted in {@code passed} if that is given, as "ladder of Some pack.zip" and why. Walls and
+     * floors take any texture: theirs are plain surfaces, and a model that borrows a patch of one doesn't
+     * make it less so.
+     */
+    private static Found find(Mapping.Layer layer, Mapping.Sheet sheet, Mapping mapping, List<Pack> packs, Map<String, String> passed)
+            throws IOException {
         for (String block : layer.blocks) {
             Found found = new Found();
             found.name = block;
@@ -418,11 +451,20 @@ public final class Main {
                 return found;
             }
             for (Pack pack : packs) {
-                found.image = pack.texture(block, mapping.oldNames.get(block));
-                if (found.image != null) {
-                    found.pack = pack;
-                    return found;
+                BufferedImage image = pack.texture(block, mapping.oldNames.get(block));
+                if (image == null) {
+                    continue;
                 }
+                String why = sheet.sprites || block.startsWith("item/") ? pack.misfit(block) : null;
+                if (why != null) {
+                    if (passed != null) {
+                        passed.put(block + " of " + pack.label, why);
+                    }
+                    continue;
+                }
+                found.image = image;
+                found.pack = pack;
+                return found;
             }
         }
         return null;
