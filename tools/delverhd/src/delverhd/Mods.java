@@ -27,8 +27,9 @@ final class Mods {
         final File folder;
         final boolean workshop, pack, code;
         /**
-         * A pack made by an older converter than this app's: it has things at sizes the converter has since
-         * put right (plants as big as Minecraft draws them, most of all), until it is converted again.
+         * A pack made by an older converter than this app's: it has things the converter has since put right
+         * (plants as big as Minecraft draws them, most of all; a ladder drawn from the layout sheet of a
+         * pack's 3D model), until it is converted again.
          */
         final boolean old;
         boolean on;
@@ -202,8 +203,8 @@ final class Mods {
                     + look.name + ", the one converted last; pick another under Look."));
         }
         if (look != null && look.old) {
-            notes.add(new Note(Kind.NOTE, look.name + " was converted by an older DelverHD, which left plants and some items "
-                    + "bigger than Delver's own. Convert the pack again under Texture packs, with the same name, to put that right."));
+            notes.add(new Note(Kind.NOTE, look.name + " was converted by an older DelverHD, which left some plants and items "
+                    + "bigger than Delver's own or with the wrong picture. Convert the pack again under Texture packs, with the same name, to put that right."));
         }
         Mod maps = find(mods, MAPS);
         if (maps != null && maps.on && look != null) {

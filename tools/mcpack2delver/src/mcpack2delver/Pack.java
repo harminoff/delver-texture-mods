@@ -16,7 +16,7 @@ import javax.imageio.ImageIO;
 
 /**
  * A Minecraft Java Edition resource pack, read in place: a zip (or a game jar) or an unpacked folder.
- * Only block and item textures are looked at. Nothing is ever extracted to disk.
+ * Only block and item textures are looked at, and the models that draw them. Nothing is ever extracted to disk.
  */
 final class Pack implements Closeable {
     /** Where textures live. Minecraft 1.13 renamed the folders "blocks" and "items" to "block" and "item". */
@@ -30,6 +30,9 @@ final class Pack implements Closeable {
     /** What comes before "assets/" inside the pack: many zips wrap everything in one folder. */
     private final String prefix;
     private final Map<String, BufferedImage> cache = new HashMap<String, BufferedImage>();
+    /** For each texture found, the model Minecraft draws it with: "block/ladder", by the name of the file read. */
+    private final Map<String, String> models = new HashMap<String, String>();
+    private final Map<String, String> misfits = new HashMap<String, String>();
 
     Pack(File source) throws IOException {
         label = source.getName();
@@ -94,33 +97,39 @@ final class Pack implements Closeable {
             return cache.get(name);
         }
         boolean item = name.startsWith("item/");
-        String file = item ? name.substring(5) : name;
-        String folder = TEXTURES + (item ? "item" : "block");
+        String file = item ? name.substring(5) : name, kind = item ? "item" : "block", used = file;
+        String folder = TEXTURES + kind;
         BufferedImage image = read(folder + "/" + file + ".png");
         if (image == null && oldName != null) {
             image = read(folder + "s/" + oldName + ".png");
+            used = oldName;
         }
         if (image == null) {
             image = read(folder + "s/" + file + ".png");
+            used = file;
         }
         cache.put(name, image);
+        if (image != null) {
+            models.put(name, kind + "/" + used);
+        }
         return image;
+    }
+
+    /**
+     * Why a texture this pack has is no picture of its block or item, or null when it is one: see Model.
+     * {@code name} is as given to {@link #texture}, which must have been asked for it first.
+     */
+    String misfit(String name) {
+        if (!misfits.containsKey(name)) {
+            String model = models.get(name);
+            misfits.put(name, model == null ? null : Model.misfit(this, model, cache.get(name)));
+        }
+        return misfits.get(name);
     }
 
     private BufferedImage read(String path) {
         try {
-            byte[] bytes = null;
-            if (dir != null) {
-                File file = new File(dir, path);
-                if (file.isFile()) {
-                    bytes = Files.readAllBytes(file.toPath());
-                }
-            } else {
-                ZipEntry entry = zip.getEntry(prefix + path);
-                if (entry != null && !entry.isDirectory() && entry.getSize() < 64L * 1024 * 1024) {
-                    bytes = readAll(zip.getInputStream(entry));
-                }
-            }
+            byte[] bytes = bytes(path);
             if (bytes == null) {
                 return null;
             }
@@ -131,6 +140,23 @@ final class Pack implements Closeable {
             return image;
         } catch (IOException | RuntimeException e) {
             return null; // a damaged picture counts as a missing one
+        }
+    }
+
+    /** A file of the pack by its path from the pack's top, or null when there is none or it can't be read. */
+    byte[] bytes(String path) {
+        try {
+            if (dir != null) {
+                File file = new File(dir, path);
+                return file.isFile() ? Files.readAllBytes(file.toPath()) : null;
+            }
+            ZipEntry entry = zip.getEntry(prefix + path);
+            if (entry != null && !entry.isDirectory() && entry.getSize() < 64L * 1024 * 1024) {
+                return readAll(zip.getInputStream(entry));
+            }
+            return null;
+        } catch (IOException | RuntimeException e) {
+            return null;
         }
     }
 
