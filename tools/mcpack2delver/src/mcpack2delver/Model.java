@@ -112,17 +112,13 @@ final class Model {
         int[] marked = new int[grid * grid];
         int stamp = 0;
         for (List<Face> list : faces.values()) {
-            boolean[] placed = new boolean[list.size()];
             for (int i = 0; i < list.size(); i++) {
-                if (placed[i]) {
-                    continue;
-                }
                 // Every face on this side that lies in the texture where this one's place in the model puts it.
+                // Each face is tried as the one to go by: two may agree one way round and not the other.
                 stamp++;
                 int count = 0;
                 for (int j = 0; j < list.size(); j++) {
                     if (list.get(i).agrees(list.get(j))) {
-                        placed[j] = true;
                         count += list.get(j).mark(seen, marked, stamp, grid);
                     }
                 }
@@ -140,7 +136,8 @@ final class Model {
      * within the pack only. Fills in what each texture name of the model stands for, a child's over its parent's.
      */
     private static List<?> read(Pack pack, String name, Map<String, String> textures, int depth) {
-        if (depth > 16 || name.indexOf(':') >= 0) {
+        // Another mod's model is not in the pack, and a name is never followed out of the pack's folder.
+        if (depth > 16 || name.indexOf(':') >= 0 || name.contains("..")) {
             return null;
         }
         byte[] bytes = pack.bytes(MODELS + name + ".json");

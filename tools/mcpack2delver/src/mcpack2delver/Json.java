@@ -20,7 +20,7 @@ final class Json {
 
     static Object parse(String text) throws IOException {
         // Some editors put a byte order mark first.
-        Json json = new Json(text.startsWith("﻿") ? text.substring(1) : text);
+        Json json = new Json(text.startsWith("\uFEFF") ? text.substring(1) : text);
         try {
             return json.value(0);
         } catch (RuntimeException e) {
