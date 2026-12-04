@@ -56,8 +56,8 @@ Only keep one converted pack switched on at a time: they all replace the same fi
   is passed over like a missing one: the next block in the table's list is tried, then the next pack on the
   command line. The report names every texture passed over, and why.
 - The report also says which version of the converter made the mod. When a later version changes how big
-  things come out, the DelverHD app marks the packs made before it; converting a pack again under the same
-  name replaces it.
+  things come out or which texture they are drawn from, the DelverHD app marks the packs made before it;
+  converting a pack again under the same name replaces it.
 - Weapons are flipped, because Delver's point up and to the left and an item's picture is also how it looks in
   the hand.
 - The tool starts from Delver's own sheets, read from your `delver.jar`, so any cell the table leaves out or the

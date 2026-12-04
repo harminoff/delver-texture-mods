@@ -1045,7 +1045,7 @@ public final class App {
             if (mod == look) {
                 textures.setSelectedIndex(keys.size() - 1);
                 says = "Minecraft pack, converted " + day.format(new java.util.Date(new File(mod.folder, "mcpack2delver-report.txt").lastModified()))
-                        + (mod.old ? " by an older DelverHD; convert it again for plants and items at Delver's sizes." : ".");
+                        + (mod.old ? " by an older DelverHD; convert it again for plants and items at Delver's sizes and with the right pictures." : ".");
             }
         }
         if (look == null) textures.setSelectedIndex(0);
@@ -1544,8 +1544,9 @@ public final class App {
             JLabel name = label(mod.name, TEXT, Font.PLAIN, 13f);
             name.setToolTipText(mod.name);
             says.add(name, BorderLayout.NORTH);
-            // One made by an older converter has plants and some items too big until it is converted again.
-            JLabel state = label("converted " + when + (mod == look ? ", showing now" : "") + (mod.old ? "; older sizes, convert it again" : ""),
+            // One made by an older converter has some plants and items too big, or with the wrong picture, until
+            // it is converted again.
+            JLabel state = label("converted " + when + (mod == look ? ", showing now" : "") + (mod.old ? "; older converter, convert it again" : ""),
                     mod.old ? WANTING : mod == look ? GOOD : DIM, Font.PLAIN, 11.5f);
             if (mod.old) {
                 state.setToolTipText("Converted by an older DelverHD, which left plants and some items bigger than Delver's own. "

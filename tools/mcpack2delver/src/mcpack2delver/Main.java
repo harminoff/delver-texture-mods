@@ -43,12 +43,14 @@ public final class Main {
      */
     static final int SEEN = 10;
     /**
-     * Goes up whenever pictures come out a different size or in a different place than before. It is
-     * written in the report, so the DelverHD app can say which packs are worth converting again.
+     * Goes up whenever pictures come out a different size, in a different place or from a different texture
+     * than before. It is written in the report, so the DelverHD app can say which packs are worth converting
+     * again.
      *   1 (no line in the report)  plants and items as big as Minecraft draws them, later fitted to Delver's.
      *   2  an item is no longer than Delver's whichever way it lies; pots are fitted; a fit is exact.
+     *   3  a texture made for a pack's own 3D model is passed over (see Model).
      */
-    public static final int VERSION = 2;
+    public static final int VERSION = 3;
     /** How a report says which converter made it. */
     private static final String VERSION_LINE = "Converter version ";
 
@@ -387,7 +389,8 @@ public final class Main {
 
     /**
      * The version of the converter that made the mod in a folder: 1 for one made before reports said, 0 if
-     * the folder holds no report. A pack made by a version under {@link #VERSION} has some things too big.
+     * the folder holds no report. A pack made by a version under {@link #VERSION} has some things too big
+     * or drawn from the wrong texture.
      */
     public static int versionOf(File modDir) {
         File report = new File(modDir, "mcpack2delver-report.txt");
