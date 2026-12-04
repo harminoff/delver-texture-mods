@@ -585,7 +585,7 @@ final class ProjectileModels {
         if (flash) {
             if (muzzleAt > 0f) shotInto(null);
             com.badlogic.gdx.graphics.PerspectiveCamera camera = com.interrupt.dungeoneer.GameManager.renderer.camera;
-            Vector3 d = camera.direction, u = camera.up;
+            Vector3 d = camera.direction, u = Main.upOf(camera);
             muzzle[0] = camera.position.x + d.x * 0.4f - u.x * 0.12f;
             muzzle[1] = camera.position.y + d.y * 0.4f - u.y * 0.12f;
             muzzle[2] = camera.position.z + d.z * 0.4f - u.z * 0.12f;
