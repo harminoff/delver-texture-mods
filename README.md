@@ -24,8 +24,8 @@ menu turns them off again. Without `-Install` the mod goes to `out\MC-MyPack` fo
 | `-GameDir <folder>` | Where Delver is, if not in Steam's default folder. |
 | `-Out <folder>` | Where to write the mod folder. |
 
-Each mod holds `mcpack2delver-report.txt`, which lists what every cell was drawn from and which cells kept
-Delver's picture because the pack lacks the block.
+Each mod holds `mcpack2delver-report.txt`, which lists what every cell was drawn from, which cells kept
+Delver's picture because the pack lacks the block, and which of the pack's textures were passed over.
 
 Only keep one converted pack switched on at a time: they all replace the same files, and the last one loaded wins.
 
@@ -48,6 +48,13 @@ Only keep one converted pack switched on at a time: they all replace the same fi
   Items are shrunk to be no longer than Delver's, whichever way they point (Minecraft's arrow and bone lie
   from corner to corner, Delver's from side to side), and centred where Delver's was. A picture is measured as
   the game measures it, down to its faintest pixels. The report says how far each was shrunk.
+- Some packs bring their own 3D model for a ladder, a plant or a weapon, and then the texture of that name is
+  made for the model: the sides of its boxes laid out beside each other, or just one part of the thing (an
+  axe's head, with the handle drawn from another texture). In a cell that is nonsense. So for sprites and items
+  the converter reads the pack's model of the same name, and takes the texture only if one side of the model
+  shows all of it, each part in its place, and nothing of the thing comes from elsewhere. Otherwise the texture
+  is passed over like a missing one: the next block in the table's list is tried, then the next pack on the
+  command line. The report names every texture passed over, and why.
 - The report also says which version of the converter made the mod. When a later version changes how big
   things come out, the DelverHD app marks the packs made before it; converting a pack again under the same
   name replaces it.
@@ -89,7 +96,7 @@ this reason.
 |---|---|
 | `tools/convert.ps1` | Converts a pack (builds the tool first if its source changed). |
 | `tools/build.ps1` | Builds `tools/mcpack2delver/build/mcpack2delver.jar`, for Java 8 so it also runs on Delver's own Java. |
-| `tools/mcpack2delver/src/` | The source: `Main` (the conversion), `Pack` (reads a pack in place), `Mapping` and `mapping.txt` (the table). |
+| `tools/mcpack2delver/src/` | The source: `Main` (the conversion), `Pack` (reads a pack in place), `Model` and `Json` (tell a picture from a 3D model's layout sheet), `Mapping` and `mapping.txt` (the table). |
 
 Reference material for Delver (the game's extracted assets and decompiled classes) is in the sister repo
 `..\Doom Delver\reference`, whose README also explains how Delver loads mods.
