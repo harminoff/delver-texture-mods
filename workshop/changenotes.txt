@@ -1,4 +1,32 @@
-[b]Converted Minecraft texture packs come out at Delver's sizes more exactly, and with the right pictures.[/b]
+[b]More of the dungeon answers to what is in it, the look can be changed while the game runs, and converted Minecraft texture packs come out at Delver's sizes more exactly, with the right pictures.[/b]
+
+[b]New effects[/b] (each has a setting in the Delver HD app; 0 switches it off)
+[list]
+[*]Wet stone beside water: stone at the water's edge is darker, glossy, and mirrors the room.
+[*]Light off water: walls and ceilings close over water catch its rippling light.
+[*]Drips: under a roof, a drop falls into water near you now and then and rings it.
+[*]Soot over flames: a torch blackens the wall over it and the ceiling above.
+[*]Worn stone: walls and floors vary a little from patch to patch.
+[*]Solid broken bits: the bits of a broken barrel, crate or pot, and the halves of a snapped arrow, tumble as they fly and lie flat where they land.
+[*]Vanishing monsters burst into chunks of their own picture; a ghost goes up in a drift of glowing motes.
+[*]Tone of the place: each place's shade leans to the colour of its own fog, so every area, and other mods' levels, get a grade of their own.
+[*]Eyes in the dark: where there is little light about you, the darkest parts lose their colour and lean blue.
+[*]A torch close to a glossy surface makes a highlight as wide as its flame, in place of a pinprick.
+[/list]
+
+[b]Comfort and speed[/b]
+[list]
+[*]Brighter darks, for a dim screen or tired eyes. Off as the mod comes.
+[*]Colour-blind aid for red-weak, green-weak or blue-weak eyes. Off as the mod comes.
+[*]A Steady config that holds wavering air and light, streaking and soft distance still.
+[*]Size of the picture drawn: draw exactly the window's pixels in place of the game's larger picture, much quicker on a weak graphics card. The Performance config uses it.
+[/list]
+
+[b]Fixes[/b]
+[list]
+[*]Wands and guns fire from the hand. With solid held items on, a wand could cast from where it was picked up or from the corner of the map: the charge was used and nothing was seen.
+[*]Shade stays put through a swing. Swinging a weapon, or a shake of the screen, made shade and shadows slide over the walls.
+[/list]
 
 [b]Texture packs[/b]
 [list]
