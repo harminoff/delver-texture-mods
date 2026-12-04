@@ -4,6 +4,40 @@ What changed in each Steam Workshop upload of Delver HD
 ([item 3848328436](https://steamcommunity.com/sharedfiles/filedetails/?id=3848328436)). The newest is first.
 `workshop/changenotes.txt` holds the newest entry formatted for Steam's change notes.
 
+## December 4, 2026 (second update)
+
+Light behaves more like light: bright things are kept brighter than white and glow by how bright they are,
+light carries round corners, closed-in places are darker, and reflections no longer smear or vanish at the
+edge of the screen. Edges are smoothed over frames, and a smaller picture is drawn up to the window with
+AMD's FSR 1.
+
+### Light
+
+- **Light brighter than full.** The picture the game draws keeps light past full white, so a torch's flame,
+  lava and lit stone no longer end up the same white, and the glow round them grows with how bright they
+  really are. Lava, flames and glowing textures are drawn brighter than their pictures, and the living
+  flames on torches and fires add to the glow. Toned down to the screen at the very end.
+- **Light carried across the level.** Light thrown back by lit stone carries a few tiles through the level,
+  round corners and down passages but never through a wall: a lit room spills into the hall beside it and
+  lava reddens the walls round it. Works from the level's map, so it is there when its source is off screen.
+- **Shade in closed-in places.** Corridors, alcoves, dead ends, small rooms and places under a low roof are
+  darker than open halls, from the level's map. Torches still light their corridors.
+- **Reflections from the map.** A reflection in water or a wet floor that leaves the screen is followed
+  through the level's map to the wall or ceiling it meets, and drawn in that surface's colour and light.
+  Looking down into a pool no longer shows a smear of the room at the screen's edge.
+
+### Smoothness and speed
+
+- **Smooth edges over frames.** Each frame is drawn a fraction of a pixel aside from the last and blended
+  with the frames before, where the same place was seen: edges, mortar lines and far floors stop stepping
+  and crawling. Textures come out a little softer. Needs OpenGL 4.1; on an older driver it stays off.
+- **FSR upscale.** With the picture size set below 1, the smaller picture is drawn up to the window with
+  AMD's FidelityFX Super Resolution 1 and sharpened, in place of a plain stretch: edges stay as clean as at
+  full size.
+
+Each has a setting in the DelverHD app (Picture, Lighting and shadows, and Water tabs), and the Off config
+switches them all off.
+
 ## December 4, 2026
 
 More of the dungeon answers to what is in it: water wets the stone beside it and lights the walls over it,
