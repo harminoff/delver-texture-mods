@@ -131,6 +131,8 @@ const float c_colour = 1.14;      // 1 leaves colour as it is
 const float c_place = 0.5;        // the place's own tone: the hue of the level's fog in the shade, a little of its opposite in the light (needs the code half)
 const float c_night = 0.35;       // the eye in the dark: where there is little light about you, the darkest parts lose their colour and lean blue
 const float c_corners = 0.30;     // how much darker the corners get
+const float c_lift = 0.0;         // brighter darks, for a dim screen or tired eyes: the darkest half of the picture is lifted and the light left as it is; 0 is off
+const float c_colourAid = 0.0;    // for eyes that tell some colours apart poorly: 0 off, 1 red-weak (protan), 2 green-weak (deutan), 3 blue-weak (tritan); the differences those eyes miss are moved into colours they see
 const float c_grime = 1.0;        // Doom's levels (with Doom Delver): darkness that shows dirt rather than black, olive-brown shadows and worn colour; 0 grades them as Delver's own
 const float c_occlusion = 3.2;    // shade where surfaces meet (needs the code half)
 const float c_occlusionReach = 0.9;
@@ -193,6 +195,21 @@ vec3 bright(vec3 colour) {
 }
 
 // The ACES film curve as fitted by Krzysztof Narkowicz: soft shoulder, firm toe.
+// For eyes weak in one kind of cone. The colour is taken to what the three kinds of cone catch, the
+// weak kind is filled in from the other two as such an eye does (Vienot, Brettel and Mollon's figures),
+// and what was lost on the way is put into the colours that eye still tells apart (Fidaner's daltonize).
+vec3 aided(vec3 c) {
+    vec3 cones = vec3(dot(c, vec3(17.8824, 43.5161, 4.11935)), dot(c, vec3(3.45565, 27.1554, 3.86714)), dot(c, vec3(0.0299566, 0.184309, 1.46709)));
+    if (c_colourAid < 1.5) cones.x = 2.02344 * cones.y - 2.52581 * cones.z;
+    else if (c_colourAid < 2.5) cones.y = 0.494207 * cones.x + 1.24827 * cones.z;
+    else cones.z = -0.395913 * cones.x + 0.801109 * cones.y;
+    vec3 seen = vec3(dot(cones, vec3(0.0809444479, -0.130504409, 0.116721066)), dot(cones, vec3(-0.0102485335, 0.0540193266, -0.113614708)),
+                     dot(cones, vec3(-0.000365296938, -0.00412161469, 0.693511405)));
+    vec3 lost = c - seen;
+    if (c_colourAid < 2.5) return c + vec3(0.0, 0.7 * lost.r + lost.g, 0.7 * lost.r + lost.b);
+    return c + vec3(lost.r + 0.7 * lost.b, lost.g + 0.7 * lost.b, 0.0);
+}
+
 vec3 film(vec3 x) {
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
@@ -1631,8 +1648,15 @@ void main() {
         colour = mix(colour, grey * vec3(0.84, 0.98, 1.22), 0.7 * night * (1.0 - smoothstep(0.03, 0.3, grey)));
     }
 
+    if (c_lift > 0.0) {
+        grey = dot(colour, vec3(0.299, 0.587, 0.114));
+        colour = mix(colour, pow(max(colour, 0.0), vec3(0.72)), min(c_lift, 1.0) * (1.0 - smoothstep(0.0, 0.55, grey)));
+    }
+
     vec2 fromCentre = v_texCoords - 0.5;
     colour *= 1.0 - (c_corners + 0.12 * grime) * smoothstep(0.35, 0.85, length(fromCentre) * 1.15);
+
+    if (c_colourAid > 0.5) colour = aided(clamp(colour, 0.0, 1.0));
 
     colour += (pattern(v_texCoords * u_resolution) - 0.5) / 255.0;
 

@@ -61,6 +61,8 @@ final class Settings {
         add("Picture", "Clarity", "c_clarity", 0, 0.8, false, "Local contrast: makes detail stand out.", FILTER);
         add("Picture", "Film look", "c_film", 0, 1, false, "A film-like response to light: soft highlights, firm darks.", FILTER);
         add("Picture", "Colour", "c_colour", 0.5, 1.6, false, "1 leaves colour as the game has it.", FILTER);
+        add("Picture", "Brighter darks", "c_lift", 0, 1, false, "Lifts the darkest half of the picture and leaves the light as it is: for a dim screen or tired eyes.", FILTER);
+        add("Picture", "Colour-blind aid", "c_colourAid", 0, 3, false, "0 is off. 1 for red-weak eyes, 2 for green-weak, 3 for blue-weak: the differences those eyes miss are moved into colours they see.", FILTER);
         add("Picture", "Size of the picture drawn", "c_canvas", 0, 2, true, "0 is the game's own size, often over twice the window's pixels: smoothest and slowest. 1 draws exactly the window's pixels, much quicker on a weak graphics card. Less is quicker and softer.", FILTER);
         add("Picture", "Tone of the place", "c_place", 0, 1.5, true, "Each place's shade leans to the colour of its own fog: red in the dungeon, green in the caves, violet among the undead.", FILTER);
         add("Picture", "Eyes in the dark", "c_night", 0, 1, false, "Where there is little light about you, the darkest parts of the picture lose their colour and lean blue.", FILTER);
@@ -164,7 +166,7 @@ final class Settings {
         "*c_depthMap *c_torchRelief *c_wet *c_damp c_mapRelief c_depthShadow c_relief c_texSmooth c_upLight c_torchShine c_shine c_mapGlow"
             + " c_ice c_frost c_slide",
         "*c_haze *c_dust *c_mist c_shafts c_shimmer c_embers",
-        "*c_glow *c_film *c_colour *c_focus *c_place *c_canvas c_night c_clarity c_corners c_motion c_smooth",
+        "*c_glow *c_film *c_colour *c_focus *c_place *c_canvas c_night c_lift c_colourAid c_clarity c_corners c_motion c_smooth",
     };
 
     /** The settings the mod only switches on or off (at their highest, on; at their lowest, off). */
@@ -321,7 +323,7 @@ final class Settings {
     }
 
     /** The presets the app comes with, in the order it shows them. */
-    static final String[] PRESETS = {"Off", "Performance", "Balanced", "Full", "Natural", "Cinematic", "Moody", "Subtle"};
+    static final String[] PRESETS = {"Off", "Performance", "Balanced", "Full", "Natural", "Cinematic", "Moody", "Subtle", "Steady"};
 
     private static final String[][] CHANGES = {
         // Every effect at the value that switches it off, to compare with the game's own look. Moving lights
@@ -341,6 +343,9 @@ final class Settings {
         // Darker and heavier: deep shadows and corners, low mist, restless torchlight.
         {"Moody", "c_place=0.9 c_night=0.8 c_shadows=0.95 c_occlusion=4.5 c_corners=0.5 c_colour=1 c_mist=0.25 c_torchFacing=1 c_glow=0.7 c_flicker=0.3 c_bounce=0.8"},
         // Close to the game's own look, with better light: no mist, dust or soft distance, little gloss.
+        // The full look with what moves of its own accord held still, for those it tires or sickens: no
+        // wavering air or light, no streaking or soft distance, calmer reflections.
+        {"Steady", "c_shimmer=0 c_flicker=0 c_motion=0 c_focus=0 c_waves=0.008 c_drips=0 c_embers=0.5 c_dust=0.8"},
         {"Subtle", "c_place=0.25 c_night=0.25 c_mist=0 c_dust=0 c_wet=0.15 c_damp=0.6 c_waterLight=0.6 c_focus=0 c_haze=0.01 c_shimmer=0.5 c_embers=0.5 c_bounce=0.8 c_film=0.4 c_corners=0.15 c_depthMap=0.06 c_flames=0.6 c_flicker=0.1 c_torchRelief=1.6 c_clarity=0.15"},
     };
 
