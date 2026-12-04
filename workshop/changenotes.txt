@@ -6,6 +6,7 @@
 [*]Arrows and bones are as long as Delver's. Minecraft draws them from corner to corner, and they came out nearly half as long again. Maces and the smallest swords are a little shorter for the same reason.
 [*]Flower pots are fitted to Delver's pots; they came out up to a sixth too big.
 [*]A plant, ladder, torch or item made smaller to fit no longer stands a pixel or two over: a picture is measured as the game measures it.
+[*]The look changes as the game runs: choose other textures on the Delver HD app's Play page and the running game shows them within a second or two, with no restart. Other mods still wait for one.
 [*]Packs converted before this update keep their old sizes and pictures. The Delver HD app marks them on the Texture packs page ("older converter, convert it again"); convert the pack again under the same name to replace it.
 [/list]
 
