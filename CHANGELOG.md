@@ -4,9 +4,51 @@ What changed in each Steam Workshop upload of Delver HD
 ([item 3848328436](https://steamcommunity.com/sharedfiles/filedetails/?id=3848328436)). The newest is first.
 `workshop/changenotes.txt` holds the newest entry formatted for Steam's change notes.
 
-## December 3, 2026
+## December 4, 2026
 
-Converted Minecraft texture packs come out at Delver's sizes more exactly, and with the right pictures.
+More of the dungeon answers to what is in it: water wets the stone beside it and lights the walls over it,
+torches leave soot, broken things fly apart as solid bits. The look can be changed while the game runs, and
+converted Minecraft texture packs come out at Delver's sizes more exactly, with the right pictures.
+
+### New effects
+
+- **Wet stone beside water.** Stone at the water's edge is darker, glossy, and mirrors the room.
+- **Light off water.** Walls and ceilings close over water catch its rippling light.
+- **Drips.** Under a roof, a drop falls into water near you now and then and rings it.
+- **Soot over flames.** A torch blackens the wall over it and the ceiling above.
+- **Worn stone.** Walls and floors vary a little in brightness and warmth from patch to patch, so one
+  texture over a whole room looks less the same everywhere.
+- **Solid broken bits.** The bits that fly off a broken barrel, crate or pot, and the halves of a snapped
+  arrow, are solid: they tumble as they fly and lie flat where they land.
+- **Vanishing monsters burst.** A monster the game gives no death, which would only vanish, bursts into
+  chunks of its own picture; a ghost goes up in a drift of glowing motes.
+- **Tone of the place.** Each place's shade leans to the colour of its own fog (red in the dungeon, green in
+  the caves, violet among the undead), so every area, and other mods' levels, get a grade of their own.
+- **Eyes in the dark.** Where there is little light about you, the darkest parts of the picture lose their
+  colour and lean blue.
+- **Highlights the size of the flame.** A torch close to a glossy surface makes a highlight as wide as its
+  flame, in place of a pinprick.
+
+Each has a setting in the DelverHD app, and 0 switches it off.
+
+### Comfort and speed
+
+- **Brighter darks.** Lifts the darkest half of the picture and leaves the light as it is: for a dim screen
+  or tired eyes. Off as the mod comes.
+- **Colour-blind aid.** For red-weak, green-weak or blue-weak eyes: the differences those eyes miss are moved
+  into colours they see. Off as the mod comes.
+- **Steady config.** A new config in the app that holds wavering air and light, streaking and soft distance
+  still.
+- **Size of the picture drawn.** The game draws its picture bigger than the window, often over twice the
+  pixels. The new setting draws exactly the window's pixels instead, much quicker on a weak graphics card;
+  the Performance config uses it.
+
+### Fixes
+
+- **Wands and guns fire from the hand.** With solid held items on, a wand could cast from where it was
+  picked up, or from the corner of the map: the charge was used and nothing was seen.
+- **Shade stays put through a swing.** Swinging a weapon, or a shake of the screen, made shade and shadows
+  slide over the walls for as long as it lasted.
 
 ### Texture packs
 

@@ -2145,13 +2145,26 @@ public final class Main implements Runnable {
         }
     }
 
+    private static final Vector3 trueUp = new Vector3();
+
+    /**
+     * Which way is up for the eye. Not the camera's own up: for a swing of the hand or a shake the game
+     * tips the view by turning the camera's direction alone, and draws with an up squared to that. Taken
+     * as it stands, the eye's across, up and away would not be square, every point seen would be placed a
+     * little wrong in the level, and shade and shadow would slide over the walls for as long as the swing
+     * lasts.
+     */
+    static Vector3 upOf(PerspectiveCamera camera) {
+        return trueUp.set(camera.direction).crs(camera.up).crs(camera.direction).nor();
+    }
+
     /** Remembers this frame's view, for streaking the next one as the view turns. */
     private void keepView(PerspectiveCamera camera) {
         prevEye.set(camera.position);
         float[] v = prevToView.val;
-        v[0] = across.x; v[1] = camera.up.x; v[2] = camera.direction.x;
-        v[3] = across.y; v[4] = camera.up.y; v[5] = camera.direction.y;
-        v[6] = across.z; v[7] = camera.up.z; v[8] = camera.direction.z;
+        v[0] = across.x; v[1] = upOf(camera).x; v[2] = camera.direction.x;
+        v[3] = across.y; v[4] = upOf(camera).y; v[5] = camera.direction.y;
+        v[6] = across.z; v[7] = upOf(camera).z; v[8] = camera.direction.z;
         viewKept = true;
     }
     /** Things that burn in the level, and each frame the nearest sources of heat as the eye sees them. */
@@ -2298,7 +2311,7 @@ public final class Main implements Runnable {
         for (int i = 0; i < count; i++) {
             figureWork.set(flameWorld[i * 4], flameWorld[i * 4 + 1], flameWorld[i * 4 + 2]).sub(camera.position);
             flameSeen[i * 4] = figureWork.dot(across);
-            flameSeen[i * 4 + 1] = figureWork.dot(camera.up);
+            flameSeen[i * 4 + 1] = figureWork.dot(upOf(camera));
             flameSeen[i * 4 + 2] = figureWork.dot(camera.direction);
             flameSeen[i * 4 + 3] = flameWorld[i * 4 + 3];
         }
@@ -2339,7 +2352,7 @@ public final class Main implements Runnable {
         for (int i = 0; i < count; i++) {
             figureWork.set(puffWorld[i * 4], puffWorld[i * 4 + 1], puffWorld[i * 4 + 2]).sub(camera.position);
             puffSeen[i * 4] = figureWork.dot(across);
-            puffSeen[i * 4 + 1] = figureWork.dot(camera.up);
+            puffSeen[i * 4 + 1] = figureWork.dot(upOf(camera));
             puffSeen[i * 4 + 2] = figureWork.dot(camera.direction);
             puffSeen[i * 4 + 3] = puffWorld[i * 4 + 3];
         }
@@ -2363,12 +2376,12 @@ public final class Main implements Runnable {
         for (int i = 0; i < count; i++) {
             figureWork.set(boltWorld[i * 4], boltWorld[i * 4 + 1], boltWorld[i * 4 + 2]).sub(camera.position);
             boltSeen[i * 4] = figureWork.dot(across);
-            boltSeen[i * 4 + 1] = figureWork.dot(camera.up);
+            boltSeen[i * 4 + 1] = figureWork.dot(upOf(camera));
             boltSeen[i * 4 + 2] = figureWork.dot(camera.direction);
             boltSeen[i * 4 + 3] = boltWorld[i * 4 + 3];
             figureWork.set(boltWay[i * 3], boltWay[i * 3 + 1], boltWay[i * 3 + 2]);
             boltWaySeen[i * 3] = figureWork.dot(across);
-            boltWaySeen[i * 3 + 1] = figureWork.dot(camera.up);
+            boltWaySeen[i * 3 + 1] = figureWork.dot(upOf(camera));
             boltWaySeen[i * 3 + 2] = figureWork.dot(camera.direction);
         }
         if (count > 0) {
@@ -2383,12 +2396,12 @@ public final class Main implements Runnable {
         for (int i = 0; i < sparks; i++) {
             figureWork.set(sparkWorld[i * 4], sparkWorld[i * 4 + 1], sparkWorld[i * 4 + 2]).sub(camera.position);
             sparkSeen[i * 4] = figureWork.dot(across);
-            sparkSeen[i * 4 + 1] = figureWork.dot(camera.up);
+            sparkSeen[i * 4 + 1] = figureWork.dot(upOf(camera));
             sparkSeen[i * 4 + 2] = figureWork.dot(camera.direction);
             sparkSeen[i * 4 + 3] = sparkWorld[i * 4 + 3];
             figureWork.set(sparkWay[i * 3], sparkWay[i * 3 + 1], sparkWay[i * 3 + 2]);
             sparkWaySeen[i * 3] = figureWork.dot(across);
-            sparkWaySeen[i * 3 + 1] = figureWork.dot(camera.up);
+            sparkWaySeen[i * 3 + 1] = figureWork.dot(upOf(camera));
             sparkWaySeen[i * 3 + 2] = figureWork.dot(camera.direction);
         }
         if (sparks > 0) {
@@ -2401,7 +2414,7 @@ public final class Main implements Runnable {
         for (int i = 0; i < bursts; i++) {
             figureWork.set(burstWorld[i * 4], burstWorld[i * 4 + 1], burstWorld[i * 4 + 2]).sub(camera.position);
             burstSeen[i * 4] = figureWork.dot(across);
-            burstSeen[i * 4 + 1] = figureWork.dot(camera.up);
+            burstSeen[i * 4 + 1] = figureWork.dot(upOf(camera));
             burstSeen[i * 4 + 2] = figureWork.dot(camera.direction);
             burstSeen[i * 4 + 3] = burstWorld[i * 4 + 3];
         }
@@ -2420,12 +2433,12 @@ public final class Main implements Runnable {
         for (int i = 0; i < beams; i++) {
             figureWork.set(beamWorld[i * 4], beamWorld[i * 4 + 1], beamWorld[i * 4 + 2]).sub(camera.position);
             beamSeen[i * 4] = figureWork.dot(across);
-            beamSeen[i * 4 + 1] = figureWork.dot(camera.up);
+            beamSeen[i * 4 + 1] = figureWork.dot(upOf(camera));
             beamSeen[i * 4 + 2] = figureWork.dot(camera.direction);
             beamSeen[i * 4 + 3] = beamWorld[i * 4 + 3];
             figureWork.set(beamTail[i * 4], beamTail[i * 4 + 1], beamTail[i * 4 + 2]).sub(camera.position);
             beamTailSeen[i * 4] = figureWork.dot(across);
-            beamTailSeen[i * 4 + 1] = figureWork.dot(camera.up);
+            beamTailSeen[i * 4 + 1] = figureWork.dot(upOf(camera));
             beamTailSeen[i * 4 + 2] = figureWork.dot(camera.direction);
             beamTailSeen[i * 4 + 3] = beamTail[i * 4 + 3];
             if (beamFromHand[i] > 0.5f) {
@@ -2530,7 +2543,7 @@ public final class Main implements Runnable {
     /** Adds the figures among these to the nearest few; returns how many are kept now. */
     private int gatherFigures(com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Entity> list, PerspectiveCamera camera, int count) {
         if (list == null) return count;
-        Vector3 eye = camera.position, up = camera.up, away = camera.direction;
+        Vector3 eye = camera.position, up = upOf(camera), away = camera.direction;
         for (int i = 0; i < list.size; i++) {
             com.interrupt.dungeoneer.entities.Entity entity = list.get(i);
             if (entity == null || !entity.isActive || entity.hidden) continue;
@@ -2634,7 +2647,7 @@ public final class Main implements Runnable {
             try {
                 GlRenderer renderer = GameManager.renderer;
                 PerspectiveCamera camera = renderer.camera;
-                Vector3 up = camera.up, away = camera.direction;
+                Vector3 up = upOf(camera), away = camera.direction;
                 across.set(away).crs(up).nor();
                 shareIce(shader, camera.position);
                 Prof.mark("filter:shareIce");
@@ -2686,11 +2699,11 @@ public final class Main implements Runnable {
         // Which way is up in the level, as the eye sees it: floors are the surfaces that face it.
         try {
             PerspectiveCamera camera = GameManager.renderer.camera;
-            across.set(camera.direction).crs(camera.up).nor();
+            across.set(camera.direction).crs(upOf(camera)).nor();
             // For things with fixed places in the level: where the eye is, and the eye's own across, up and away.
             float[] w = toWorld.val;
             w[0] = across.x; w[1] = across.y; w[2] = across.z;
-            w[3] = camera.up.x; w[4] = camera.up.y; w[5] = camera.up.z;
+            w[3] = upOf(camera).x; w[4] = upOf(camera).y; w[5] = upOf(camera).z;
             w[6] = camera.direction.x; w[7] = camera.direction.y; w[8] = camera.direction.z;
             shader.setUniformMatrix("u_toWorld", toWorld);
             Prof.mark("filter:toWorld");
@@ -2706,7 +2719,7 @@ public final class Main implements Runnable {
             for (int i = 0; i < heatCount; i++) {
                 seen.set(heatPlace[i * 4], heatPlace[i * 4 + 1], heatPlace[i * 4 + 2]).sub(camera.position);
                 heatSeen[i * 4] = seen.dot(across);
-                heatSeen[i * 4 + 1] = seen.dot(camera.up);
+                heatSeen[i * 4 + 1] = seen.dot(upOf(camera));
                 heatSeen[i * 4 + 2] = seen.dot(camera.direction);
                 heatSeen[i * 4 + 3] = heatPlace[i * 4 + 3];
             }
@@ -2717,7 +2730,7 @@ public final class Main implements Runnable {
                 if (fallAt[i * 4 + 3] != 1f) continue;   // lava sends up sparks, which are the heat's
                 seen.set(fallAt[i * 4], fallAt[i * 4 + 1] + 0.05f, fallAt[i * 4 + 2]).sub(camera.position);
                 spraySeen[sprays * 4] = seen.dot(across);
-                spraySeen[sprays * 4 + 1] = seen.dot(camera.up);
+                spraySeen[sprays * 4 + 1] = seen.dot(upOf(camera));
                 spraySeen[sprays * 4 + 2] = seen.dot(camera.direction);
                 spraySeen[sprays * 4 + 3] = 0.4f;
                 sprays++;
@@ -2729,7 +2742,7 @@ public final class Main implements Runnable {
             shader.setUniformf("u_eyeAt", camera.position.x, camera.position.y, camera.position.z);
             shader.setUniformf("u_clock", "0".equals(System.getenv("HDDELVER_DUST")) ? 0f : GlRenderer.time % 3600f + 1f);
             if ("0".equals(System.getenv("HDDELVER_WET"))) shader.setUniformf("u_up", 0f, 0f, 0f);
-            else shader.setUniformf("u_up", across.y, camera.up.y, camera.direction.y);
+            else shader.setUniformf("u_up", across.y, upOf(camera).y, camera.direction.y);
             if (shader.hasUniform("u_roughFloors")) shader.setUniformf("u_roughFloors", floorRoughness());
             if (shader.hasUniform("u_grime")) shader.setUniformf("u_grime", doomFlames.isDoom() ? 1f : 0f);
         } catch (Throwable problem) {
@@ -2979,7 +2992,7 @@ public final class Main implements Runnable {
         float tanY = (float) Math.tan(Math.toRadians(camera.fieldOfView * 0.5));
         float tanX = tanY * camera.viewportWidth / Math.max(camera.viewportHeight, 1f);
         // Turns a direction in the level into one seen from the eye: across, up, away.
-        Vector3 up = camera.up, away = camera.direction;
+        Vector3 up = upOf(camera), away = camera.direction;
         right.set(away).crs(up).nor();
         float[] m = toView.val;
         m[0] = right.x; m[1] = up.x; m[2] = away.x;
