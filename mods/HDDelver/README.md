@@ -169,6 +169,10 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   (`c_damp`). And water throws its rippling light on the walls and ceiling close over it (`c_waterLight`).
   Both need the code half, which tells the shaders where the water near you is. Under a roof, drops fall
   into water near you now and then and ring it (`c_drips`; the rings are `c_rings`).
+- **Soot and worn stone.** A torch blackens the wall over its flame and the ceiling above it (`c_soot`, needs
+  the code half; warm lights only, and near you). And walls, floors and ceilings vary a little from patch to
+  patch, lighter and warmer here, darker and cooler there, so one texture laid over a whole room looks less
+  the same everywhere (`c_worn`; no code needed).
 - **Ice and frost.** In cold places (the Cold area's textures), ice floors mirror the room clearly, most at a
   low angle and in a cool tint, while snow on them stays matte (`c_ice`); and rime frosts the walls, gathered
   at their foot and in corners and broken into patches, with specks of crystal that glint as you move
@@ -316,7 +320,7 @@ Every strength is a named number at the top of its file:
 | File | Numbers |
 |---|---|
 | `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs`, `c_drips`, `c_canvas` (read by the code half), `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_place`, `c_night`, `c_lift`, `c_colourAid`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
-| `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_flameSize`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. In `main.frag` alone: `c_damp`, `c_waterLight`. |
+| `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_flameSize`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. In `main.frag` alone: `c_damp`, `c_waterLight`, `c_soot`, `c_worn`. |
 | `shaders/sprite-fullbrite.frag` | `c_flames` |
 | `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |
 | `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_spriteSmooth`, `c_highlights`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |

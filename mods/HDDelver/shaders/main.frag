@@ -111,6 +111,12 @@ const float c_damp = 1.0;
 // The rippling light water throws on the walls and ceiling over it, as bright as the place is lit; 0 is
 // none. Needs the code half.
 const float c_waterLight = 1.0;
+// Soot: how black a flame makes the wall over it and the ceiling above it. Needs the code half.
+const float c_soot = 1.0;
+// Worn stone: how much walls, floors and ceilings vary from patch to patch, a couple of tiles across, a
+// little lighter and warmer here, darker and cooler there, so that one texture laid over a whole room
+// looks less the same everywhere. 0 leaves every tile alike.
+const float c_worn = 1.0;
 
 // The step relief is measured over, in tiles: one texel of a 32-pixel texture.
 const float c_step = 1.0 / 32.0;
@@ -328,6 +334,37 @@ void main() {
         float grey = dot(tex_Color.rgb, vec3(0.299, 0.587, 0.114));
         tex_Color.rgb = mix(tex_Color.rgb, max(mix(vec3(grey), tex_Color.rgb, 1.2), 0.0) * 0.74, damp);
     }
+    float soot = 0.0;
+    if (v_hasUp > 0.5 && (c_worn > 0.0 || c_soot > 0.0)) {
+        // Where this is on its own surface: along a wall and up it, or across a floor.
+        vec2 onFace = abs(face.y) > 0.5 ? place.xz : vec2(place.x * face.z - place.z * face.x, place.y);
+        if (c_worn > 0.0) {
+            float patchy = snoise(onFace * 0.6 + face.xz * 7.0 + face.y * 3.0) * 0.7 + snoise(onFace * 1.7 - face.xz * 5.0) * 0.3;
+            tex_Color.rgb *= 1.0 + c_worn * patchy * vec3(0.14, 0.12, 0.085);
+        }
+        // Soot from the flames the shader is told of: the eight nearest lights, so only near the eye.
+        float nearEye = 1.0 - smoothstep(8.0, 11.0, distance(place, eye));
+        if (c_soot > 0.0 && u_FixedCount > 0.5 && nearEye > 0.0) {
+            for (int i = 0; i < 8; i++) {
+                if (float(i) < u_FixedCount) {
+                    vec3 from = place - u_FixedAt[i];
+                    float aside = length(from.xz);
+                    if (from.y > 0.0 && from.y < 2.4 && aside < 1.0) {
+                        // A lamp of magic burns nothing: only warm lights.
+                        float warm = smoothstep(1.2, 1.8, u_FixedColour[i].r / max(u_FixedColour[i].b, 0.05));
+                        // Up a wall, a tongue that widens as it rises and thins out; on a ceiling, a round smudge.
+                        float width = 0.17 + 0.2 * from.y;
+                        float tongue = (1.0 - smoothstep(width * 0.45, width, aside)) * smoothstep(0.15, 0.5, from.y) * (1.0 - smoothstep(0.75, 1.7, from.y));
+                        float smudge = (1.0 - smoothstep(0.15, 0.8, aside)) * (1.0 - smoothstep(0.9, 2.3, from.y));
+                        soot = max(soot, warm * mix(tongue, smudge, smoothstep(0.4, 0.7, -face.y)) * (1.0 - smoothstep(0.3, 0.6, face.y)));
+                    }
+                }
+            }
+            // Taken off the lit colour at the end: so near a flame the stone is lit past full brightness,
+            // and a darker stone would show no darker.
+            if (soot > 0.0) soot = min(soot * (0.75 + 0.25 * snoise(onFace * 5.0)) * nearEye * min(c_soot, 1.5), 1.0);
+        }
+    }
 
     float relief = c_relief * v_lightMask * (1.0 - smoothstep(0.02, 0.06, pixel));
     if (relief > 0.0 && abs(det) > 1e-12) {
@@ -529,6 +566,7 @@ void main() {
     // Light past full brightness rolls off instead of being cut off at the top: right by a torch the
     // stone keeps its detail rather than going flat yellow.
     color.rgb = mix(color.rgb, rolledOff(color.rgb), c_highlights * tex_Color.a);
+    color.rgb *= mix(vec3(1.0), vec3(0.3, 0.28, 0.26), soot);
     // A magic item made solid glints as its picture does: pixels catching a shimmer that runs over it.
     if (u_magic_color.r + u_magic_color.g + u_magic_color.b > 0.0) {
         vec2 texel = floor(v_texCoords * 32.0);
