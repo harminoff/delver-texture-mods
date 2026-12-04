@@ -70,6 +70,17 @@ final class Game {
         return shared != null ? shared.getPath() : HD_MOD;
     }
 
+    /**
+     * Whether the Delver HD that is switched on changes the look of a running game: it does from the
+     * version that watches the game's list of mods for another texture pack.
+     */
+    boolean changesLookLive(List<Mods.Mod> mods) {
+        for (Mods.Mod mod : mods) {
+            if (mod.on && !mod.missing() && mod.isHd() && new File(mod.folder, "java/hddelver/LiveLook.class").isFile()) return true;
+        }
+        return false;
+    }
+
     boolean hdFromWorkshop() {
         return workshopHd() != null;
     }

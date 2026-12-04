@@ -256,8 +256,8 @@ final class ItemModels {
         swap.textureFile = item.textureFile;
         swap.lastMeshFile = item.lastMeshFile;
         swap.lastTextureFile = item.lastTextureFile;
-        // Drawing a held model, the game moves the item to where the model is drawn, by the eye; a gun fires
-        // its flash and shots from where the item is, so it is put back where the game keeps it.
+        // Drawing a held model, the game moves the item to where the model is drawn, by the eye: where it was
+        // is kept, to tell in putBack whether the game drew it this frame.
         swap.x = item.x;
         swap.y = item.y;
         swap.z = item.z;
@@ -280,10 +280,20 @@ final class ItemModels {
         item.textureFile = swap.textureFile;
         item.lastMeshFile = swap.lastMeshFile;
         item.lastTextureFile = swap.lastTextureFile;
-        if (swap.inHand) {
-            item.x = swap.x;
-            item.y = swap.y;
-            item.z = swap.z;
+        if (swap.inHand && (item.x != swap.x || item.y != swap.y || item.z != swap.z)) {
+            // The game has moved it to where it drew the model. Drawing its flat picture it leaves the item
+            // by the hand too, a little higher and carried along with the player, and that is where a wand
+            // casts from and a gun fires from. It is left there, as the game would have: put back where it
+            // was before the frame, an item that was never drawn flat would still be where it was picked up
+            // (or at the corner of the map, if the player began with it) and cast from there.
+            com.interrupt.dungeoneer.entities.Player player = com.interrupt.dungeoneer.game.Game.instance != null
+                    ? com.interrupt.dungeoneer.game.Game.instance.player : null;
+            item.z += item.yOffset - 0.15f;
+            if (player != null) {
+                item.x += player.xa;
+                item.y += player.ya;
+                item.z += player.za;
+            }
         }
         swap.in = false;
     }

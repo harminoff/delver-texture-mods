@@ -22,6 +22,9 @@ Converted Minecraft texture packs come out at Delver's sizes more exactly, and w
 - **Nothing a pixel over.** A plant, ladder, torch or item made smaller to fit could keep a faint edge that
   the game still counted, and stand a pixel or two bigger than Delver's. A picture is now measured as the
   game measures it.
+- **The look changes as the game runs.** Choose other textures on the DelverHD app's Play page and the
+  running game shows them within a second or two, as it does a moved slider: no restart. Other mods still
+  wait for one.
 - **Packs converted before this update keep their old sizes and pictures.** The DelverHD app marks them
   on the Texture packs page ("older converter, convert it again") and says so on Play when one is showing.
   Convert the pack again under the same name to replace it.

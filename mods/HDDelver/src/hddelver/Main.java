@@ -219,6 +219,7 @@ public final class Main implements Runnable {
         }
         putDrawingsBack("");
         try {
+            if (liveLook.everyFrame()) forgetSheets();
             giveFilterDepth();
             Prof.mark("giveFilterDepth");
             watchWater();
@@ -565,6 +566,19 @@ public final class Main implements Runnable {
     private final java.util.Map<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture[]> sheetMaps =
             new java.util.IdentityHashMap<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture[]>();
     private static final com.badlogic.gdx.graphics.Texture[] NO_MAPS = new com.badlogic.gdx.graphics.Texture[0];
+    /** Changes the texture pack as the game runs, when the DelverHD app picks another Look. */
+    private final LiveLook liveLook = new LiveLook();
+
+    /** The game has loaded its art again: what was kept for the old sheets of textures goes. */
+    private void forgetSheets() {
+        for (com.badlogic.gdx.graphics.Texture[] maps : sheetMaps.values()) {
+            for (com.badlogic.gdx.graphics.Texture map : maps) map.dispose();
+        }
+        sheetMaps.clear();
+        sheetRough.clear();
+        smoothSheets.clear();
+        mapsAnnounced = false;
+    }
     private final boolean mapsOff = "0".equals(System.getenv("HDDELVER_PBR"));
     private boolean worldHookFailed, mapsAnnounced;
     /** For each sheet with maps: how rough its textures are, from 0 (polished) to 1 (rough stone). */

@@ -147,8 +147,11 @@ packs, and the game found and set up on Setup.
   can put right, Play puts right before starting the game (through Steam when the game came from Steam).
   It follows the game as it runs: it knows when Delver isn't showing what is chosen (new code, a pack converted
   again, mods switched while it ran) and offers Restart Delver, which closes the game as its own close button
-  would, puts the changes in and starts it again. Mods switched while the game runs wait until then, because
-  the game writes its own list back as it plays. Under the textures, "Convert a Minecraft pack..." goes to the
+  would, puts the changes in and starts it again. The look is the exception: choose other textures while
+  the game runs and it shows them within a second or two, as it does a slider (Delver HD in the game watches
+  the game's list of mods for a converted pack or HD-Maps switched, and has the game load its art again).
+  Other mods switched while the game runs wait for the restart, because only art is safe to change under a
+  running game. Under the textures, "Convert a Minecraft pack..." goes to the
   Texture packs page. When the app can't find Delver, the main button chooses its folder.
 - **HD settings**: Delver HD's strengths, in six tabs with the most telling first: Lighting and shadows,
   Things (solid torches, items, plants, pots, arrows and bolts, fires), Water and lava, Surfaces, Air, and
