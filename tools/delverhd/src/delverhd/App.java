@@ -904,7 +904,20 @@ public final class App {
     private void chooseLook(String packKey) {
         List<Mods.Mod> mods = Mods.all(game, waiting);
         Mods.Mod pack = packKey == null ? null : Mods.find(mods, packKey);
-        for (Map.Entry<String, Boolean> each : Mods.switchesFor(mods, pack).entrySet()) switchMod(each.getKey(), each.getValue());
+        // A running game with Delver HD in it changes its look as it runs: it watches the list for these.
+        boolean live = game.running() != null && game.changesLookLive(mods);
+        for (Map.Entry<String, Boolean> each : Mods.switchesFor(mods, pack).entrySet()) {
+            if (!live) switchMod(each.getKey(), each.getValue());
+            else {
+                try {
+                    waiting.remove(each.getKey());
+                    game.setModEnabled(each.getKey(), each.getValue());
+                } catch (IOException problem) {
+                    say(problem.getMessage(), JOptionPane.ERROR_MESSAGE);
+                    break;
+                }
+            }
+        }
         refresh();
         // A look can bring an HD setup with it (tied on the HD settings page).
         bringSetupFor(packKey);
@@ -997,7 +1010,7 @@ public final class App {
             playSays.setText("Closes Delver, puts in what it needs, and starts it again.");
         } else {
             playButton.setText("Delver is running");
-            playSays.setText("HD settings change as it runs. Mods chosen here wait until it restarts.");
+            playSays.setText("HD settings and the look change as it runs. Other mods chosen here wait until it restarts.");
         }
     }
 
