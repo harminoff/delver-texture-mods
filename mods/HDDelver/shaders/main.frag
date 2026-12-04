@@ -352,9 +352,10 @@ void main() {
                     if (from.y > 0.0 && from.y < 2.4 && aside < 1.0) {
                         // A lamp of magic burns nothing: only warm lights.
                         float warm = smoothstep(1.2, 1.8, u_FixedColour[i].r / max(u_FixedColour[i].b, 0.05));
-                        // Up a wall, a tongue that widens as it rises and thins out; on a ceiling, a round smudge.
-                        float width = 0.17 + 0.2 * from.y;
-                        float tongue = (1.0 - smoothstep(width * 0.45, width, aside)) * smoothstep(0.15, 0.5, from.y) * (1.0 - smoothstep(0.75, 1.7, from.y));
+                        // Up a wall, a tongue that widens as it rises and thins out, wider than the flame's own picture
+                        // in front of it; on a ceiling, a round smudge.
+                        float width = 0.3 + 0.22 * from.y;
+                        float tongue = (1.0 - smoothstep(width * 0.3, width, aside)) * smoothstep(0.1, 0.45, from.y) * (1.0 - smoothstep(1.0, 2.2, from.y));
                         float smudge = (1.0 - smoothstep(0.15, 0.8, aside)) * (1.0 - smoothstep(0.9, 2.3, from.y));
                         soot = max(soot, warm * mix(tongue, smudge, smoothstep(0.4, 0.7, -face.y)) * (1.0 - smoothstep(0.3, 0.6, face.y)));
                     }
@@ -362,7 +363,7 @@ void main() {
             }
             // Taken off the lit colour at the end: so near a flame the stone is lit past full brightness,
             // and a darker stone would show no darker.
-            if (soot > 0.0) soot = min(soot * (0.75 + 0.25 * snoise(onFace * 5.0)) * nearEye * min(c_soot, 1.5), 1.0);
+            if (soot > 0.0) soot = min(soot * (0.85 + 0.15 * snoise(onFace * 5.0)) * nearEye * min(c_soot, 1.5), 1.0);
         }
     }
 
@@ -566,7 +567,8 @@ void main() {
     // Light past full brightness rolls off instead of being cut off at the top: right by a torch the
     // stone keeps its detail rather than going flat yellow.
     color.rgb = mix(color.rgb, rolledOff(color.rgb), c_highlights * tex_Color.a);
-    color.rgb *= mix(vec3(1.0), vec3(0.3, 0.28, 0.26), soot);
+    // From no more than full brightness: the roll-off above can leave stone by a flame brighter than that.
+    color.rgb = mix(color.rgb, min(color.rgb, vec3(1.0)) * vec3(0.3, 0.28, 0.26), soot);
     // A magic item made solid glints as its picture does: pixels catching a shimmer that runs over it.
     if (u_magic_color.r + u_magic_color.g + u_magic_color.b > 0.0) {
         vec2 texel = floor(v_texCoords * 32.0);
