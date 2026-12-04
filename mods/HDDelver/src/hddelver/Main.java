@@ -287,6 +287,11 @@ public final class Main implements Runnable {
         });
     }
 
+    /** The size of the game's own canvas, and whether a size of the mod's choosing was refused. */
+    private int gameCanvasWidth, gameCanvasHeight;
+    private boolean canvasFailed;
+    private String announcedSize;
+
     private void giveFilterDepth() throws Exception {
         GlRenderer renderer = GameManager.renderer;
         if (renderer == null || Options.instance == null || !Options.instance.enablePostProcessing) return;
@@ -298,16 +303,41 @@ public final class Main implements Runnable {
         FrameBuffer canvas = (FrameBuffer) canvasField.get(renderer);
         if (canvas == null) return;
 
-        // The game makes a new canvas when the window changes size; swap ours in each time.
+        // The game makes a new canvas when the window changes size; swap ours in each time. The game's
+        // is as big as the next powers of two above the window (4096 by 2048 for a window 2752 by 1152:
+        // more than twice the pixels to draw). c_canvas above 0 makes ours that many times the window.
         if (!(canvas instanceof DepthCanvas)) {
-            DepthCanvas ours = new DepthCanvas(canvas.getWidth(), canvas.getHeight());
+            gameCanvasWidth = canvas.getWidth();
+            gameCanvasHeight = canvas.getHeight();
+        }
+        float scale = canvasFailed ? 0f : Math.min(tuned("c_canvas", 0f), 2f);
+        int width = gameCanvasWidth, height = gameCanvasHeight;
+        if (scale > 0f) {
+            width = Math.max(16, Math.min(Math.round(Gdx.graphics.getWidth() * scale), 8192));
+            height = Math.max(16, Math.min(Math.round(Gdx.graphics.getHeight() * scale), 8192));
+        }
+        if (!(canvas instanceof DepthCanvas) || canvas.getWidth() != width || canvas.getHeight() != height) {
+            DepthCanvas ours;
+            try {
+                ours = new DepthCanvas(width, height);
+            } catch (RuntimeException refused) {
+                if (scale <= 0f) throw refused;
+                // Not at that size: back to the game's, for good.
+                canvasFailed = true;
+                System.out.println("[Delver HD] no canvas of " + width + "x" + height + " (" + refused.getMessage() + "); keeping the game's size");
+                if (canvas instanceof DepthCanvas) return;
+                ours = new DepthCanvas(gameCanvasWidth, gameCanvasHeight);
+            }
             canvasField.set(renderer, ours);
             canvas.dispose();
             GlRenderer.clearBoundTexture();
             canvas = ours;
-            if (!announced) {
+            String size = ours.getWidth() + "x" + ours.getHeight();
+            if (!size.equals(announcedSize)) {
+                announcedSize = size;
                 announced = true;
-                System.out.println("[Delver HD] depth is available to filters (" + ours.getWidth() + "x" + ours.getHeight() + ")");
+                System.out.println("[Delver HD] depth is available to filters (" + size + ", the window is "
+                        + Gdx.graphics.getWidth() + "x" + Gdx.graphics.getHeight() + ")");
             }
         }
         ((DepthCanvas) canvas).bindDepth();

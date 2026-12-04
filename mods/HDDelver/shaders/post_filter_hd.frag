@@ -160,6 +160,7 @@ const float c_solidPots = 1.0;    // 1 makes pots, urns and eggs round solid sha
 const float c_solidPlants = 1.0;  // 1 makes grass, weeds and hanging plants near the eye two crossed solid layers of their picture, the same from every side; 0 leaves them flat pictures; read by the code half
 const float c_fireFlames = 1.0;   // fires burning on the floor get the living flames of torches (a tall tongue and two smaller) in place of their flat picture; 0 leaves the picture; read by the code half
 const float c_gameHalos = 0.0;     // 1 keeps the game's halos round its lights (the round glow with a hard edge, shown with its Shadows option on); 0 hides them, leaving its Shadows option as it is; read by the code half
+const float c_canvas = 0.0;        // how big the picture the game draws into is, in windows: 0 is the game's own size (the next powers of two above the window, often over twice its pixels: smoothest and slowest), 1 is the window's exactly, less is quicker and softer; read by the code half
 const float c_drips = 1.0;         // how often a drop falls from the roof into water near you and rings it; 0 is never; read by the code half
 const float c_puffs = 1.0;         // 1 draws puffs of dust and smoke as soft lumpy balls of smoke, thinning out where they meet a wall or the floor; 0 leaves the game's flat puffs; read by the code half
 const float c_projectiles = 1.0;   // 1 makes arrows and thrown things solid, pointing the way they fly, and bolts of magic glowing cores with streaks behind them; 0 leaves them flat pictures; read by the code half too
@@ -1354,7 +1355,10 @@ vec2 keptShade(vec2 at, float away) {
 // level last frame, where that place was seen then and was the same surface (as far away from the eye as
 // it should be). A new frame counts for c_temporalBlend of it. rgb: open, shadow, distance.
 vec4 shadePass() {
-    vec2 at = v_texCoords;
+    // A pixel of this pass is two of the picture's each way when the picture is the window's size, and its
+    // middle is then the corner where four of them meet: read there, depth comes from now one and now
+    // another of the four, in stripes. A quarter of a pixel aside is inside one.
+    vec2 at = v_texCoords + 0.25 / u_resolution;
     if (u_depthOn < 0.5 || texture2D(u_depth, at).r > 0.99999) return vec4(1.0, 0.0, -1.0, 1.0);
     vec3 here = placeAt(at);
     float fade = shadeFade(here);
