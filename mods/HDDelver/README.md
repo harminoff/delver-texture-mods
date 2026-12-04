@@ -205,6 +205,18 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   into a ragged ring as the game fades them, as its pictures do, and thinning out softly where they meet a
   wall or the floor instead of being cut off flat (`c_puffs`, needs the code half; 0 leaves them flat).
 
+- **Broken bits.** The splinters and shards the game throws out when a barrel, a crate or a pot breaks, when
+  an arrow snaps or a door is broken down, are small pictures turned to the eye. With the code half each is
+  solid, made from its own picture: it tumbles end over end as it flies and flops flat where it lands. They
+  are still the game's own bits (it moves them and takes them away); only how they are drawn changes, and
+  only while a frame is drawn, so nothing of it is saved (`c_pieces`; 0 leaves them flat).
+
+- **Vanishing monsters burst.** Most monsters fall as the game shows them and leave a body. One the game
+  gives no death only vanishes, as does any monster hit so hard that no body is left. Such a monster comes
+  apart into up to twenty-five solid chunks of its own picture as it stood, which fly out, fall and lie some
+  seconds; a ghost, being light, goes up in a drift of glowing motes instead. The chunks and motes are the
+  game's own particles, so a save holds nothing new (`c_burst`, needs the code half; 0 leaves them vanishing).
+
 - **Solid items.** With the code half, items lying about are small solid models made from their own picture,
   every solid pixel a little block, lit as the room is, each turning slowly where it lies as dropped things do
   in Minecraft (`c_solidItems`). What you hold can be one too, posed exactly as the game poses its picture
@@ -321,7 +333,7 @@ Every strength is a named number at the top of its file:
 
 | File | Numbers |
 |---|---|
-| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs`, `c_drips`, `c_canvas` (read by the code half), `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_place`, `c_night`, `c_lift`, `c_colourAid`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
+| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs`, `c_pieces`, `c_burst`, `c_drips`, `c_canvas` (read by the code half), `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_place`, `c_night`, `c_lift`, `c_colourAid`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
 | `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_flameSize`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. In `main.frag` alone: `c_damp`, `c_waterLight`, `c_soot`, `c_worn`. |
 | `shaders/sprite-fullbrite.frag` | `c_flames` |
 | `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |
