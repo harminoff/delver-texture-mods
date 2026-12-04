@@ -42,7 +42,9 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
 - **A smaller picture for weak graphics cards.** The game draws each frame into a picture as big as the next
   powers of two above the window (4096 by 2048 for a window 2752 by 1152), over twice the pixels the window
   has. `c_canvas` 1 makes it exactly the window's size, and less than 1 smaller still; 0 leaves the game's.
-  Needs the code half. The app's Performance config uses 1.
+  In a dungeon room at that window size, drawing the world took the graphics card about 3.0 ms a frame at the
+  game's size, 1.4 ms at 1 and 1.0 ms at 0.75 (an RTX 3080; the filter's own time does not change). Needs the
+  code half. The app's Performance config uses 1.
 - **Water and lava.** Smooth ripples in place of blocky ones, a layer drifting underneath for depth, glints,
   and a brighter surface seen at a low angle. This is always on.
 - **Reflections and a bed for the water.** With the code half and Post Processing on, still water mirrors what
