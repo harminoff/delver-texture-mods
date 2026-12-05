@@ -46,6 +46,8 @@ public final class Main implements Runnable {
     float filterView = filterViewFor(System.getenv("HDDELVER_DEBUG"));
     // Tools for making the mod (DevTools): off unless asked for.
     private final DevTools devTools = DevTools.startIfWanted(this);
+    // F8: the game as it comes, and back (VanillaSwitch).
+    final VanillaSwitch vanilla = new VanillaSwitch(this);
 
     static float filterViewFor(String name) {
         if ("ao".equals(name)) return 2f;
@@ -223,22 +225,27 @@ public final class Main implements Runnable {
         }
         putDrawingsBack("");
         try {
+            vanilla.everyFrame();
+            // With the game's own look on (F8), what only feeds the mod's shaders is left undone.
+            boolean hd = !vanilla.on();
             if (liveLook.everyFrame()) forgetSheets();
             giveFilterDepth();
             tellHdr();
             Prof.mark("giveFilterDepth");
-            watchWater();
-            Prof.mark("watchWater");
-            watchEdges();
-            Prof.mark("watchEdges");
-            watchWorld();
-            Prof.mark("watchWorld");
-            shareFixedLights();
-            Prof.mark("shareFixedLights");
-            shareFalls();
-            Prof.mark("shareFalls");
-            trackRipples();
-            Prof.mark("trackRipples");
+            if (hd) {
+                watchWater();
+                Prof.mark("watchWater");
+                watchEdges();
+                Prof.mark("watchEdges");
+                watchWorld();
+                Prof.mark("watchWorld");
+                shareFixedLights();
+                Prof.mark("shareFixedLights");
+                shareFalls();
+                Prof.mark("shareFalls");
+                trackRipples();
+                Prof.mark("trackRipples");
+            }
             makeIceSlippery();
             Prof.mark("makeIceSlippery");
             if (GameManager.renderer != null) {
@@ -264,11 +271,13 @@ public final class Main implements Runnable {
                 Prof.mark("smokePuffs.tick");
                 pieces.tick(GameManager.renderer.loadedLevel, tuned("c_pieces", 1f) > 0.5f, tuned("c_burst", 1f) > 0.5f);
                 Prof.mark("pieces.tick");
-                tileFields.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position);
-                Prof.mark("tileFields.tick");
-                lightSpread.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position, true);
-                Prof.mark("lightSpread.tick");
-            drip();
+                if (hd) {
+                    tileFields.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position);
+                    Prof.mark("tileFields.tick");
+                    lightSpread.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position, true);
+                    Prof.mark("lightSpread.tick");
+                    drip();
+                }
             }
             reloadChangedShaders();
             Prof.mark("reloadChangedShaders");
@@ -470,6 +479,11 @@ public final class Main implements Runnable {
 
     private java.io.File shaderFolder;
 
+    /** The folder the mod's shaders are read from, once the game has found it; null before. */
+    java.io.File shaderFolder() {
+        return shaderFolder;
+    }
+
     /**
      * The strengths chosen in the DelverHD app, kept in the game's save folder (save\hd-settings.txt), written
      * into this copy's shader files if they differ, once, as the game starts. A Workshop update puts the files
@@ -510,6 +524,13 @@ public final class Main implements Runnable {
     /** Each of the mod's shader files: when it was last changed, and its text as the game is using it. */
     private final java.util.Map<String, Long> shaderTimes = new java.util.HashMap<String, Long>();
     private final java.util.Map<String, String> shaderTexts = new java.util.HashMap<String, String>();
+    /** Every text each shader file has had while the game ran, so a shader can be traced to its file (VanillaSwitch). */
+    private final java.util.Map<String, String> shaderHistory = new java.util.HashMap<String, String>();   // text -> file name
+
+    /** Which of the mod's shader files a program's source came from, now or earlier in this run; null if none. */
+    String shaderFileFor(String source) {
+        return source == null ? null : shaderHistory.get(source);
+    }
 
     private static String shaderText(java.io.File file) {
         return new FileHandle(file).readString().replace("{{MAX_DYNAMIC_LIGHTS}}", Integer.toString(GlRenderer.MAX_DYNAMIC_LIGHTS));
@@ -521,6 +542,8 @@ public final class Main implements Runnable {
      * from it, so a change shows at once. A shader that won't build is left as it was.
      */
     private void reloadChangedShaders() {
+        // With the game's own look on (F8) the mod's shaders are set aside; changes are picked up once it's off.
+        if (vanilla.on()) return;
         if (++reloadTick % 20 != 0 || com.interrupt.dungeoneer.game.Game.modManager == null) return;
         if (shaderFolder == null) {
             FileHandle ours = com.interrupt.dungeoneer.game.Game.modManager.findFile("shaders/post_filter_hd.frag");
@@ -529,6 +552,7 @@ public final class Main implements Runnable {
             for (java.io.File file : shaderFiles()) {
                 shaderTimes.put(file.getName(), file.lastModified());
                 shaderTexts.put(file.getName(), shaderText(file));
+                shaderHistory.put(shaderTexts.get(file.getName()), file.getName());
             }
             applySavedSettings();
             return;
@@ -544,6 +568,7 @@ public final class Main implements Runnable {
             shaderTimes.put(file.getName(), changed);
             String inUse = shaderTexts.get(file.getName());
             String onDisk = shaderText(file);
+            shaderHistory.put(onDisk, file.getName());
             if (inUse == null) shaderTexts.put(file.getName(), onDisk);
             else if (!inUse.equals(onDisk)) {
                 newer.put(inUse, onDisk);
@@ -591,10 +616,37 @@ public final class Main implements Runnable {
             old.dispose();
             rebuilt++;
         }
+        // Shaders the game keeps outside any holder: the see-through one (main-transparent.frag) is only here.
+        ShaderProgram[] loose = {GlRenderer.smoothLighting, GlRenderer.smoothLightingTransparent, GlRenderer.spriteShader, GlRenderer.waterShader};
+        for (int i = 0; i < loose.length; i++) {
+            ShaderProgram made = rebuiltLoose(loose[i], newer, failed);
+            if (made == null) continue;
+            if (i == 0) GlRenderer.smoothLighting = made;
+            else if (i == 1) GlRenderer.smoothLightingTransparent = made;
+            else if (i == 2) GlRenderer.spriteShader = made;
+            else GlRenderer.waterShader = made;
+            loose[i].dispose();
+            rebuilt++;
+        }
         for (java.util.Map.Entry<String, String> each : newer.entrySet()) {
             if (!failed.contains(each.getKey())) shaderTexts.put(names.get(each.getKey()), each.getValue());
         }
         if (rebuilt > 0) System.out.println("[Delver HD] settings changed: " + rebuilt + " shader(s) rebuilt");
+    }
+
+    /** A loose shader built again from its changed files; null if none of its files changed or it would not build. */
+    private static ShaderProgram rebuiltLoose(ShaderProgram old, java.util.Map<String, String> newer, java.util.Set<String> failed) {
+        if (old == null) return null;
+        String vertex = old.getVertexShaderSource(), fragment = old.getFragmentShaderSource();
+        String newVertex = newer.get(vertex), newFragment = newer.get(fragment);
+        if (newVertex == null && newFragment == null) return null;
+        ShaderProgram made = new ShaderProgram(newVertex != null ? newVertex : vertex, newFragment != null ? newFragment : fragment);
+        if (made.isCompiled()) return made;
+        System.out.println("[Delver HD] a changed shader would not build and was left as it was: " + made.getLog());
+        made.dispose();
+        if (newVertex != null) failed.add(vertex);
+        if (newFragment != null) failed.add(fragment);
+        return null;
     }
 
     private String tunedFrom;
@@ -605,6 +657,8 @@ public final class Main implements Runnable {
      * that the DelverHD app can set it and a change shows at once.
      */
     private float tuned(String name, float otherwise) {
+        // The game's own look (F8): every effect of the code half off, and the game's halos round lights shown.
+        if (vanilla.on()) return "c_gameHalos".equals(name) ? 1f : 0f;
         String text = shaderTexts.get("post_filter_hd.frag");
         if (text == null) return otherwise;
         if (text != tunedFrom) {
@@ -788,9 +842,17 @@ public final class Main implements Runnable {
 
     private com.badlogic.gdx.graphics.Texture boundSheet;
 
-    /** The sheets already set to be read smoothly. */
-    private final java.util.Set<com.badlogic.gdx.graphics.Texture> smoothSheets = java.util.Collections.newSetFromMap(
-            new java.util.IdentityHashMap<com.badlogic.gdx.graphics.Texture, Boolean>());
+    /** The sheets already set to be read smoothly, and how the game had them read (its min and mag filters). */
+    private final java.util.Map<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture.TextureFilter[]> smoothSheets =
+            new java.util.IdentityHashMap<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture.TextureFilter[]>();
+
+    /** The game's own look (F8) reads the sheets as the game does; Delver HD's reads them smoothly again. */
+    void sheetsAsTheGameHas(boolean game) {
+        for (java.util.Map.Entry<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture.TextureFilter[]> each : smoothSheets.entrySet()) {
+            if (game) each.getKey().setFilter(each.getValue()[0], each.getValue()[1]);
+            else each.getKey().setFilter(com.badlogic.gdx.graphics.Texture.TextureFilter.Linear, com.badlogic.gdx.graphics.Texture.TextureFilter.Linear);
+        }
+    }
     private boolean sheetFailed;
 
     /**
@@ -805,7 +867,8 @@ public final class Main implements Runnable {
             int bound = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_TEXTURE_BINDING_2D);
             for (com.interrupt.dungeoneer.gfx.TextureAtlas atlas : com.interrupt.dungeoneer.gfx.TextureAtlas.cachedRepeatingAtlases.values()) {
                 if (atlas == null || atlas.texture == null || atlas.texture.getTextureObjectHandle() != bound) continue;
-                if (smoothSheets.add(atlas.texture)) {
+                if (!smoothSheets.containsKey(atlas.texture)) {
+                    smoothSheets.put(atlas.texture, new com.badlogic.gdx.graphics.Texture.TextureFilter[] {atlas.texture.getMinFilter(), atlas.texture.getMagFilter()});
                     atlas.texture.setFilter(com.badlogic.gdx.graphics.Texture.TextureFilter.Linear, com.badlogic.gdx.graphics.Texture.TextureFilter.Linear);
                 }
                 shader.setUniformf("u_sheetSize", atlas.texture.getWidth(), atlas.texture.getHeight(), atlas.spriteSize);
