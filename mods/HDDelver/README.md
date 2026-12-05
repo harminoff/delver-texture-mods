@@ -359,6 +359,17 @@ With the code half running, the mod looks at its own shader files a few times a 
 whose file has changed, so a number edited in a file (by hand or by the DelverHD app) shows in the running game
 within a second. A file that won't build is ignored and the shader stays as it was; the game's console says so.
 
+## Comparing with the game as it comes (F8)
+
+With the code half running, **F8** switches between Delver HD and the game as it comes, at once and without a
+restart: for a before-and-after video, or to see what an effect does. Off, the game draws with its own shaders
+from `delver.jar`, with its own 4 moving lights, its own crisp reading of textures and its "Off" filter (only
+its edge smoothing, if chosen); the solid torches, items, plants and the like give the game's own pictures back,
+the game's halos round lights show (with its Shadows option on), and ice is no longer slippery. F8 again puts
+Delver HD back as it was. Texture packs stay as they are: only Delver HD is switched. The game's console says
+`[Delver HD] F8: ...` each time. Changes made in the DelverHD app while the game's own look is on show once
+F8 switches Delver HD back.
+
 ## The test room
 
 For checking effects without playing, the code half can put a purpose-made room behind the menus: pillars, a
@@ -479,6 +490,7 @@ filter was given (the figures casting shaped shadows, the torches it shades with
   the installed shaders. `log` shows the game's own recent messages (shader errors included).
   `continue_game` loads the most recent save, from the title screen only. `save_check` looks, from where
   menus are drawn, for any of this mod's models left in the level, which a save made then would keep.
+- Not in the MCP server: `GET /vanilla?on=1` (or `on=0`, or neither to switch) does what F8 does.
 
 ## Shadows from the level itself
 

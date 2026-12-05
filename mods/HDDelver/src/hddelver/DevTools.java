@@ -598,6 +598,14 @@ final class DevTools {
                 return true;
             }
         };
+        if (path.equals("/vanilla")) return new Job(ask) {
+            // As F8 does: on=1 the game's own look, on=0 Delver HD's; neither switches.
+            boolean step(DevTools tools) {
+                boolean wanted = ask.containsKey("on") ? !"0".equals(ask.get("on")) : !tools.main.vanilla.on();
+                json("{\"look\":" + quote(tools.main.vanilla.set(wanted)) + "}");
+                return true;
+            }
+        };
         if (path.equals("/pieces")) return new Job(ask) {
             boolean step(DevTools tools) {
                 json(tools.main.piecesReport());
