@@ -140,6 +140,16 @@ vec2 inCell(vec2 at, float cells, float cell) {
     return at;
 }
 
+// A highlight's strength, from the way halfway between the light and the eye: as a point of light looks on
+// a surface wide or tight (wide 0 to 1). Kept clear of pow(0, 0), which is NaN on graphics cards: a light
+// right against a surface makes wide 1 (the power 0), and a surface turned from it makes the base 0. One
+// NaN pixel was spread by the game's glow blur into a black rectangle once the picture kept half floats.
+float glintOf(vec3 normal, vec3 halfway, float wide) {
+    float long_ = length(halfway);
+    float towards = long_ > 0.0001 ? max(dot(normal, halfway / long_), 0.0) : 0.0;
+    return towards > 0.0 ? pow(towards, max(2.0 / (wide * wide) - 2.0, 0.0)) : 0.0;
+}
+
 void main() {
     vec4 tex_Color = sheetAt(v_texCoords);
     if (tex_Color.a < 0.1) discard;
@@ -317,7 +327,7 @@ void main() {
                 float catches = max(dot(normal, direction), 0.0);
                 fromTorches += share * (catches - max(facesIt, 0.0));
                 float wide = min(spreadOut + c_flameSize * 0.5 / max(span, 0.3), 1.0);
-                float glint = pow(max(dot(normal, normalize(direction + toEye)), 0.0), 2.0 / (wide * wide) - 2.0);
+                float glint = glintOf(normal, direction + toEye, wide);
                 shine += u_FixedColour[i].rgb * share * glint * catches;
                 // The pool is two tiles across whatever the light's range, and no brighter for a brighter light.
                 float close = max(1.0 - span / min(u_FixedColour[i].a, 2.0), 0.0);
@@ -360,7 +370,7 @@ void main() {
                 float facing = max(dot(normal, direction), 0.0);
                 light += u_LightColors[i].rgb * falloff * mix(c_minFacing, 1.0, facing);
                 float wide = min(spreadOut + c_flameSize * 0.5 / max(span, 0.3), 1.0);
-                float glint = pow(max(dot(normal, normalize(direction + toEye)), 0.0), 2.0 / (wide * wide) - 2.0);
+                float glint = glintOf(normal, direction + toEye, wide);
                 shine += u_LightColors[i].rgb * falloff * glint * facing;
                 float bright = falloff * dot(u_LightColors[i].rgb, vec3(0.3333));
                 aim += direction * bright;
