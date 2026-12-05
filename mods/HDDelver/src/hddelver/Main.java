@@ -616,10 +616,37 @@ public final class Main implements Runnable {
             old.dispose();
             rebuilt++;
         }
+        // Shaders the game keeps outside any holder: the see-through one (main-transparent.frag) is only here.
+        ShaderProgram[] loose = {GlRenderer.smoothLighting, GlRenderer.smoothLightingTransparent, GlRenderer.spriteShader, GlRenderer.waterShader};
+        for (int i = 0; i < loose.length; i++) {
+            ShaderProgram made = rebuiltLoose(loose[i], newer, failed);
+            if (made == null) continue;
+            if (i == 0) GlRenderer.smoothLighting = made;
+            else if (i == 1) GlRenderer.smoothLightingTransparent = made;
+            else if (i == 2) GlRenderer.spriteShader = made;
+            else GlRenderer.waterShader = made;
+            loose[i].dispose();
+            rebuilt++;
+        }
         for (java.util.Map.Entry<String, String> each : newer.entrySet()) {
             if (!failed.contains(each.getKey())) shaderTexts.put(names.get(each.getKey()), each.getValue());
         }
         if (rebuilt > 0) System.out.println("[Delver HD] settings changed: " + rebuilt + " shader(s) rebuilt");
+    }
+
+    /** A loose shader built again from its changed files; null if none of its files changed or it would not build. */
+    private static ShaderProgram rebuiltLoose(ShaderProgram old, java.util.Map<String, String> newer, java.util.Set<String> failed) {
+        if (old == null) return null;
+        String vertex = old.getVertexShaderSource(), fragment = old.getFragmentShaderSource();
+        String newVertex = newer.get(vertex), newFragment = newer.get(fragment);
+        if (newVertex == null && newFragment == null) return null;
+        ShaderProgram made = new ShaderProgram(newVertex != null ? newVertex : vertex, newFragment != null ? newFragment : fragment);
+        if (made.isCompiled()) return made;
+        System.out.println("[Delver HD] a changed shader would not build and was left as it was: " + made.getLog());
+        made.dispose();
+        if (newVertex != null) failed.add(vertex);
+        if (newFragment != null) failed.add(fragment);
+        return null;
     }
 
     private String tunedFrom;
