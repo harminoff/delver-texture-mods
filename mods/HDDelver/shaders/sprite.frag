@@ -68,6 +68,14 @@ const float c_mapShade = 0.5;    // shade in closed-in places from the level's m
 // bands with hard edges (the shadow band cool) and a dark ink line round the shape. Both together work.
 const float c_backlight = 0.0;   // how strong the backlight is; 0 is off
 const float c_cel = 0.0;         // 1 is cel shaded; 0 is off
+// More looks to try. Paper cut-out: a hand-cut paper margin round the figure. Card standee: the same,
+// with the card's thickness showing. Pop: richer colour and more contrast. Comic dots: shade drawn as
+// printed halftone dots. Solid blocks: the picture pushed out into blocks, one to a pixel, their sides showing.
+const float c_paper = 0.0;       // 1 is a paper cut-out; 0 is off
+const float c_standee = 0.0;     // 1 is a card standee; 0 is off
+const float c_pop = 0.0;         // how much richer the colour and contrast are; 0 is off
+const float c_halftone = 0.0;    // how much shade is drawn as comic dots; 0 is off
+const float c_blocks = 0.0;      // 1 is solid blocks; 0 is off
 
 // The light, with the colour and contrast chosen above.
 // How light past full brightness is rolled off: unchanged up to 0.8, then easing towards 1.
@@ -143,6 +151,25 @@ float alphaNear(vec2 at, vec2 offset) {
     return texture2D(u_texture, there / sheet).a;
 }
 
+// This picture's own pixel a few pixels away, see-through past the edge of its cell.
+vec4 texelNear(vec2 at, vec2 offset) {
+    if (u_tex_width <= 0.0 || u_tex_height <= 0.0) return texture2D(u_texture, at);
+    vec2 sheet = vec2(1.0 / u_tex_width, 1.0 / u_tex_height);
+    vec2 cellSize = u_sprite_columns > 0 ? vec2(sheet.x / float(u_sprite_columns)) : sheet;
+    vec2 texel = at * sheet;
+    vec2 there = texel + offset;
+    if (any(notEqual(floor(there / cellSize), floor(texel / cellSize)))) return vec4(0.0);
+    return texture2D(u_texture, there / sheet);
+}
+
+vec2 sheetPlace(vec2 at) {
+    return u_tex_width > 0.0 && u_tex_height > 0.0 ? at / vec2(u_tex_width, u_tex_height) : at * 16.0;
+}
+
+float hash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
 // Sheet pixels to one pixel of a 16-pixel picture (the game's sheets are 16 or 32 to a picture).
 float pictureUnit() {
     if (u_tex_width <= 0.0 || u_sprite_columns <= 0) return 1.0;
@@ -159,13 +186,78 @@ bool besideSolid(vec2 at) {
     return false;
 }
 
+// Is any solid pixel of the picture within this many sheet pixels of a place (shift from here)?
+bool solidWithin(vec2 at, vec2 shift, float reach) {
+    if (alphaNear(at, shift) > 0.9) return true;
+    for (int i = 0; i < 12; i++) {
+        float turn = float(i) * 0.523599;
+        vec2 way = vec2(cos(turn), sin(turn));
+        if (alphaNear(at, shift + way * reach) > 0.9 || alphaNear(at, shift + way * reach * 0.5) > 0.9) return true;
+    }
+    return false;
+}
+
+// How far the paper reaches past the figure at a place: a little more or less in short straight runs, as
+// scissors cut it.
+float paperReach(vec2 place, float unit) {
+    return mix(1.2, 2.0, hash(floor(place / (2.0 * unit)))) * unit;
+}
+
+// What a see-through pixel of a figure shows in the looks that draw past its outline: rgb, and in alpha 1
+// for a surface (lit like the figure), 2 for the ink line (not lit), 0 for nothing.
+vec4 pastOutline(vec2 at) {
+    float unit = pictureUnit();
+    vec2 place = sheetPlace(at);
+    if (c_blocks > 0.0) {
+        // A side of a block: the picture seen a little from its right, so its blocks' sides show to the
+        // right of and above it, darker, the nearest layer in front.
+        for (int k = 1; k <= 5; k++) {
+            vec2 back = vec2(-1.0, 0.5) * float(k) * 0.5 * unit;
+            vec4 front = texelNear(at, back);
+            if (front.a > 0.5) {
+                vec2 inBlock = fract((place + back) / unit);
+                float seam = min(min(inBlock.x, 1.0 - inBlock.x), min(inBlock.y, 1.0 - inBlock.y)) < 0.08 ? 0.8 : 1.0;
+                return vec4(front.rgb * 0.45 * seam, 1.0);
+            }
+        }
+    }
+    if (c_paper > 0.0 || c_standee > 0.0) {
+        float reach = paperReach(place, unit);
+        if (solidWithin(at, vec2(0.0), reach)) {
+            float grain = hash(floor(place / unit * 3.0));
+            return vec4(vec3(0.93, 0.89, 0.8) * (0.95 + 0.08 * grain), 1.0);
+        }
+        if (c_standee > 0.0) {
+            // The card's thickness, to the right of and below its face.
+            for (int k = 1; k <= 3; k++) {
+                vec2 shift = vec2(-1.0, -0.4) * float(k) * 0.4 * unit;
+                if (solidWithin(at, shift, paperReach(place + shift, unit))) return vec4(0.56, 0.49, 0.39, 1.0);
+            }
+        }
+        if (c_cel > 0.0 && solidWithin(at, vec2(0.0), reach + 0.6 * unit)) return vec4(0.035, 0.025, 0.02, 2.0);
+        return vec4(0.0);
+    }
+    if (c_cel > 0.0 && besideSolid(at)) return vec4(0.035, 0.025, 0.02, 2.0);
+    return vec4(0.0);
+}
+
 float height(vec2 at) {
     vec4 texel = texture2D(u_texture, at);
     return texel.a * (0.65 + 0.35 * dot(texel.rgb, vec3(0.299, 0.587, 0.114)));
 }
 
 void main() {
-    vec4 texel = spriteAt(v_texCoords);
+    vec4 texel = c_blocks > 0.0 ? texture2D(u_texture, v_texCoords) : spriteAt(v_texCoords);
+    if (c_pop > 0.0) {
+        float grey = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
+        vec3 rich = mix(vec3(grey), texel.rgb, 1.0 + 0.45 * c_pop);
+        texel.rgb = clamp((rich - 0.45) * (1.0 + 0.2 * c_pop) + 0.45, 0.0, 1.0);
+    }
+    if (c_blocks > 0.0 && texel.a > 0.5) {
+        vec2 inBlock = fract(sheetPlace(v_texCoords) / pictureUnit());
+        if (min(min(inBlock.x, 1.0 - inBlock.x), min(inBlock.y, 1.0 - inBlock.y)) < 0.06) texel.rgb *= 0.82;
+    }
+    if ((c_paper > 0.0 || c_standee > 0.0) && texel.a > 0.5) texel.rgb *= 0.96 + 0.08 * hash(floor(sheetPlace(v_texCoords) / pictureUnit() * 3.0));
     vec3 baked = v_color.rgb;
     // Light passed on from the lit stone round about, and shade where the place is closed in, as walls and
     // floors take them.
@@ -182,14 +274,17 @@ void main() {
     }
     vec4 color = vec4(graded(baked), v_color.a) * texel;
     if (color.a < 0.01) {
-        if (c_cel > 0.0 && besideSolid(v_texCoords)) {
-            gl_FragColor = mix(u_FogColor, vec4(0.035, 0.025, 0.02, 1.0), v_fogFactor);
+        vec4 past = (c_cel > 0.0 || c_paper > 0.0 || c_standee > 0.0 || c_blocks > 0.0) ? pastOutline(v_texCoords) : vec4(0.0);
+        if (past.a > 1.5) {
+            gl_FragColor = mix(u_FogColor, vec4(past.rgb, 1.0), v_fogFactor);
             return;
         }
-        discard;
+        if (past.a < 0.5) discard;
+        texel = vec4(past.rgb, 1.0);
+        color = vec4(graded(baked), 1.0) * texel;
     }
 
-    if (u_FixedCount > 0.5 || c_backlight > 0.0 || c_cel > 0.0) {
+    if (u_FixedCount > 0.5 || c_backlight > 0.0 || c_cel > 0.0 || c_halftone > 0.0) {
         // The picture's own directions in the level: across it, up it, and out of it towards the eye.
         vec3 acrossPlace = dFdx(v_place);
         vec3 upPlace = dFdy(v_place);
@@ -301,6 +396,22 @@ void main() {
                 }
             } else {
                 color.rgb *= sideLight;
+            }
+            if (c_halftone > 0.0) {
+                // Shade as printed dots: where the light is less than the figure's own, dark dots on a 45
+                // degree grid, two to a picture pixel, as big as the shade is deep.
+                vec3 flatColour = graded(baked) * texel.rgb;
+                float shade = dot(color.rgb, vec3(0.3333)) / max(dot(flatColour, vec3(0.3333)), 0.001);
+                if (shade < 1.05) {
+                    float cover = clamp((1.05 - shade) / 0.6, 0.0, 1.0);
+                    vec2 grid = sheetPlace(v_texCoords) / pictureUnit() * 2.0;
+                    grid = vec2(grid.x + grid.y, grid.x - grid.y) * 0.7071;
+                    float d = length(fract(grid) - 0.5);
+                    float r = sqrt(cover / 3.14159);
+                    float soft = max(fwidth(d), 0.01);
+                    float dotHere = 1.0 - smoothstep(r - soft, r + soft, d);
+                    color.rgb = mix(color.rgb, flatColour * mix(1.0, 0.3, dotHere), min(c_halftone, 1.0));
+                }
             }
             // The rim is as strong as the torches behind are among all the light here, not as their
             // raw brightness, and takes half its colour from the light and half from the picture.
