@@ -1309,7 +1309,13 @@ public final class Main implements Runnable {
                 iceAge = 0;
                 iceX = x;
                 iceY = y;
-                makeIceMap(level);
+                // On the map's own unit, not over whatever the game has bound on unit 0 (see shareGrid).
+                Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0 + ICE_UNIT);
+                try {
+                    makeIceMap(level);
+                } finally {
+                    Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0);
+                }
             }
             if (!iceAny || iceMap == null) {
                 shader.setUniformf("u_iceOrigin", 0f, 0f, 0f);
@@ -1425,7 +1431,15 @@ public final class Main implements Runnable {
                 gridAge = 0;
                 gridX = x;
                 gridY = y;
-                makeGridMap(level);
+                // Made on the grid's own texture unit: making or filling a texture binds it where the active
+                // unit is, and the water is set up with its own texture already bound on unit 0, which the
+                // game counts as still there (filled on unit 0, the water flashed each time it was made).
+                Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0 + GRID_UNIT);
+                try {
+                    makeGridMap(level);
+                } finally {
+                    Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0);
+                }
             }
             gridMap.bind(GRID_UNIT);
             Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0);
