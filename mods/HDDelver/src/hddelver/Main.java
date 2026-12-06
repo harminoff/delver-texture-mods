@@ -272,7 +272,7 @@ public final class Main implements Runnable {
                 Prof.mark("smokePuffs.tick");
                 pieces.tick(GameManager.renderer.loadedLevel, tuned("c_pieces", 1f) > 0.5f, tuned("c_burst", 1f) > 0.5f);
                 Prof.mark("pieces.tick");
-                monsterModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidMonsters", 0f) > 0.5f, Math.max(0.25f, tuned("c_monsterDepth", 1f)));
+                monsterModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidMonsters", 0f) > 0.5f, Math.max(0.25f, tuned("c_monsterDepth", 1.5f)));
                 Prof.mark("monsterModels.tick");
                 if (hd) {
                     tileFields.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position);
@@ -786,7 +786,7 @@ public final class Main implements Runnable {
             Prof.mark("world:smokePuffs.drawStarts");
             pieces.drawStarts(tuned("c_pieces", 1f) > 0.5f);
             Prof.mark("world:pieces.drawStarts");
-            monsterModels.drawStarts(tuned("c_solidMonsters", 0f) > 0.5f, tuned("c_monsterTurn", 20f));
+            monsterModels.drawStarts(tuned("c_solidMonsters", 0f) > 0.5f, tuned("c_monsterTurn", 30f));
             Prof.mark("world:monsterModels.drawStarts");
         }
         addLavaLights();

@@ -84,6 +84,35 @@ final class Voxels {
         made.put(texture, Boolean.TRUE);
     }
 
+    /**
+     * For meshRounded: the picture, and below it the same picture darker (by shade), for the sides of its
+     * blocks. Kept and replaced as ensureTexture does.
+     */
+    static void ensureTextureWithSides(Picture picture, String name, float shade) {
+        Texture there = Art.cachedTextures.get(name);
+        if (there != null && made.containsKey(there)) return;
+        int size = picture.size;
+        Pixmap own = new Pixmap(size, size * 2, Pixmap.Format.RGBA8888);
+        own.setBlending(Pixmap.Blending.None);
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                int at = y * size + x;
+                int pixel = picture.solid[at] ? (picture.rgba[at] | 255) : 0;
+                own.drawPixel(x, y, pixel);
+                if (pixel != 0) {
+                    pixel = ((int) ((pixel >>> 24) * shade) << 24) | ((int) ((pixel >> 16 & 255) * shade) << 16)
+                            | ((int) ((pixel >> 8 & 255) * shade) << 8) | 255;
+                }
+                own.drawPixel(x, y + size, pixel);
+            }
+        }
+        Texture texture = new Texture(own);
+        texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        own.dispose();
+        Art.cachedTextures.put(name, texture);
+        made.put(texture, Boolean.TRUE);
+    }
+
     /** The textures the mod has made (a texture under one of its names that isn't among them isn't its own). */
     private static final java.util.Map<Texture, Boolean> made = new java.util.WeakHashMap<Texture, Boolean>();
 
@@ -217,12 +246,18 @@ final class Voxels {
                 if (!solid(picture, x, y)) continue;
                 float a0 = (x - originX) * pixel, a1 = a0 + pixel;
                 float y0 = (originY - y - 1) * pixel, y1 = y0 + pixel;
-                float u = (x + 0.5f) / size, v = (y + 0.5f) / size;
-                float h = half[y * size + x];
-                // A side shows where the picture ends, or where the pixel beside it is thinner.
-                TorchModels.box(vertices, indices, 0, a0, a1, y0, y1, -h, h, u, v,
-                        thinner(picture, half, x - 1, y, h), thinner(picture, half, x + 1, y, h),
-                        thinner(picture, half, x, y - 1, h), thinner(picture, half, x, y + 1, h));
+                // The texture (see ensureTextureWithSides) has the picture above and a darker copy below: the
+                // front and back take the picture, the outline's sides the darker copy, so edges read as edges.
+                float u = (x + 0.5f) / size, v = (y + 0.5f) / (size * 2f), side = (y + size + 0.5f) / (size * 2f);
+                float h = half[y * size + x], d0 = -h, d1 = h;
+                TorchModels.quad(vertices, indices, 0, new float[] {a0, y0, d1, a1, y0, d1, a1, y1, d1, a0, y1, d1}, 0, 0, 1, u, v);
+                TorchModels.quad(vertices, indices, 0, new float[] {a1, y0, d0, a0, y0, d0, a0, y1, d0, a1, y1, d0}, 0, 0, -1, u, v);
+                // A side shows where the picture ends, or where the pixel beside it is thinner. Only the
+                // outline's sides are dark: a step inside the figure, where it rounds, keeps its colour.
+                if (thinner(picture, half, x - 1, y, h)) TorchModels.quad(vertices, indices, 0, new float[] {a0, y0, d0, a0, y0, d1, a0, y1, d1, a0, y1, d0}, -1, 0, 0, u, solid(picture, x - 1, y) ? v : side);
+                if (thinner(picture, half, x + 1, y, h)) TorchModels.quad(vertices, indices, 0, new float[] {a1, y0, d1, a1, y0, d0, a1, y1, d0, a1, y1, d1}, 1, 0, 0, u, solid(picture, x + 1, y) ? v : side);
+                if (thinner(picture, half, x, y - 1, h)) TorchModels.quad(vertices, indices, 0, new float[] {a0, y1, d1, a1, y1, d1, a1, y1, d0, a0, y1, d0}, 0, 1, 0, u, solid(picture, x, y - 1) ? v : side);
+                if (thinner(picture, half, x, y + 1, h)) TorchModels.quad(vertices, indices, 0, new float[] {a0, y0, d0, a1, y0, d0, a1, y0, d1, a0, y0, d1}, 0, -1, 0, u, solid(picture, x, y + 1) ? v : side);
             }
         }
         if (vertices.size == 0 || vertices.size / 8 > 32000) return null;

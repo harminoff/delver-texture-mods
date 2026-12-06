@@ -207,7 +207,7 @@ final class MonsterModels {
             Voxels.Picture picture = Voxels.read(sheet, atlas.columns, tex);
             if (picture != null) {
                 String textureName = "hd-monster/" + key;
-                Voxels.ensureTexture(picture, textureName);
+                Voxels.ensureTextureWithSides(picture, textureName, 0.5f);
                 // The game stands the middle of the picture's cell at the monster's height less the sheet's
                 // offset; a model's origin is half a tile below the monster's height (as for items lying about).
                 float unit = atlas.scale;
