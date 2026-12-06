@@ -614,6 +614,19 @@ final class DevTools {
                 return true;
             }
         };
+        if (path.equals("/emptystore")) return new Job(ask) {
+            // Empties the game's store of textures and models as a new game does, for finding models freed
+            // twice (the answer is then the error). For the test room only: what is on screen goes with it.
+            boolean step(DevTools tools) {
+                if (System.getenv("HDDELVER_ROOM") == null) {
+                    json("{\"error\":\"only in the test room\"}");
+                    return true;
+                }
+                com.interrupt.dungeoneer.Art.KillCache();
+                json("{\"emptied\":true}");
+                return true;
+            }
+        };
         if (path.equals("/pieces")) return new Job(ask) {
             boolean step(DevTools tools) {
                 json(tools.main.piecesReport());

@@ -80,10 +80,12 @@ final class MonsterModels {
         try {
             if (bursting) burstTheDead(now);
             int store = Voxels.storeGeneration();
-            if (now != level || store != storeSeen || depth != depthMade) {
+            // Switched off, the depth says nothing (F8 has every setting read 0), so the models are kept.
+            boolean newDepth = on && depth != depthMade;
+            if (now != level || store != storeSeen || newDepth) {
                 // Only a new depth leaves the old models to be freed here; a new store has freed them already.
-                if (store == storeSeen && depth != depthMade) {
-                    for (Made old : made.values()) if (old != null) old.mesh.dispose();
+                if (store == storeSeen && newDepth) {
+                    for (Made old : made.values()) if (old != null) Voxels.forget(old.name, old.mesh);
                 }
                 storeSeen = store;
                 level = now;

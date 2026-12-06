@@ -391,4 +391,25 @@ final class Voxels {
             // Those that use it are given the model directly as well.
         }
     }
+
+    /**
+     * Frees a model that was put in the game's store, taking it out of there first: the game frees all in
+     * its store as it empties it (on a new game, say), and freeing a model twice ends the game.
+     */
+    static void forget(String name, Mesh mesh) {
+        try {
+            java.lang.reflect.Field meshes = Art.class.getDeclaredField("cachedMeshes");
+            java.lang.reflect.Field bounds = Art.class.getDeclaredField("cachedMeshBounds");
+            meshes.setAccessible(true);
+            bounds.setAccessible(true);
+            Map<?, ?> store = (Map<?, ?>) meshes.get(null);
+            if (store.get(name) == mesh) {
+                store.remove(name);
+                ((Map<?, ?>) bounds.get(null)).remove(name);
+            }
+        } catch (Exception notThere) {
+            return;   // It may still be in the store, so it is left for the game to free.
+        }
+        mesh.dispose();
+    }
 }
