@@ -176,6 +176,7 @@ final class Settings {
         add("Monsters and items", "Solid monsters: right side ahead", "c_monsterRight", 0, 1, true, "Solid monsters stand turned with their right side towards you; off, their left side (in most pictures the weapon arm).", FILTER);
         add("Monsters and items", "Solid monster sway", "c_monsterWobble", 0, 30, true, "Solid monsters sway to either side and back, in degrees, so each of their edges shows in turn. Set the turn to 0 to have them face you and sway about that. 0 is still.", FILTER);
         add("Monsters and items", "Solid monster sway speed", "c_swaySpeed", 0.25, 5, true, "How fast solid monsters sway: 1 is once each way in about four seconds, 2 twice as fast.", FILTER);
+        add("Monsters and items", "Solid monsters sway with their steps", "c_swaySteps", 0, 1, true, "Solid monsters sway in time with their walking steps, leaning one way on one step and the other way on the next, and stand still when they stop. The sway setting says how far. Off, they sway steadily by the sway speed.", FILTER);
         add("Monsters and items", "Solid monsters burst into blocks", "c_cubeBurst", 0, 1, true, "A solid monster, as it dies, bursts into the blocks it is made of: they tumble out, bounce, lie on the floor a few seconds and shrink away. Its body is not left behind. Off, the game's own death plays.", FILTER);
         add("Monsters and items", "Solid monster depth", "c_monsterDepth", 0.25, 2.5, true, "How deep solid monsters are: 1 is a rounded body, 2 twice as deep.", FILTER);
     }
@@ -189,7 +190,7 @@ final class Settings {
         "*c_shadows *c_occlusion *c_lightContrast *c_gridShadows *c_bounce *c_spread *c_mapShade *c_gameHalos c_lightColour c_torchFacing c_torchGlow c_flicker"
             + " c_highlights c_keepsLit c_flame c_contact c_gridModels c_horizonAO c_temporal c_texelLight",
         "*c_solidTorches *c_torchFlames *c_solidItems *c_solidHeld *c_solidPlants *c_solidPots *c_projectiles *c_fireFlames *c_puffs c_pieces c_burst c_spriteSmooth"
-            + " c_side c_rim c_soft c_flames *c_backlight *c_cel *c_paper *c_standee *c_pop *c_halftone *c_solidMonsters *c_cubeBurst c_monsterTurn c_monsterRight c_monsterWobble c_swaySpeed c_monsterDepth",
+            + " c_side c_rim c_soft c_flames *c_backlight *c_cel *c_paper *c_standee *c_pop *c_halftone *c_solidMonsters *c_cubeBurst c_monsterTurn c_monsterRight c_monsterWobble c_swaySteps c_swaySpeed c_monsterDepth",
         "*c_mirror *c_lava *c_falls *c_lavaLight *c_ooze c_lavaScale c_lavaFlow c_lavaRelief c_bubbles c_rings c_drips c_shore c_lavaRim c_churn"
             + " c_spray c_bedLight c_waterLight c_torchGlint c_waves c_offScreen c_mapMirror c_glint",
         "*c_depthMap *c_torchRelief *c_wet *c_damp *c_soot c_worn c_mapRelief c_depthShadow c_relief c_texSmooth c_upLight c_torchShine c_shine c_mapGlow"
@@ -202,7 +203,7 @@ final class Settings {
     private static final String TOGGLES = "c_solidPlants c_fireFlames c_solidPots c_projectiles c_puffs c_pieces c_burst c_gameHalos c_solidItems c_solidHeld"
             + " c_solidTorches c_gridShadows c_gridModels c_contact c_horizonAO c_temporal c_hdr c_taa c_upscale"
             // These two blend the new look with the game's half and half in between: no use but on or off.
-            + " c_lava c_falls c_cel c_paper c_standee c_solidMonsters c_monsterRight c_cubeBurst";
+            + " c_lava c_falls c_cel c_paper c_standee c_solidMonsters c_monsterRight c_swaySteps c_cubeBurst";
 
     static {
         for (String name : TOGGLES.split(" ")) {

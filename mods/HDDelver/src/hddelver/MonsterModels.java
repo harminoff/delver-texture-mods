@@ -49,6 +49,8 @@ final class MonsterModels {
         Drawable drawable;
         int tex = -1;
         float heading = Float.NaN, lean;
+        /** How much it is walking, 0 (standing) to 1, eased, for the sway with its steps. */
+        float walking;
         /** Where in its sway it is, 0 to 1, fixed for each. */
         final float phase = (float) Math.random();
         boolean in;
@@ -212,7 +214,7 @@ final class MonsterModels {
      * (the weapon arm, in most pictures); wobble: degrees it sways to either side and back, slowly, so both
      * its edges show in turn (0 is still).
      */
-    void drawStarts(boolean on, float turn, boolean rightAhead, float wobble, float swaySpeed) {
+    void drawStarts(boolean on, float turn, boolean rightAhead, float wobble, float swaySpeed, boolean withSteps) {
         if (!failed) cubes.drawStarts(level, Math.min(Gdx.graphics.getDeltaTime(), 0.1f));
         if (failed || !on) return;
         if (Voxels.storeGeneration() != storeSeen) {
@@ -258,8 +260,23 @@ final class MonsterModels {
                 swap.mesh.update(monster);
                 swap.mesh.drawOffset.set(sprite.drawOffset);
                 // Each sways at its own pace and from its own place in the sway, so a group doesn't move as one.
-                float pace = SWAY * swaySpeed * (0.85f + 0.3f * swap.phase);
-                float sway = wobble * (float) Math.sin(clock * pace + swap.phase * 6.2832f);
+                float sway = 0f;
+                float step = withSteps && wobble > 0f ? stepAt(monster) : Float.NaN;
+                if (!Float.isNaN(step)) {
+                    // In time with its walk: leaning one way on one step, the other way on the next, and
+                    // only while it walks.
+                    float speed = (float) Math.sqrt(monster.xa * monster.xa + monster.ya * monster.ya);
+                    float walkingNow = Math.min(1f, speed / 0.01f);
+                    swap.walking += (walkingNow - swap.walking) * Math.min(1f, 5f * passed);
+                    sway = wobble * swap.walking * (float) Math.sin(step * 6.2832f);
+                    if (!steppingAnnounced) {
+                        steppingAnnounced = true;
+                        System.out.println("[Delver HD] solid monsters sway with their steps");
+                    }
+                } else if (wobble > 0f) {
+                    float pace = SWAY * swaySpeed * (0.85f + 0.3f * swap.phase);
+                    sway = wobble * (float) Math.sin(clock * pace + swap.phase * 6.2832f);
+                }
                 swap.mesh.rotZ = swap.heading + swap.lean + (rightAhead ? turn : -turn) + sway;
                 swap.last = model;
                 swap.lastTurn = swap.mesh.rotZ;
@@ -277,6 +294,42 @@ final class MonsterModels {
             failed = true;
             drawEnds();
             System.out.println("[Delver HD] monsters stay flat: " + problem);
+        }
+    }
+
+    private boolean steppingAnnounced, stepsUnknown;
+    private java.lang.reflect.Field walkField, tickField, animTimeField, animSpeedField;
+
+    /**
+     * Where a monster is in its walk, in walk cycles (one cycle is a step with each foot), or NaN when it
+     * can't be told. A monster with its own walk animation is read from that animation's clock; others
+     * swap between their two walk pictures every 16 ticks of their own clock (Monster.tick), so a cycle
+     * is 32 ticks.
+     */
+    private float stepAt(Entity entity) {
+        if (stepsUnknown || !(entity instanceof Monster)) return Float.NaN;
+        try {
+            if (tickField == null) {
+                tickField = Monster.class.getDeclaredField("tickcount");
+                tickField.setAccessible(true);
+                walkField = Monster.class.getDeclaredField("walkAnimation");
+                walkField.setAccessible(true);
+                Class<?> animation = walkField.getType();
+                animTimeField = animation.getDeclaredField("time");
+                animTimeField.setAccessible(true);
+                animSpeedField = animation.getDeclaredField("speed");
+                animSpeedField.setAccessible(true);
+            }
+            Object walk = walkField.get(entity);
+            if (walk != null) {
+                float speed = animSpeedField.getFloat(walk);
+                if (speed > 0f) return animTimeField.getFloat(walk) / speed;
+            }
+            return tickField.getFloat(entity) / 32f;
+        } catch (Throwable problem) {
+            stepsUnknown = true;
+            System.out.println("[Delver HD] solid monsters can't tell their steps, so they sway by the clock: " + problem);
+            return Float.NaN;
         }
     }
 

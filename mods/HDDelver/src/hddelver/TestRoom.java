@@ -260,6 +260,12 @@ final class TestRoom {
         figure(level, 6.0f, 10.0f, "item", 2);
         figure(level, 10.5f, 10.5f, "entities_cave", 0);
         wader = figure(level, 8.5f, 7.2f, "entities_dungeon", 0);
+        // HDDELVER_WALKER=n: a monster (picture n of the monster sheet) pacing back and forth across the
+        // torch view, in front of the west torch, stepping as the game's monsters step, for the sway with steps.
+        if (System.getenv("HDDELVER_WALKER") != null) {
+            Pacer pacer = new Pacer(Integer.parseInt(System.getenv("HDDELVER_WALKER").trim()));
+            level.entities.add(pacer);
+        }
         // Things in flight, held still in the air west of the pool (among the static things, which the
         // menu's level doesn't run, and only once the level is made: its pathfinding can't take them):
         // two arrows going different ways and a bolt of magic.
@@ -373,6 +379,46 @@ final class TestRoom {
 
     /** A picture from one of the game's sheets, standing on the floor. */
     /** An arrow held still in the air: the menu's level runs its things, and a missile can't run there. */
+    /**
+     * A monster that only paces: back and forth along a line, its two walk pictures taking turns every 16
+     * ticks of its own clock as Monster.tick has them (that clock is the monster's own, so it is moved here
+     * the way the game moves it). The rest of a monster's thinking needs a running game, so it is left out.
+     */
+    private static final class Pacer extends com.interrupt.dungeoneer.entities.Monster {
+        private final int picture;
+        private float going = 0.02f;
+        private java.lang.reflect.Field clock;
+
+        Pacer(int picture) {
+            super(3.4f, 5.8f, picture);
+            this.picture = picture;
+            spriteAtlas = "entities_dungeon";
+            z = 0.0f;
+            isSolid = false;
+            updateDrawable();
+        }
+
+        @Override
+        public void tick(Level level, float delta) {
+            try {
+                if (clock == null) {
+                    clock = com.interrupt.dungeoneer.entities.Monster.class.getDeclaredField("tickcount");
+                    clock.setAccessible(true);
+                }
+                float now = clock.getFloat(this) + delta;
+                clock.setFloat(this, now);
+                tex = (int) (now / 16f) % 2 + picture;
+            } catch (Exception problem) {
+                throw new RuntimeException(problem);
+            }
+            if (y > 7.2f) going = -0.02f;
+            if (y < 5.8f) going = 0.02f;
+            xa = 0f;
+            ya = going;
+            y += ya * delta;
+        }
+    }
+
     private static final class StillMissile extends com.interrupt.dungeoneer.entities.projectiles.Missile {
         @Override
         public void tick(Level level, float delta) {

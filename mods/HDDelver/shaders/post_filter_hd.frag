@@ -193,6 +193,7 @@ const float c_monsterTurn = 30.0;  // how far solid monsters stand turned from f
 const float c_monsterRight = 0.0;  // 1 turns solid monsters' right side forward; 0 their left (the weapon arm, in most pictures); read by the code half
 const float c_monsterWobble = 0.0; // how far solid monsters sway to either side and back, slowly, in degrees, so each edge shows in turn; 0 is still; read by the code half
 const float c_swaySpeed = 2.0;     // how fast solid monsters sway: 1 is once each way in about four seconds, 2 twice as fast; read by the code half
+const float c_swaySteps = 1.0;     // 1 makes solid monsters sway in time with their walking steps, and only while they walk (the sway speed is then not used); 0 sways them by the clock; read by the code half
 const float c_cubeBurst = 1.0;     // 1 makes a solid monster burst into the blocks it is made of as it dies (its body is not left); 0 leaves the game's death; read by the code half
 const float c_monsterDepth = 1.5;  // how deep solid monsters are: 1 is a rounded body, 2 twice as deep; read by the code half
 const float c_burst = 1.0;         // 1 bursts a monster the game gives no death (it would only vanish) into chunks of its own picture, and a ghost into a drift of glowing motes; 0 leaves them vanishing; read by the code half
