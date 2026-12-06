@@ -171,7 +171,7 @@ final class MonsterModels {
                 swap.in = true;
                 swap.mesh.update(monster);
                 swap.mesh.drawOffset.set(sprite.drawOffset);
-                swap.mesh.rotZ = swap.heading + swap.lean + turn;
+                swap.mesh.rotZ = swap.heading + swap.lean - turn;   // turned so its left side (the weapon arm, in most pictures) comes forward
                 swap.mesh.update();
             }
             if (!announced && !about.isEmpty()) {
