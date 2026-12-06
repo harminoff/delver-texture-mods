@@ -21,6 +21,7 @@ import java.lang.reflect.Field;
  *                                   figures, backlit, lava, fire, waterfall, lavafall, ice, channel, bend, missiles, pots, beams, puffs
  *   HDDELVER_VIEW=all               each view in turn, one to a picture (with HDDELVER_SHOT)
  *   HDDELVER_VIEW=x,y,h,x,y,h       or the eye's place and the place it looks at, in tiles (h is height)
+ *   HDDELVER_FIGURE=n               the monster by the west torch is picture n of entities_dungeon (0, a slime)
  *   HDDELVER_FOG=r,g,b              the colour of the room's fog (black without it), as a place's is
  *
  * The room is 16 tiles by 12 with a floor at -0.5 and a ceiling at 1.5:
@@ -239,7 +240,14 @@ final class TestRoom {
         fire.spreadChance = 0f;
         fire.hurtChance = 0f;
         level.entities.add(fire);
-        figure(level, 3.0f, 6.5f, "entities_dungeon", 0);
+        // HDDELVER_FIGURE=n puts picture n of the monster sheet here in place of the slime.
+        int figurePicture = 0;
+        try {
+            if (System.getenv("HDDELVER_FIGURE") != null) figurePicture = Integer.parseInt(System.getenv("HDDELVER_FIGURE").trim());
+        } catch (NumberFormatException notNumber) {
+            // The slime.
+        }
+        figure(level, 3.0f, 6.5f, "entities_dungeon", figurePicture);
         // Tufts of grass between the west torch and the eye, for the long thin shadows they cast.
         figure(level, 2.4f, 6.3f, "sprite", 1);
         figure(level, 2.6f, 5.7f, "sprite", 1);
