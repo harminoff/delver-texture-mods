@@ -68,7 +68,7 @@ final class MonsterModels {
     private float depthMade = -1f;
     private boolean failed, announced;
     private float clock;
-    /** How fast figures sway, when they do: about once each way in four seconds. */
+    /** How fast figures sway at a speed of 1: about once each way in four seconds. */
     private static final float SWAY = 1.6f;
 
     /** Called once a frame with the game's own pictures back in place: finds the monsters about. */
@@ -212,7 +212,7 @@ final class MonsterModels {
      * (the weapon arm, in most pictures); wobble: degrees it sways to either side and back, slowly, so both
      * its edges show in turn (0 is still).
      */
-    void drawStarts(boolean on, float turn, boolean rightAhead, float wobble) {
+    void drawStarts(boolean on, float turn, boolean rightAhead, float wobble, float swaySpeed) {
         if (!failed) cubes.drawStarts(level, Math.min(Gdx.graphics.getDeltaTime(), 0.1f));
         if (failed || !on) return;
         if (Voxels.storeGeneration() != storeSeen) {
@@ -258,7 +258,7 @@ final class MonsterModels {
                 swap.mesh.update(monster);
                 swap.mesh.drawOffset.set(sprite.drawOffset);
                 // Each sways at its own pace and from its own place in the sway, so a group doesn't move as one.
-                float pace = SWAY * (0.85f + 0.3f * swap.phase);
+                float pace = SWAY * swaySpeed * (0.85f + 0.3f * swap.phase);
                 float sway = wobble * (float) Math.sin(clock * pace + swap.phase * 6.2832f);
                 swap.mesh.rotZ = swap.heading + swap.lean + (rightAhead ? turn : -turn) + sway;
                 swap.last = model;
