@@ -24,7 +24,8 @@ import java.util.Map;
  * back and forth the deeper they lie inside the figure's outline, so it is rounded, thin at its edges and
  * full in the middle. It stands turned to the eye, as its picture does, but follows the eye a little late
  * and leans the way it walks, so its sides and body show, and can stand a little turned (a three-quarter
- * view) so one side always shows; torches light it as they light other models.
+ * view) so one side always shows, or sway slowly from side to side so each edge shows in turn; torches
+ * light it as they light other models.
  *
  * Nothing of it is ever saved with a game: as with ItemModels, the models are only put in while a frame is
  * drawn (drawStarts) and the game's pictures put back before the game next runs (drawEnds).
@@ -45,6 +46,8 @@ final class MonsterModels {
         Drawable drawable;
         int tex = -1;
         float heading = Float.NaN, lean;
+        /** Where in its sway it is, 0 to 1, fixed for each. */
+        final float phase = (float) Math.random();
         boolean in;
     }
 
@@ -55,6 +58,9 @@ final class MonsterModels {
     private int storeSeen = -1, age;
     private float depthMade = -1f;
     private boolean failed, announced;
+    private float clock;
+    /** How fast figures sway, when they do: about once each way in four seconds. */
+    private static final float SWAY = 1.6f;
 
     /** Called once a frame with the game's own pictures back in place: finds the monsters about. */
     void tick(Level now, boolean on, float depth) {
@@ -128,7 +134,12 @@ final class MonsterModels {
     }
 
     /** Called as a frame starts to be drawn: puts the models in. */
-    void drawStarts(boolean on, float turn) {
+    /**
+     * turn: degrees it stands turned from the eye; rightAhead: its right side comes forward, not its left
+     * (the weapon arm, in most pictures); wobble: degrees it sways to either side and back, slowly, so both
+     * its edges show in turn (0 is still).
+     */
+    void drawStarts(boolean on, float turn, boolean rightAhead, float wobble) {
         if (failed || !on) return;
         if (Voxels.storeGeneration() != storeSeen) {
             about.clear();
@@ -138,6 +149,7 @@ final class MonsterModels {
         if (camera == null) return;
         try {
             float passed = Math.min(Gdx.graphics.getDeltaTime(), 0.1f);
+            clock += passed;
             for (Iterator<Map.Entry<Entity, Swap>> each = about.entrySet().iterator(); each.hasNext(); ) {
                 Map.Entry<Entity, Swap> entry = each.next();
                 Entity monster = entry.getKey();
@@ -171,7 +183,10 @@ final class MonsterModels {
                 swap.in = true;
                 swap.mesh.update(monster);
                 swap.mesh.drawOffset.set(sprite.drawOffset);
-                swap.mesh.rotZ = swap.heading + swap.lean - turn;   // turned so its left side (the weapon arm, in most pictures) comes forward
+                // Each sways at its own pace and from its own place in the sway, so a group doesn't move as one.
+                float pace = SWAY * (0.85f + 0.3f * swap.phase);
+                float sway = wobble * (float) Math.sin(clock * pace + swap.phase * 6.2832f);
+                swap.mesh.rotZ = swap.heading + swap.lean + (rightAhead ? turn : -turn) + sway;
                 swap.mesh.update();
             }
             if (!announced && !about.isEmpty()) {

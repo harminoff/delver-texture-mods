@@ -786,7 +786,7 @@ public final class Main implements Runnable {
             Prof.mark("world:smokePuffs.drawStarts");
             pieces.drawStarts(tuned("c_pieces", 1f) > 0.5f);
             Prof.mark("world:pieces.drawStarts");
-            monsterModels.drawStarts(tuned("c_solidMonsters", 0f) > 0.5f, tuned("c_monsterTurn", 30f));
+            monsterModels.drawStarts(tuned("c_solidMonsters", 0f) > 0.5f, tuned("c_monsterTurn", 30f), tuned("c_monsterRight", 0f) > 0.5f, tuned("c_monsterWobble", 0f));
             Prof.mark("world:monsterModels.drawStarts");
         }
         addLavaLights();

@@ -173,6 +173,8 @@ final class Settings {
         add("Monsters and items", "Comic dots", "c_halftone", 0, 1, true, "A look to try: the shade on monsters and items drawn as printed dots, as in a comic; the dots show on the side away from a torch. Good with cel shading. 0 is off.", SPRITE);
         add("Monsters and items", "Solid monsters", "c_solidMonsters", 0, 1, true, "A look to try: monsters are solid figures built from their own pictures, as the held weapon is, rounded (thin at the outline, full in the middle). They turn to face you a little late and lean as they walk, so their sides show, and torches light them as solid things. 0 is the game's flat pictures.", FILTER);
         add("Monsters and items", "Solid monster turn", "c_monsterTurn", 0, 45, true, "How far solid monsters stand turned from facing you, in degrees, so one side of them always shows; 0 faces them straight at you.", FILTER);
+        add("Monsters and items", "Solid monsters: right side ahead", "c_monsterRight", 0, 1, true, "Solid monsters stand turned with their right side towards you; off, their left side (in most pictures the weapon arm).", FILTER);
+        add("Monsters and items", "Solid monster sway", "c_monsterWobble", 0, 30, true, "Solid monsters sway slowly to either side and back, in degrees, so each of their edges shows in turn. Set the turn to 0 to have them face you and sway about that. 0 is still.", FILTER);
         add("Monsters and items", "Solid monster depth", "c_monsterDepth", 0.25, 2.5, true, "How deep solid monsters are: 1 is a rounded body, 2 twice as deep.", FILTER);
     }
 
@@ -185,7 +187,7 @@ final class Settings {
         "*c_shadows *c_occlusion *c_lightContrast *c_gridShadows *c_bounce *c_spread *c_mapShade *c_gameHalos c_lightColour c_torchFacing c_torchGlow c_flicker"
             + " c_highlights c_keepsLit c_flame c_contact c_gridModels c_horizonAO c_temporal c_texelLight",
         "*c_solidTorches *c_torchFlames *c_solidItems *c_solidHeld *c_solidPlants *c_solidPots *c_projectiles *c_fireFlames *c_puffs c_pieces c_burst c_spriteSmooth"
-            + " c_side c_rim c_soft c_flames *c_backlight *c_cel *c_paper *c_standee *c_pop *c_halftone *c_solidMonsters c_monsterDepth c_monsterTurn",
+            + " c_side c_rim c_soft c_flames *c_backlight *c_cel *c_paper *c_standee *c_pop *c_halftone *c_solidMonsters c_monsterTurn c_monsterRight c_monsterWobble c_monsterDepth",
         "*c_mirror *c_lava *c_falls *c_lavaLight *c_ooze c_lavaScale c_lavaFlow c_lavaRelief c_bubbles c_rings c_drips c_shore c_lavaRim c_churn"
             + " c_spray c_bedLight c_waterLight c_torchGlint c_waves c_offScreen c_mapMirror c_glint",
         "*c_depthMap *c_torchRelief *c_wet *c_damp *c_soot c_worn c_mapRelief c_depthShadow c_relief c_texSmooth c_upLight c_torchShine c_shine c_mapGlow"
@@ -198,7 +200,7 @@ final class Settings {
     private static final String TOGGLES = "c_solidPlants c_fireFlames c_solidPots c_projectiles c_puffs c_pieces c_burst c_gameHalos c_solidItems c_solidHeld"
             + " c_solidTorches c_gridShadows c_gridModels c_contact c_horizonAO c_temporal c_hdr c_taa c_upscale"
             // These two blend the new look with the game's half and half in between: no use but on or off.
-            + " c_lava c_falls c_cel c_paper c_standee c_solidMonsters";
+            + " c_lava c_falls c_cel c_paper c_standee c_solidMonsters c_monsterRight";
 
     static {
         for (String name : TOGGLES.split(" ")) {
