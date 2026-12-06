@@ -23,7 +23,8 @@ import java.util.Map;
  * attack, its death) made into a model, every solid pixel a block. Not a flat slab: the blocks run further
  * back and forth the deeper they lie inside the figure's outline, so it is rounded, thin at its edges and
  * full in the middle. It stands turned to the eye, as its picture does, but follows the eye a little late
- * and leans the way it walks, so its sides and body show; torches light it as they light other models.
+ * and leans the way it walks, so its sides and body show, and can stand a little turned (a three-quarter
+ * view) so one side always shows; torches light it as they light other models.
  *
  * Nothing of it is ever saved with a game: as with ItemModels, the models are only put in while a frame is
  * drawn (drawStarts) and the game's pictures put back before the game next runs (drawEnds).
@@ -48,8 +49,8 @@ final class MonsterModels {
     }
 
     private final Map<String, Made> made = new HashMap<String, Made>();
-    private final Map<Monster, Swap> about = new HashMap<Monster, Swap>();
-    private final java.util.Set<Monster> seen = java.util.Collections.newSetFromMap(new HashMap<Monster, Boolean>());
+    private final Map<Entity, Swap> about = new HashMap<Entity, Swap>();
+    private final java.util.Set<Entity> seen = java.util.Collections.newSetFromMap(new HashMap<Entity, Boolean>());
     private Level level;
     private int storeSeen = -1, age;
     private float depthMade = -1f;
@@ -93,16 +94,23 @@ final class MonsterModels {
         if (list == null) return;
         for (int i = 0; i < list.size; i++) {
             Entity entity = list.get(i);
-            if (!(entity instanceof Monster)) continue;
-            Monster monster = (Monster) entity;
+            if (!(entity instanceof Monster) && !(TEST_ROOM && isFigure(entity))) continue;
+            Entity monster = entity;
             repair(monster);
             seen.add(monster);
             if (!about.containsKey(monster)) about.put(monster, new Swap());
         }
     }
 
+    /** In the mod's test room (which has no monsters, its level standing still) its figures stand in for them. */
+    private static final boolean TEST_ROOM = System.getenv("HDDELVER_ROOM") != null;
+
+    private static boolean isFigure(Entity entity) {
+        return entity instanceof com.interrupt.dungeoneer.entities.Sprite && entity.spriteAtlas != null && entity.spriteAtlas.startsWith("entities");
+    }
+
     /** Should a save ever have caught a monster with its model in, it is given its picture back. */
-    private static void repair(Monster monster) {
+    private static void repair(Entity monster) {
         if (monster.drawable instanceof MonsterMesh) {
             monster.drawable = null;
             monster.updateDrawable();
@@ -110,7 +118,7 @@ final class MonsterModels {
     }
 
     /** Only plain pictures are made solid: not see-through ones (ghosts), glowing ones, or ones turned flat. */
-    private static boolean suits(Monster monster) {
+    private static boolean suits(Entity monster) {
         if (!monster.isActive || monster.hidden || monster.fullbrite) return false;
         if (!(monster.drawable instanceof DrawableSprite)) return false;
         DrawableSprite sprite = (DrawableSprite) monster.drawable;
@@ -120,7 +128,7 @@ final class MonsterModels {
     }
 
     /** Called as a frame starts to be drawn: puts the models in. */
-    void drawStarts(boolean on) {
+    void drawStarts(boolean on, float turn) {
         if (failed || !on) return;
         if (Voxels.storeGeneration() != storeSeen) {
             about.clear();
@@ -130,9 +138,9 @@ final class MonsterModels {
         if (camera == null) return;
         try {
             float passed = Math.min(Gdx.graphics.getDeltaTime(), 0.1f);
-            for (Iterator<Map.Entry<Monster, Swap>> each = about.entrySet().iterator(); each.hasNext(); ) {
-                Map.Entry<Monster, Swap> entry = each.next();
-                Monster monster = entry.getKey();
+            for (Iterator<Map.Entry<Entity, Swap>> each = about.entrySet().iterator(); each.hasNext(); ) {
+                Map.Entry<Entity, Swap> entry = each.next();
+                Entity monster = entry.getKey();
                 Swap swap = entry.getValue();
                 if (swap.in || !suits(monster)) continue;
                 DrawableSprite sprite = (DrawableSprite) monster.drawable;
@@ -163,7 +171,7 @@ final class MonsterModels {
                 swap.in = true;
                 swap.mesh.update(monster);
                 swap.mesh.drawOffset.set(sprite.drawOffset);
-                swap.mesh.rotZ = swap.heading + swap.lean;
+                swap.mesh.rotZ = swap.heading + swap.lean + turn;
                 swap.mesh.update();
             }
             if (!announced && !about.isEmpty()) {
@@ -179,10 +187,10 @@ final class MonsterModels {
 
     /** Called before the game runs again (and so before it can save): puts the pictures back. */
     void drawEnds() {
-        for (Map.Entry<Monster, Swap> each : about.entrySet()) {
+        for (Map.Entry<Entity, Swap> each : about.entrySet()) {
             Swap swap = each.getValue();
             if (!swap.in) continue;
-            Monster monster = each.getKey();
+            Entity monster = each.getKey();
             if (monster.drawable == swap.mesh) monster.drawable = swap.drawable;
             swap.in = false;
         }
