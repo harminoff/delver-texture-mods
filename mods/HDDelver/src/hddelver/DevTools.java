@@ -606,6 +606,14 @@ final class DevTools {
                 return true;
             }
         };
+        if (path.equals("/burst")) return new Job(ask) {
+            // Every solid figure bursts into its blocks: for the test room, where nothing dies.
+            boolean step(DevTools tools) {
+                tools.main.burstFigures();
+                json("{\"burst\":true}");
+                return true;
+            }
+        };
         if (path.equals("/pieces")) return new Job(ask) {
             boolean step(DevTools tools) {
                 json(tools.main.piecesReport());

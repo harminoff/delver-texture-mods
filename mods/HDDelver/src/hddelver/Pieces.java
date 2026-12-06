@@ -83,6 +83,8 @@ final class Pieces {
     private Level level;
     private int storeSeen = -1;
     private boolean failed, burstFailed, announced, burstAnnounced;
+    /** Monsters another part of the mod bursts (solid ones into their blocks): left to it. */
+    java.util.function.Predicate<Monster> leaveTo;
     private static java.lang.reflect.Field dieAnimation;
     private static boolean dieUnreadable;
 
@@ -120,6 +122,7 @@ final class Pieces {
                 for (Monster monster : alive.keySet()) {
                     if (monster.isActive || monster.hp > 0) continue;
                     if (monster.hp >= -500 && hasDeath(monster)) continue;
+                    if (leaveTo != null && leaveTo.test(monster)) continue;   // it bursts into its blocks instead
                     burst(now, monster);
                 }
             }

@@ -204,12 +204,10 @@ final class Voxels {
     }
 
     /**
-     * A picture made solid and rounded, as a figure is: each pixel runs back and forth from the picture's
-     * plane the further the deeper it lies inside the shape, so the outline is thin (edge pixels deep) and
-     * the middle full (edge + grow for each pixel further in, up to steps of them). Seen from in front it is
-     * the picture; turned, it has a body. Sizes and origin as in mesh.
+     * How thick a rounded figure is at each pixel, in pixels (0 where see-through): edge at the outline,
+     * growing by grow for each pixel further in, up to steps of them.
      */
-    static Mesh meshRounded(Picture picture, float unit, float originX, float originY, float edge, float grow, int steps) {
+    static float[] thickness(Picture picture, float edge, float grow, int steps) {
         int size = picture.size;
         // How far each solid pixel is from the nearest see-through one (or the cell's edge), counting diagonals.
         int[] inside = new int[size * size];
@@ -234,11 +232,25 @@ final class Voxels {
                 }
             }
         }
+        float[] thick = new float[size * size];
+        for (int i = 0; i < thick.length; i++) {
+            if (inside[i] > 0) thick[i] = edge + grow * (Math.min(inside[i], steps) - 1);
+        }
+        return thick;
+    }
+
+    /**
+     * A picture made solid and rounded, as a figure is: each pixel runs back and forth from the picture's
+     * plane the further the deeper it lies inside the shape, so the outline is thin (edge pixels deep) and
+     * the middle full (edge + grow for each pixel further in, up to steps of them). Seen from in front it is
+     * the picture; turned, it has a body. Sizes and origin as in mesh.
+     */
+    static Mesh meshRounded(Picture picture, float unit, float originX, float originY, float edge, float grow, int steps) {
+        int size = picture.size;
+        float[] thick = thickness(picture, edge, grow, steps);
         float[] half = new float[size * size];
         float pixel = unit / size;
-        for (int i = 0; i < half.length; i++) {
-            if (inside[i] > 0) half[i] = pixel * 0.5f * (edge + grow * (Math.min(inside[i], steps) - 1));
-        }
+        for (int i = 0; i < half.length; i++) half[i] = pixel * 0.5f * thick[i];
         FloatArray vertices = new FloatArray();
         ShortArray indices = new ShortArray();
         for (int y = 0; y < size; y++) {

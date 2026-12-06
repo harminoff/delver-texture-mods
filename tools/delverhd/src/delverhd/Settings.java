@@ -175,6 +175,7 @@ final class Settings {
         add("Monsters and items", "Solid monster turn", "c_monsterTurn", 0, 45, true, "How far solid monsters stand turned from facing you, in degrees, so one side of them always shows; 0 faces them straight at you.", FILTER);
         add("Monsters and items", "Solid monsters: right side ahead", "c_monsterRight", 0, 1, true, "Solid monsters stand turned with their right side towards you; off, their left side (in most pictures the weapon arm).", FILTER);
         add("Monsters and items", "Solid monster sway", "c_monsterWobble", 0, 30, true, "Solid monsters sway slowly to either side and back, in degrees, so each of their edges shows in turn. Set the turn to 0 to have them face you and sway about that. 0 is still.", FILTER);
+        add("Monsters and items", "Solid monsters burst into blocks", "c_cubeBurst", 0, 1, true, "A solid monster, as it dies, bursts into the blocks it is made of: they tumble out, bounce, lie on the floor a few seconds and shrink away. Its body is not left behind. Off, the game's own death plays.", FILTER);
         add("Monsters and items", "Solid monster depth", "c_monsterDepth", 0.25, 2.5, true, "How deep solid monsters are: 1 is a rounded body, 2 twice as deep.", FILTER);
     }
 
@@ -187,7 +188,7 @@ final class Settings {
         "*c_shadows *c_occlusion *c_lightContrast *c_gridShadows *c_bounce *c_spread *c_mapShade *c_gameHalos c_lightColour c_torchFacing c_torchGlow c_flicker"
             + " c_highlights c_keepsLit c_flame c_contact c_gridModels c_horizonAO c_temporal c_texelLight",
         "*c_solidTorches *c_torchFlames *c_solidItems *c_solidHeld *c_solidPlants *c_solidPots *c_projectiles *c_fireFlames *c_puffs c_pieces c_burst c_spriteSmooth"
-            + " c_side c_rim c_soft c_flames *c_backlight *c_cel *c_paper *c_standee *c_pop *c_halftone *c_solidMonsters c_monsterTurn c_monsterRight c_monsterWobble c_monsterDepth",
+            + " c_side c_rim c_soft c_flames *c_backlight *c_cel *c_paper *c_standee *c_pop *c_halftone *c_solidMonsters *c_cubeBurst c_monsterTurn c_monsterRight c_monsterWobble c_monsterDepth",
         "*c_mirror *c_lava *c_falls *c_lavaLight *c_ooze c_lavaScale c_lavaFlow c_lavaRelief c_bubbles c_rings c_drips c_shore c_lavaRim c_churn"
             + " c_spray c_bedLight c_waterLight c_torchGlint c_waves c_offScreen c_mapMirror c_glint",
         "*c_depthMap *c_torchRelief *c_wet *c_damp *c_soot c_worn c_mapRelief c_depthShadow c_relief c_texSmooth c_upLight c_torchShine c_shine c_mapGlow"
@@ -200,7 +201,7 @@ final class Settings {
     private static final String TOGGLES = "c_solidPlants c_fireFlames c_solidPots c_projectiles c_puffs c_pieces c_burst c_gameHalos c_solidItems c_solidHeld"
             + " c_solidTorches c_gridShadows c_gridModels c_contact c_horizonAO c_temporal c_hdr c_taa c_upscale"
             // These two blend the new look with the game's half and half in between: no use but on or off.
-            + " c_lava c_falls c_cel c_paper c_standee c_solidMonsters c_monsterRight";
+            + " c_lava c_falls c_cel c_paper c_standee c_solidMonsters c_monsterRight c_cubeBurst";
 
     static {
         for (String name : TOGGLES.split(" ")) {
@@ -355,7 +356,7 @@ final class Settings {
     private static final String[][] CHANGES = {
         // Every effect at the value that switches it off, to compare with the game's own look. Moving lights
         // are still lit pixel by pixel and water still ripples smoothly: no setting reaches those.
-        {"Off", "c_pieces=0 c_burst=0 c_soot=0 c_worn=0 c_drips=0 c_damp=0 c_waterLight=0 c_place=0 c_night=0 c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_ooze=0 c_glint=0 c_side=0 c_backlight=0 c_cel=0 c_paper=0 c_standee=0 c_pop=0 c_halftone=0 c_solidMonsters=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaLight=0 c_falls=0 c_churn=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0 c_torchGlint=0 c_shore=0 c_offScreen=0 c_flame=0 c_highlights=0 c_hdr=0 c_hdrGlow=0 c_hdrBright=1 c_flameGlow=0 c_spread=0 c_mapShade=0 c_mapMirror=0 c_taa=0 c_upscale=0 c_solidTorches=0 c_torchFlames=0 c_solidItems=0 c_solidHeld=0 c_gridShadows=0 c_gridModels=0 c_contact=0 c_texelLight=0 c_horizonAO=0 c_temporal=0 c_projectiles=0 c_solidPots=0 c_fireFlames=0 c_solidPlants=0 c_puffs=0"},
+        {"Off", "c_pieces=0 c_burst=0 c_soot=0 c_worn=0 c_drips=0 c_damp=0 c_waterLight=0 c_place=0 c_night=0 c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_ooze=0 c_glint=0 c_side=0 c_backlight=0 c_cel=0 c_paper=0 c_standee=0 c_pop=0 c_halftone=0 c_solidMonsters=0 c_cubeBurst=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaLight=0 c_falls=0 c_churn=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0 c_torchGlint=0 c_shore=0 c_offScreen=0 c_flame=0 c_highlights=0 c_hdr=0 c_hdrGlow=0 c_hdrBright=1 c_flameGlow=0 c_spread=0 c_mapShade=0 c_mapMirror=0 c_taa=0 c_upscale=0 c_solidTorches=0 c_torchFlames=0 c_solidItems=0 c_solidHeld=0 c_gridShadows=0 c_gridModels=0 c_contact=0 c_texelLight=0 c_horizonAO=0 c_temporal=0 c_projectiles=0 c_solidPots=0 c_fireFlames=0 c_solidPlants=0 c_puffs=0"},
         // Only what costs little: no shadows, reflections, bounce, depth or corner shading.
         {"Performance", "c_canvas=1 c_bounce=0 c_shadows=0 c_wet=0 c_shafts=0 c_mirror=0 c_occlusion=0 c_dust=0 c_embers=0 c_focus=0 c_depthMap=0 c_mist=0"},
         // Everything but the two costliest effects.

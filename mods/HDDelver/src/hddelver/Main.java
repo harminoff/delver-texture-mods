@@ -272,7 +272,7 @@ public final class Main implements Runnable {
                 Prof.mark("smokePuffs.tick");
                 pieces.tick(GameManager.renderer.loadedLevel, tuned("c_pieces", 1f) > 0.5f, tuned("c_burst", 1f) > 0.5f);
                 Prof.mark("pieces.tick");
-                monsterModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidMonsters", 0f) > 0.5f, Math.max(0.25f, tuned("c_monsterDepth", 1.5f)));
+                monsterModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidMonsters", 0f) > 0.5f, Math.max(0.25f, tuned("c_monsterDepth", 1.5f)), tuned("c_cubeBurst", 1f) > 0.5f);
                 Prof.mark("monsterModels.tick");
                 if (hd) {
                     tileFields.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position);
@@ -2543,6 +2543,15 @@ public final class Main implements Runnable {
     private final SmokePuffs smokePuffs = new SmokePuffs();
     private final Pieces pieces = new Pieces();
     private final MonsterModels monsterModels = new MonsterModels();
+
+    {
+        pieces.leaveTo = monster -> monsterModels.bursts(monster);
+    }
+
+    /** For the dev tools: every solid figure bursts into its blocks (in the test room, where nothing dies). */
+    void burstFigures() {
+        if (GameManager.renderer != null) monsterModels.burstAll(GameManager.renderer.loadedLevel);
+    }
 
     /** For the dev tools: how many broken-off bits are solid just now. */
     String piecesReport() {

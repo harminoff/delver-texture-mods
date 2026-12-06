@@ -39,6 +39,9 @@ final class MonsterModels {
     private static final class Made {
         Mesh mesh;
         String name, texture;
+        Voxels.Picture picture;
+        /** How thick the figure is at each pixel, in pixels. */
+        float[] thick;
     }
 
     private static final class Swap {
@@ -49,8 +52,14 @@ final class MonsterModels {
         /** Where in its sway it is, 0 to 1, fixed for each. */
         final float phase = (float) Math.random();
         boolean in;
+        /** How it was last drawn solid, for its burst: the model, its turn, the middle of its cell and a pixel's size. */
+        Made last;
+        float lastTurn, lastX, lastY, lastHeight, lastPixel;
+        boolean burst;
     }
 
+    private final CubeBursts cubes = new CubeBursts();
+    private boolean bursting;
     private final Map<String, Made> made = new HashMap<String, Made>();
     private final Map<Entity, Swap> about = new HashMap<Entity, Swap>();
     private final java.util.Set<Entity> seen = java.util.Collections.newSetFromMap(new HashMap<Entity, Boolean>());
@@ -63,9 +72,11 @@ final class MonsterModels {
     private static final float SWAY = 1.6f;
 
     /** Called once a frame with the game's own pictures back in place: finds the monsters about. */
-    void tick(Level now, boolean on, float depth) {
+    void tick(Level now, boolean on, float depth, boolean burstsOn) {
         if (failed || now == null) return;
+        bursting = on && burstsOn;
         try {
+            if (bursting) burstTheDead(now);
             int store = Voxels.storeGeneration();
             if (now != level || store != storeSeen || depth != depthMade) {
                 // Only a new depth leaves the old models to be freed here; a new store has freed them already.
@@ -108,6 +119,68 @@ final class MonsterModels {
         }
     }
 
+    /**
+     * Whether this monster, dying, bursts into its blocks here (so the mod's other burst leaves it be): it
+     * was drawn solid, and bursts are on.
+     */
+    boolean bursts(Monster monster) {
+        if (!bursting) return false;
+        Swap swap = about.get(monster);
+        return swap != null && swap.last != null;
+    }
+
+    /** The monsters drawn solid that have died since last time burst into their blocks; their bodies are hidden. */
+    private void burstTheDead(Level now) {
+        for (Map.Entry<Entity, Swap> each : about.entrySet()) {
+            Entity entity = each.getKey();
+            Swap swap = each.getValue();
+            if (swap.burst || swap.last == null || !(entity instanceof Monster)) continue;
+            Monster monster = (Monster) entity;
+            if (monster.isActive || monster.hp > 0) continue;
+            burst(now, monster, swap);
+            // The body the game leaves (playing the death) goes as a body broken apart does (Corpse.gib).
+            Array<Entity> list = now.entities;
+            for (int i = 0; list != null && i < list.size; i++) {
+                Entity body = list.get(i);
+                if (body instanceof com.interrupt.dungeoneer.entities.Corpse && !body.hidden
+                        && Math.abs(body.x - monster.x) < 0.3f && Math.abs(body.y - monster.y) < 0.3f) {
+                    body.hidden = true;
+                    body.isSolid = false;
+                    body.isDynamic = false;
+                }
+            }
+        }
+    }
+
+    private void burst(Level now, Entity monster, Swap swap) {
+        swap.burst = true;
+        CubeBursts.Start start = new CubeBursts.Start();
+        start.picture = swap.last.picture;
+        start.thick = swap.last.thick;
+        start.texture = swap.last.texture;
+        start.x = swap.lastX;
+        start.y = swap.lastY;
+        start.height = swap.lastHeight;
+        start.pixel = swap.lastPixel;
+        // The model's across direction, from how it was turned (as Pieces finds a heading from it).
+        double turn = Math.toRadians(swap.lastTurn);
+        start.rightX = (float) Math.cos(turn);
+        start.rightY = (float) -Math.sin(turn);
+        start.speedX = monster.xa * 60f;
+        start.speedY = monster.ya * 60f;
+        cubes.burst(now, start);
+    }
+
+    /** For the dev tools, in the test room: every figure drawn solid bursts, and is hidden. */
+    void burstAll(Level now) {
+        for (Map.Entry<Entity, Swap> each : about.entrySet()) {
+            Swap swap = each.getValue();
+            if (swap.last == null || swap.burst) continue;
+            burst(now, each.getKey(), swap);
+            each.getKey().hidden = true;
+        }
+    }
+
     /** In the mod's test room (which has no monsters, its level standing still) its figures stand in for them. */
     private static final boolean TEST_ROOM = System.getenv("HDDELVER_ROOM") != null;
 
@@ -140,6 +213,7 @@ final class MonsterModels {
      * its edges show in turn (0 is still).
      */
     void drawStarts(boolean on, float turn, boolean rightAhead, float wobble) {
+        if (!failed) cubes.drawStarts(level, Math.min(Gdx.graphics.getDeltaTime(), 0.1f));
         if (failed || !on) return;
         if (Voxels.storeGeneration() != storeSeen) {
             about.clear();
@@ -187,6 +261,12 @@ final class MonsterModels {
                 float pace = SWAY * (0.85f + 0.3f * swap.phase);
                 float sway = wobble * (float) Math.sin(clock * pace + swap.phase * 6.2832f);
                 swap.mesh.rotZ = swap.heading + swap.lean + (rightAhead ? turn : -turn) + sway;
+                swap.last = model;
+                swap.lastTurn = swap.mesh.rotZ;
+                swap.lastX = monster.x;
+                swap.lastY = monster.y;
+                swap.lastHeight = monster.z + sprite.drawOffset.z - sprite.atlas.y_offset;
+                swap.lastPixel = sprite.atlas.scale * monster.scale / model.picture.size;
                 swap.mesh.update();
             }
             if (!announced && !about.isEmpty()) {
@@ -237,6 +317,8 @@ final class MonsterModels {
                     model.mesh = mesh;
                     model.name = "hd-monster/" + key;
                     model.texture = textureName;
+                    model.picture = picture;
+                    model.thick = Voxels.thickness(picture, 1.5f * per, 1f * per, 5);
                     Voxels.remember(model.name, mesh);
                 }
             }
