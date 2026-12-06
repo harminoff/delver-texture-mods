@@ -1,0 +1,226 @@
+package hddelver;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.Mesh;
+import com.badlogic.gdx.graphics.PerspectiveCamera;
+import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.utils.Array;
+import com.interrupt.dungeoneer.Art;
+import com.interrupt.dungeoneer.GameManager;
+import com.interrupt.dungeoneer.entities.Entity;
+import com.interrupt.dungeoneer.entities.Monster;
+import com.interrupt.dungeoneer.game.Level;
+import com.interrupt.dungeoneer.gfx.TextureAtlas;
+import com.interrupt.dungeoneer.gfx.drawables.Drawable;
+import com.interrupt.dungeoneer.gfx.drawables.DrawableSprite;
+
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+
+/**
+ * Monsters as solid figures, as the held weapon is: each picture of a monster (each step of its walk, its
+ * attack, its death) made into a model, every solid pixel a block. Not a flat slab: the blocks run further
+ * back and forth the deeper they lie inside the figure's outline, so it is rounded, thin at its edges and
+ * full in the middle. It stands turned to the eye, as its picture does, but follows the eye a little late
+ * and leans the way it walks, so its sides and body show; torches light it as they light other models.
+ *
+ * Nothing of it is ever saved with a game: as with ItemModels, the models are only put in while a frame is
+ * drawn (drawStarts) and the game's pictures put back before the game next runs (drawEnds).
+ */
+final class MonsterModels {
+    /** How fast a figure turns to follow the eye: the part of the way it turns in a second. */
+    private static final float FOLLOW = 7f;
+    /** How far a figure leans the way it walks, in degrees, at a walk. */
+    private static final float LEAN = 22f;
+
+    private static final class Made {
+        Mesh mesh;
+        String name, texture;
+    }
+
+    private static final class Swap {
+        MonsterMesh mesh;
+        Drawable drawable;
+        int tex = -1;
+        float heading = Float.NaN, lean;
+        boolean in;
+    }
+
+    private final Map<String, Made> made = new HashMap<String, Made>();
+    private final Map<Monster, Swap> about = new HashMap<Monster, Swap>();
+    private final java.util.Set<Monster> seen = java.util.Collections.newSetFromMap(new HashMap<Monster, Boolean>());
+    private Level level;
+    private int storeSeen = -1, age;
+    private float depthMade = -1f;
+    private boolean failed, announced;
+
+    /** Called once a frame with the game's own pictures back in place: finds the monsters about. */
+    void tick(Level now, boolean on, float depth) {
+        if (failed || now == null) return;
+        try {
+            int store = Voxels.storeGeneration();
+            if (now != level || store != storeSeen || depth != depthMade) {
+                // Only a new depth leaves the old models to be freed here; a new store has freed them already.
+                if (store == storeSeen && depth != depthMade) {
+                    for (Made old : made.values()) if (old != null) old.mesh.dispose();
+                }
+                storeSeen = store;
+                level = now;
+                depthMade = depth;
+                made.clear();
+                about.clear();
+                age = 0;
+            }
+            if (!on) {
+                about.clear();
+                return;
+            }
+            if (age-- <= 0) {
+                age = 20;
+                seen.clear();
+                take(now.entities);
+                take(now.non_collidable_entities);
+                about.keySet().retainAll(seen);
+            }
+        } catch (Throwable problem) {
+            failed = true;
+            System.out.println("[Delver HD] monsters stay flat: " + problem);
+        }
+    }
+
+    private void take(Array<Entity> list) {
+        if (list == null) return;
+        for (int i = 0; i < list.size; i++) {
+            Entity entity = list.get(i);
+            if (!(entity instanceof Monster)) continue;
+            Monster monster = (Monster) entity;
+            repair(monster);
+            seen.add(monster);
+            if (!about.containsKey(monster)) about.put(monster, new Swap());
+        }
+    }
+
+    /** Should a save ever have caught a monster with its model in, it is given its picture back. */
+    private static void repair(Monster monster) {
+        if (monster.drawable instanceof MonsterMesh) {
+            monster.drawable = null;
+            monster.updateDrawable();
+        }
+    }
+
+    /** Only plain pictures are made solid: not see-through ones (ghosts), glowing ones, or ones turned flat. */
+    private static boolean suits(Monster monster) {
+        if (!monster.isActive || monster.hidden || monster.fullbrite) return false;
+        if (!(monster.drawable instanceof DrawableSprite)) return false;
+        DrawableSprite sprite = (DrawableSprite) monster.drawable;
+        if (!sprite.billboard || sprite.atlas == null || sprite.fullbrite) return false;
+        if (sprite.blendMode != Entity.BlendMode.OPAQUE) return false;
+        return monster.color == null || monster.color.a >= 0.99f;
+    }
+
+    /** Called as a frame starts to be drawn: puts the models in. */
+    void drawStarts(boolean on) {
+        if (failed || !on) return;
+        if (Voxels.storeGeneration() != storeSeen) {
+            about.clear();
+            return;
+        }
+        PerspectiveCamera camera = GameManager.renderer != null ? GameManager.renderer.camera : null;
+        if (camera == null) return;
+        try {
+            float passed = Math.min(Gdx.graphics.getDeltaTime(), 0.1f);
+            for (Iterator<Map.Entry<Monster, Swap>> each = about.entrySet().iterator(); each.hasNext(); ) {
+                Map.Entry<Monster, Swap> entry = each.next();
+                Monster monster = entry.getKey();
+                Swap swap = entry.getValue();
+                if (swap.in || !suits(monster)) continue;
+                DrawableSprite sprite = (DrawableSprite) monster.drawable;
+                Made model = modelFor(sprite.atlas, monster.tex);
+                if (model == null) continue;
+                if (swap.mesh == null) swap.mesh = new MonsterMesh(model.name, model.texture);
+                swap.mesh.meshFile = model.name;
+                swap.mesh.textureFile = model.texture;
+                swap.mesh.loadedMesh = model.mesh;
+                swap.mesh.bbox = model.mesh.calculateBoundingBox();
+                swap.tex = monster.tex;
+
+                // Turned to the eye, as the picture stands, a little late; leaning the way it walks.
+                float lookX = monster.x - camera.position.x, lookAlong = monster.y - camera.position.z;
+                float length = (float) Math.sqrt(lookX * lookX + lookAlong * lookAlong);
+                if (length < 0.0001f) continue;
+                float rightX = -lookAlong / length, rightAlong = lookX / length;
+                float facing = (float) Math.toDegrees(Math.atan2(-rightAlong, rightX));
+                if (Float.isNaN(swap.heading)) swap.heading = facing;
+                float behind = ((facing - swap.heading) % 360f + 540f) % 360f - 180f;
+                swap.heading += behind * Math.min(1f, FOLLOW * passed);
+                float sideways = monster.xa * rightX + monster.ya * rightAlong;
+                float leanWanted = Math.max(-1f, Math.min(1f, sideways / 0.02f)) * LEAN;
+                swap.lean += (leanWanted - swap.lean) * Math.min(1f, 4f * passed);
+
+                swap.drawable = monster.drawable;
+                monster.drawable = swap.mesh;
+                swap.in = true;
+                swap.mesh.update(monster);
+                swap.mesh.drawOffset.set(sprite.drawOffset);
+                swap.mesh.rotZ = swap.heading + swap.lean;
+                swap.mesh.update();
+            }
+            if (!announced && !about.isEmpty()) {
+                announced = true;
+                System.out.println("[Delver HD] monsters are solid");
+            }
+        } catch (Throwable problem) {
+            failed = true;
+            drawEnds();
+            System.out.println("[Delver HD] monsters stay flat: " + problem);
+        }
+    }
+
+    /** Called before the game runs again (and so before it can save): puts the pictures back. */
+    void drawEnds() {
+        for (Map.Entry<Monster, Swap> each : about.entrySet()) {
+            Swap swap = each.getValue();
+            if (!swap.in) continue;
+            Monster monster = each.getKey();
+            if (monster.drawable == swap.mesh) monster.drawable = swap.drawable;
+            swap.in = false;
+        }
+    }
+
+    /** A picture of a monster made solid and rounded, standing as the game stands the picture. */
+    private Made modelFor(TextureAtlas atlas, int tex) {
+        if (atlas.filename == null || atlas.filename.isEmpty()) return null;
+        String key = atlas.name + "/" + tex;
+        if (made.containsKey(key)) return made.get(key);
+        Made model = null;
+        Pixmap sheet = Art.loadPixmap(atlas.filename);
+        try {
+            Voxels.Picture picture = Voxels.read(sheet, atlas.columns, tex);
+            if (picture != null) {
+                String textureName = "hd-monster/" + key;
+                Voxels.ensureTexture(picture, textureName);
+                // The game stands the middle of the picture's cell at the monster's height less the sheet's
+                // offset; a model's origin is half a tile below the monster's height (as for items lying about).
+                float unit = atlas.scale;
+                float middleUp = 0.5f - atlas.y_offset;
+                // Thickness in pixels of a 32-pixel picture, scaled to the picture's own: 1.5 at the outline,
+                // growing by 1 a pixel inward, to 5.5 in the middle; all times the chosen depth.
+                float per = picture.size / 32f * depthMade;
+                Mesh mesh = Voxels.meshRounded(picture, unit, picture.size * 0.5f, picture.size * 0.5f + middleUp * picture.size / unit,
+                        1.5f * per, 1f * per, 5);
+                if (mesh != null) {
+                    model = new Made();
+                    model.mesh = mesh;
+                    model.name = "hd-monster/" + key;
+                    model.texture = textureName;
+                    Voxels.remember(model.name, mesh);
+                }
+            }
+        } finally {
+            sheet.dispose();
+        }
+        made.put(key, model);
+        return model;
+    }
+}

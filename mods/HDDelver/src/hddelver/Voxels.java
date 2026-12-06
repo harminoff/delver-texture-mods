@@ -175,6 +175,69 @@ final class Voxels {
     }
 
     /**
+     * A picture made solid and rounded, as a figure is: each pixel runs back and forth from the picture's
+     * plane the further the deeper it lies inside the shape, so the outline is thin (edge pixels deep) and
+     * the middle full (edge + grow for each pixel further in, up to steps of them). Seen from in front it is
+     * the picture; turned, it has a body. Sizes and origin as in mesh.
+     */
+    static Mesh meshRounded(Picture picture, float unit, float originX, float originY, float edge, float grow, int steps) {
+        int size = picture.size;
+        // How far each solid pixel is from the nearest see-through one (or the cell's edge), counting diagonals.
+        int[] inside = new int[size * size];
+        java.util.ArrayDeque<Integer> queue = new java.util.ArrayDeque<Integer>();
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                if (!solid(picture, x, y)) continue;
+                boolean rim = false;
+                for (int dy = -1; dy <= 1 && !rim; dy++) for (int dx = -1; dx <= 1; dx++) if (!solid(picture, x + dx, y + dy)) rim = true;
+                inside[y * size + x] = rim ? 1 : 0;
+                if (rim) queue.add(y * size + x);
+            }
+        }
+        while (!queue.isEmpty()) {
+            int at = queue.poll(), x = at % size, y = at / size;
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    int nx = x + dx, ny = y + dy;
+                    if (!solid(picture, nx, ny) || inside[ny * size + nx] != 0) continue;
+                    inside[ny * size + nx] = inside[at] + 1;
+                    queue.add(ny * size + nx);
+                }
+            }
+        }
+        float[] half = new float[size * size];
+        float pixel = unit / size;
+        for (int i = 0; i < half.length; i++) {
+            if (inside[i] > 0) half[i] = pixel * 0.5f * (edge + grow * (Math.min(inside[i], steps) - 1));
+        }
+        FloatArray vertices = new FloatArray();
+        ShortArray indices = new ShortArray();
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                if (!solid(picture, x, y)) continue;
+                float a0 = (x - originX) * pixel, a1 = a0 + pixel;
+                float y0 = (originY - y - 1) * pixel, y1 = y0 + pixel;
+                float u = (x + 0.5f) / size, v = (y + 0.5f) / size;
+                float h = half[y * size + x];
+                // A side shows where the picture ends, or where the pixel beside it is thinner.
+                TorchModels.box(vertices, indices, 0, a0, a1, y0, y1, -h, h, u, v,
+                        thinner(picture, half, x - 1, y, h), thinner(picture, half, x + 1, y, h),
+                        thinner(picture, half, x, y - 1, h), thinner(picture, half, x, y + 1, h));
+            }
+        }
+        if (vertices.size == 0 || vertices.size / 8 > 32000) return null;
+        Mesh mesh = new Mesh(true, vertices.size / 8, indices.size,
+                VertexAttribute.Position(), VertexAttribute.Normal(), VertexAttribute.TexCoords(0));
+        mesh.setVertices(vertices.toArray());
+        mesh.setIndices(indices.toArray());
+        return mesh;
+    }
+
+    private static boolean thinner(Picture picture, float[] half, int x, int y, float than) {
+        return !solid(picture, x, y) || half[y * picture.size + x] < than - 0.00001f;
+    }
+
+    /**
      * Turns a model made from a picture (in the picture's plane) so that the long way of what is drawn in it
      * runs across: an arrow drawn corner to corner, as item pictures are, then lies straight. The long way is
      * found from the spread of the solid pixels; of its two ends, the one towards the picture's right stays

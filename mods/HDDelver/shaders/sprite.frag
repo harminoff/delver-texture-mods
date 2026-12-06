@@ -70,12 +70,11 @@ const float c_backlight = 0.0;   // how strong the backlight is; 0 is off
 const float c_cel = 0.0;         // 1 is cel shaded; 0 is off
 // More looks to try. Paper cut-out: a hand-cut paper margin round the figure. Card standee: the same,
 // with the card's thickness showing. Pop: richer colour and more contrast. Comic dots: shade drawn as
-// printed halftone dots. Solid blocks: the picture pushed out into blocks, one to a pixel, their sides showing.
+// printed halftone dots.
 const float c_paper = 0.0;       // 1 is a paper cut-out; 0 is off
 const float c_standee = 0.0;     // 1 is a card standee; 0 is off
 const float c_pop = 0.0;         // how much richer the colour and contrast are; 0 is off
 const float c_halftone = 0.0;    // how much shade is drawn as comic dots; 0 is off
-const float c_blocks = 0.0;      // 1 is solid blocks; 0 is off
 
 // The light, with the colour and contrast chosen above.
 // How light past full brightness is rolled off: unchanged up to 0.8, then easing towards 1.
@@ -151,17 +150,6 @@ float alphaNear(vec2 at, vec2 offset) {
     return texture2D(u_texture, there / sheet).a;
 }
 
-// This picture's own pixel a few pixels away, see-through past the edge of its cell.
-vec4 texelNear(vec2 at, vec2 offset) {
-    if (u_tex_width <= 0.0 || u_tex_height <= 0.0) return texture2D(u_texture, at);
-    vec2 sheet = vec2(1.0 / u_tex_width, 1.0 / u_tex_height);
-    vec2 cellSize = u_sprite_columns > 0 ? vec2(sheet.x / float(u_sprite_columns)) : sheet;
-    vec2 texel = at * sheet;
-    vec2 there = texel + offset;
-    if (any(notEqual(floor(there / cellSize), floor(texel / cellSize)))) return vec4(0.0);
-    return texture2D(u_texture, there / sheet);
-}
-
 vec2 sheetPlace(vec2 at) {
     return u_tex_width > 0.0 && u_tex_height > 0.0 ? at / vec2(u_tex_width, u_tex_height) : at * 16.0;
 }
@@ -208,19 +196,6 @@ float paperReach(vec2 place, float unit) {
 vec4 pastOutline(vec2 at) {
     float unit = pictureUnit();
     vec2 place = sheetPlace(at);
-    if (c_blocks > 0.0) {
-        // A side of a block: the picture seen a little from its right, so its blocks' sides show to the
-        // right of and above it, darker, the nearest layer in front.
-        for (int k = 1; k <= 5; k++) {
-            vec2 back = vec2(-1.0, 0.5) * float(k) * 0.5 * unit;
-            vec4 front = texelNear(at, back);
-            if (front.a > 0.5) {
-                vec2 inBlock = fract((place + back) / unit);
-                float seam = min(min(inBlock.x, 1.0 - inBlock.x), min(inBlock.y, 1.0 - inBlock.y)) < 0.08 ? 0.8 : 1.0;
-                return vec4(front.rgb * 0.45 * seam, 1.0);
-            }
-        }
-    }
     if (c_paper > 0.0 || c_standee > 0.0) {
         float reach = paperReach(place, unit);
         if (solidWithin(at, vec2(0.0), reach)) {
@@ -247,15 +222,11 @@ float height(vec2 at) {
 }
 
 void main() {
-    vec4 texel = c_blocks > 0.0 ? texture2D(u_texture, v_texCoords) : spriteAt(v_texCoords);
+    vec4 texel = spriteAt(v_texCoords);
     if (c_pop > 0.0) {
         float grey = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
         vec3 rich = mix(vec3(grey), texel.rgb, 1.0 + 0.45 * c_pop);
         texel.rgb = clamp((rich - 0.45) * (1.0 + 0.2 * c_pop) + 0.45, 0.0, 1.0);
-    }
-    if (c_blocks > 0.0 && texel.a > 0.5) {
-        vec2 inBlock = fract(sheetPlace(v_texCoords) / pictureUnit());
-        if (min(min(inBlock.x, 1.0 - inBlock.x), min(inBlock.y, 1.0 - inBlock.y)) < 0.06) texel.rgb *= 0.82;
     }
     if ((c_paper > 0.0 || c_standee > 0.0) && texel.a > 0.5) texel.rgb *= 0.96 + 0.08 * hash(floor(sheetPlace(v_texCoords) / pictureUnit() * 3.0));
     vec3 baked = v_color.rgb;
@@ -274,7 +245,7 @@ void main() {
     }
     vec4 color = vec4(graded(baked), v_color.a) * texel;
     if (color.a < 0.01) {
-        vec4 past = (c_cel > 0.0 || c_paper > 0.0 || c_standee > 0.0 || c_blocks > 0.0) ? pastOutline(v_texCoords) : vec4(0.0);
+        vec4 past = (c_cel > 0.0 || c_paper > 0.0 || c_standee > 0.0) ? pastOutline(v_texCoords) : vec4(0.0);
         if (past.a > 1.5) {
             gl_FragColor = mix(u_FogColor, vec4(past.rgb, 1.0), v_fogFactor);
             return;

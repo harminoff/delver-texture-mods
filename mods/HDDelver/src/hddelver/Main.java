@@ -181,6 +181,7 @@ public final class Main implements Runnable {
             grassModels.drawEnds();
             smokePuffs.drawEnds();
             pieces.drawEnds();
+            monsterModels.drawEnds();
             Prof.mark(where + "drawEnds");
         } catch (Throwable problem) {
             System.out.println("[Delver HD] putting drawings back: " + problem);
@@ -271,6 +272,8 @@ public final class Main implements Runnable {
                 Prof.mark("smokePuffs.tick");
                 pieces.tick(GameManager.renderer.loadedLevel, tuned("c_pieces", 1f) > 0.5f, tuned("c_burst", 1f) > 0.5f);
                 Prof.mark("pieces.tick");
+                monsterModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidMonsters", 0f) > 0.5f, Math.max(0.25f, tuned("c_monsterDepth", 1f)));
+                Prof.mark("monsterModels.tick");
                 if (hd) {
                     tileFields.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position);
                     Prof.mark("tileFields.tick");
@@ -783,6 +786,8 @@ public final class Main implements Runnable {
             Prof.mark("world:smokePuffs.drawStarts");
             pieces.drawStarts(tuned("c_pieces", 1f) > 0.5f);
             Prof.mark("world:pieces.drawStarts");
+            monsterModels.drawStarts(tuned("c_solidMonsters", 0f) > 0.5f);
+            Prof.mark("world:monsterModels.drawStarts");
         }
         addLavaLights();
         Prof.mark("world:addLavaLights");
@@ -2537,6 +2542,7 @@ public final class Main implements Runnable {
     private final GrassModels grassModels = new GrassModels();
     private final SmokePuffs smokePuffs = new SmokePuffs();
     private final Pieces pieces = new Pieces();
+    private final MonsterModels monsterModels = new MonsterModels();
 
     /** For the dev tools: how many broken-off bits are solid just now. */
     String piecesReport() {
