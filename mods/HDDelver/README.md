@@ -19,7 +19,9 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
 - **Depth in surfaces** (parallax). Where a texture's maps say how deep each texel lies (the shine sheet's
   alpha: 255 at the surface, less further in), it is drawn with that depth: bricks stand proud of their mortar
   and cobbles bulge, shifting a little as you move, and torches and moving lights cast short shadows across
-  them, from the bricks onto the mortar. Needs the code half and maps (`c_depthMap`, `c_depthShadow`).
+  them, from the bricks onto the mortar. Each pixel of the texture stands out as a small block with a solid
+  top and solid sides, in its own colour and a little darker towards the foot, however close you get. Needs the
+  code half and maps (`c_depthMap`, `c_depthShadow`).
 - **Shine.** A highlight from each moving light that slides across a surface as you walk. Bright surfaces such
   as gold shine most.
 - **Up and down.** Floors are lit a little more than ceilings.
