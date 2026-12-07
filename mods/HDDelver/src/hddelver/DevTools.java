@@ -461,6 +461,7 @@ final class DevTools {
         };
         if (path.equals("/spawn")) return new Job(ask) {
             // A monster of this level's kind (or one named) at a place, held still unless asked: for pictures.
+            // burn=1 sets it alight.
             boolean step(DevTools tools) {
                 Level level = Game.GetLevel();
                 if (level == null) {
@@ -478,6 +479,7 @@ final class DevTools {
                 made.y = f("y", 0);
                 made.z = has("z") ? f("z", 0) : floorAt(made.x, made.y, Float.NaN) + 0.5f;
                 level.SpawnEntity(made);
+                if (has("burn")) made.addStatusEffect(new com.interrupt.dungeoneer.statuseffects.BurningEffect());
                 json("{\"spawned\":" + quote(made.name) + "}");
                 return true;
             }

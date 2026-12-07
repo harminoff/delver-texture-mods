@@ -233,6 +233,11 @@ final class TestRoom {
         low.tex = low.texAnimStart = 32;
         low.texAnimEnd = 39;
         level.entities.add(low);
+        // Puffs of fire as the dungeon's torches send up, held at different ages, and one with no torch by it.
+        level.static_entities.add(new StillFire(2.57f, 1.18f, 0.5f, 0.35f));
+        level.static_entities.add(new StillFire(8.43f, 1.2f, 0.6f, 0.5f));
+        level.static_entities.add(new StillFire(1.2f, 6.57f, 0.6f, 0.75f));
+        level.static_entities.add(new StillFire(13.3f, 3.3f, 0.1f, 0.3f));
         level.entities.add(new Light(15.5f, 11.0f, 1.0f, new Color(0.45f, 0.65f, 1.0f, 1f), 8f));
         // An arch set against the north wall beside its torch, for the shadow it throws up the wall.
         com.interrupt.dungeoneer.entities.Model arch = new com.interrupt.dungeoneer.entities.Model("meshes/arch.obj");
@@ -480,6 +485,20 @@ final class TestRoom {
             checkCollision = false;
             lifetime = 50f * left + 1f;
             starttime = 50f;
+            initialized = true;
+        }
+
+        @Override
+        public void tick(Level level, float delta) {
+        }
+    }
+
+    /** One of the game's puffs of fire, held still at an age (0 new, 1 gone). */
+    private static final class StillFire extends com.interrupt.dungeoneer.entities.Particle {
+        StillFire(float x, float y, float z, float age) {
+            super(x, y, z, 0f, 0f, 0f, 64 + (int) (age * 6f), new Color(1f, 0.957f, 0.957f, 1f), true);
+            starttime = 25f;
+            lifetime = 25f * (1f - age);
             initialized = true;
         }
 

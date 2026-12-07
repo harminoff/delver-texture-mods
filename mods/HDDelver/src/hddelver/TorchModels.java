@@ -154,12 +154,8 @@ final class TorchModels {
             Torch torch = each.getKey();
             Placed placed = each.getValue();
             if (!torch.isActive) continue;
-            DrawableMesh mesh = placed.mesh;
-            float lean = placed.leaning ? (float) Math.toRadians(LEAN) : 0f;
-            float up = (float) Math.cos(lean) * placed.model.stickTop, out_ = (float) Math.sin(lean) * placed.model.stickTop;
-            float x = torch.x + mesh.drawOffset.x + placed.awayX * out_;
-            float y = torch.y + mesh.drawOffset.y + placed.awayY * out_;
-            float height = torch.z + torch.yOffset - 0.5f + mesh.drawOffset.z + up;
+            tip(torch, placed);
+            float x = tip.x, height = tip.y, y = tip.z;
             float distance = eye.dst(x, height, y);
             if (distance > reach) continue;
             int slot = count < most ? count++ : -1;
@@ -183,6 +179,41 @@ final class TorchModels {
             beat[slot * 2 + 1] = (torch.x * 12.9f + torch.y * 78.2f) % 100f;
         }
         return count;
+    }
+
+    private final Vector3 tip = new Vector3();
+
+    /** Where the top of a torch's stick is (across, up, along), into tip. */
+    private void tip(Torch torch, Placed placed) {
+        DrawableMesh mesh = placed.mesh;
+        float lean = placed.leaning ? (float) Math.toRadians(LEAN) : 0f;
+        float up = (float) Math.cos(lean) * placed.model.stickTop, out = (float) Math.sin(lean) * placed.model.stickTop;
+        tip.set(torch.x + mesh.drawOffset.x + placed.awayX * out, torch.z + torch.yOffset - 0.5f + mesh.drawOffset.z + up,
+                torch.y + mesh.drawOffset.y + placed.awayY * out);
+    }
+
+    /**
+     * The solid torch a puff of fire at x, y, z was sent up from, if any: the top of its stick (across, up,
+     * along), the size of its flame, and where the game has the torch (across, along), into out.
+     */
+    boolean tipNear(float x, float y, float z, float[] out) {
+        float nearest = 0.2f * 0.2f;
+        boolean found = false;
+        for (Map.Entry<Torch, Placed> each : torches.entrySet()) {
+            Torch torch = each.getKey();
+            float dx = x - torch.x, dy = y - torch.y, dz = z - torch.z;
+            if (!torch.isActive || dx * dx + dy * dy > nearest || dz < -0.2f || dz > 1.2f) continue;
+            nearest = dx * dx + dy * dy;
+            tip(torch, each.getValue());
+            out[0] = tip.x;
+            out[1] = tip.y;
+            out[2] = tip.z;
+            out[3] = each.getValue().model.flameSize;
+            out[4] = torch.x;
+            out[5] = torch.y;
+            found = true;
+        }
+        return found;
     }
 
     private void take(Array<Entity> list) {

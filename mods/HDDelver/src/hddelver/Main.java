@@ -178,6 +178,7 @@ public final class Main implements Runnable {
             projectileModels.drawEnds();
             roundModels.drawEnds();
             fireFlames.drawEnds();
+            looseFlames.drawEnds();
             grassModels.drawEnds();
             smokePuffs.drawEnds();
             pieces.drawEnds();
@@ -782,6 +783,8 @@ public final class Main implements Runnable {
             Prof.mark("world:roundModels.drawStarts");
             fireFlames.drawStarts(tuned("c_fireFlames", 1f) > 0f && tuned("c_torchFlames", 1f) > 0f);
             Prof.mark("world:fireFlames.drawStarts");
+            looseFlames.drawStarts(GameManager.renderer.loadedLevel, tuned("c_torchFlames", 1f) > 0f && tuned("c_solidTorches", 1f) > 0.5f);
+            Prof.mark("world:looseFlames.drawStarts");
             grassModels.drawStarts(tuned("c_solidPlants", 1f) > 0.5f, GlRenderer.time);
             Prof.mark("world:grassModels.drawStarts");
             smokePuffs.drawStarts(tuned("c_puffs", 1f) > 0.5f);
@@ -2505,12 +2508,12 @@ public final class Main implements Runnable {
     private final Vector3 figureWork = new Vector3();
     private float itemWide;
     private boolean figuresFailed;
-    /** How many flames the filter is told of: torches' first, then fires' (three tongues to a fire). */
+    /** How many flames the filter is told of: torches' first, then fires' (three tongues to a fire), then puffs of fire. */
     private static final int FLAMES = 16;
     private final float[] flameWorld = new float[FLAMES * 4];
     private final float[] flameSeen = new float[FLAMES * 4];
     private final float[] flameBeat = new float[FLAMES * 2];
-    /** Each flame's colour: 0 a fire's, 1 blue, 2 green (Doom's blue and green torches). */
+    /** Each flame's colour: 0 a fire's (to 0.4 as a loose one cools), 1 blue, 2 green (Doom's blue and green torches). */
     private final float[] flameKind = new float[FLAMES];
 
     /** The tops of the nearest solid torches' sticks, as the eye sees them, for the filter's living flames. */
@@ -2520,6 +2523,7 @@ public final class Main implements Runnable {
         count = fireFlames.flames(flameWorld, flameBeat, count, camera.position, 14f, GameManager.renderer.loadedLevel, GlRenderer.time);
         java.util.Arrays.fill(flameKind, 0f);
         count = doomFlames.flames(flameWorld, flameBeat, flameKind, count, camera.position, 14f, GlRenderer.time);
+        count = looseFlames.flames(flameWorld, flameBeat, flameKind, count, camera.position, 14f, tuned("c_looseFlames", 1f), torchModels);
         for (int i = 0; i < count; i++) {
             flameWorld[i * 4 + 3] = underCeiling(flameWorld[i * 4], flameWorld[i * 4 + 1], flameWorld[i * 4 + 2], flameWorld[i * 4 + 3]);
             figureWork.set(flameWorld[i * 4], flameWorld[i * 4 + 1], flameWorld[i * 4 + 2]).sub(camera.position);
@@ -2538,19 +2542,25 @@ public final class Main implements Runnable {
     }
 
     /** A flame's size, made less where the ceiling over its foot would cut its top off flat. */
-    private static float underCeiling(float x, float height, float y, float size) {
-        com.interrupt.dungeoneer.game.Level level = GameManager.renderer.loadedLevel;
-        com.interrupt.dungeoneer.tiles.Tile tile = level == null ? null : level.getTileOrNull((int) Math.floor(x), (int) Math.floor(y));
-        if (tile == null || tile.blockMotion || tile.skyCeiling()) return size;
-        float room = tile.getCeilHeight(x, y) - height;
+    static float underCeiling(float x, float height, float y, float size) {
+        float room = roomAbove(x, height, y);
         // It flickers up to nearly half as tall again. One whose foot is in the ceiling is left as it is.
         return room > 0f ? Math.min(size, Math.max(room / 1.3f, 0.12f)) : size;
+    }
+
+    /** How far the ceiling is above a place: less than 0 in it, and without end under the sky or where there is none. */
+    static float roomAbove(float x, float height, float y) {
+        com.interrupt.dungeoneer.game.Level level = GameManager.renderer.loadedLevel;
+        com.interrupt.dungeoneer.tiles.Tile tile = level == null ? null : level.getTileOrNull((int) Math.floor(x), (int) Math.floor(y));
+        if (tile == null || tile.blockMotion || tile.skyCeiling()) return Float.POSITIVE_INFINITY;
+        return tile.getCeilHeight(x, y) - height;
     }
 
     private final TorchModels torchModels = new TorchModels();
     private final ProjectileModels projectileModels = new ProjectileModels();
     private final RoundModels roundModels = new RoundModels();
     private final FireFlames fireFlames = new FireFlames();
+    private final LooseFlames looseFlames = new LooseFlames();
     private final DoomFlames doomFlames = new DoomFlames();
     {
         roundModels.useDoomNames(doomFlames);

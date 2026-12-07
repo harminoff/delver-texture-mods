@@ -304,12 +304,19 @@ vec3 flameLight(float x, float y, vec2 beats, float kind, float soft) {
     float tall = 1.0 + 0.45 * beat + 0.04 * sin(clock * 15.7 + 2.0);
     float h = y / tall;
     float width = 0.3 * pow(clamp(1.0 - h, 0.0, 1.0), 0.75) * smoothstep(-0.25, 0.12, h);
+    // A loose flame, torn off a torch: a soft drop of fire, round below, which cools as it rises (no white
+    // heart, deeper in colour) and is gone.
+    float cooled = kind < 0.5 ? kind * 2.5 : 0.0;
+    if (cooled > 0.0) {
+        width = 0.26 * pow(clamp(1.0 - h, 0.0, 1.0), 0.9) * sqrt(clamp((h + 0.25) * 1.8, 0.0, 1.0));
+        soft = max(soft, 0.35);
+    }
     float body = (1.0 - smoothstep(width * 0.55 * (1.0 - 0.8 * soft), width + 0.02 + 0.2 * soft, across)) * smoothstep(-0.25, -0.1 + 0.2 * soft, h)
                * (1.0 - smoothstep(0.85 - 0.5 * soft, 1.0 + 0.2 * soft, h));
     float heart = (1.0 - smoothstep(0.0, width * 0.6 + 0.001, across)) * (1.0 - smoothstep(0.1, 0.6, h))
                 * smoothstep(-0.2, 0.05, h) * max(1.0 - 2.2 * soft, 0.0);
-    vec3 fire = mix(vec3(1.0, 0.62, 0.16), vec3(0.9, 0.22, 0.03), smoothstep(0.2, 0.75, h));
-    fire = mix(fire, vec3(1.0, 0.93, 0.72), heart);
+    vec3 fire = mix(vec3(1.0, 0.62, 0.16), vec3(0.9, 0.22, 0.03), smoothstep(0.2, 0.75, h + 0.7 * cooled));
+    fire = mix(fire, vec3(1.0, 0.93, 0.72), heart * max(1.0 - 2.0 * cooled, 0.0));
     float halo = exp(-(x * x * 3.0 + (y - 0.35) * (y - 0.35) * 2.0)) * 0.22 * (1.0 + 0.4 * beat);
     vec3 glow = vec3(1.0, 0.45, 0.12);
     // Blue and green flames: the same flame with its colours turned round, white at the heart.
@@ -318,7 +325,7 @@ vec3 flameLight(float x, float y, vec2 beats, float kind, float soft) {
         glow = kind < 1.5 ? vec3(0.2, 0.45, 1.0) : vec3(0.3, 1.0, 0.25);
     }
     // Turned down, a flame burns cooler, deeper in colour, rather than going grey at its heart.
-    vec3 light = fire * body * 1.3 + glow * halo;
+    vec3 light = (fire * body * 1.3 + glow * halo) * (1.0 - cooled * cooled);
     float most = max(light.r, max(light.g, light.b));
     return light * pow(max(light / max(most, 0.001), 0.001), vec3(1.2 * max(1.0 - c_torchFlames, 0.0))) * c_torchFlames;
 }

@@ -147,7 +147,7 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   get the living flames torches have: a cluster of tongues rooted on the floor, a tall one and two smaller
   beside it, licking and flickering each in its own time, as big as the fire is now, so it dies down as it
   burns out. Its picture alone is hidden while the frame is drawn; its light, halo, embers and sound stay
-  the game's. The filter now draws up to 16 flames, torches first (`c_fireFlames`, needs the code half and
+  the game's. The filter now draws up to 16 flames, torches first and loose licks of flame last (`c_fireFlames`, needs the code half and
   `c_torchFlames`; 0 leaves the picture).
 - **Round pots.** Pots, urns and spider eggs (the game's breakables drawn as a flat picture turned to the
   eye; its barrels and crates are models already) are made round: the picture's outline, row by row, is
@@ -248,6 +248,10 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   the flame in the picture (sparks painted loose above that don't count), and smaller under a low ceiling, so
   its top isn't cut off. `c_torchFlames` is how bright it burns, with its glow and its reflections: lower is dimmer
   and a deeper orange, and 0 keeps the picture's few flame pixels.
+  Every second or two the game sends up a puff of fire from a dungeon or cave torch: a small flat red picture, which
+  stood beside the solid torch's flame. Instead a lick of living flame tears off the top of the torch's own, rises,
+  cools to red and is gone. The puffs off anything burning are drawn the same way where the game has them
+  (`c_looseFlames` is how big they are, 0 none; needs the code half, `c_solidTorches` and `c_torchFlames`).
 - **The game's halos.** Delver lays a round glow with a hard edge round each torch and lamp (only with its own
   Shadows option on). They are hidden as the mod comes; `c_gameHalos` 1 brings them back. Hiding them leaves the game's Shadows option as it is; the small glow
   pictures on the lights stay (needs the code half).
@@ -416,7 +420,7 @@ Every strength is a named number at the top of its file:
 
 | File | Numbers |
 |---|---|
-| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs`, `c_pieces`, `c_burst`, `c_wallChips`, `c_fireMirror` (also in `water.frag`; keep them the same), `c_drips`, `c_canvas`, `c_hdr` (both read by the code half), `c_upscale`, `c_upSharp`, `c_hdrGlow`, `c_hdrBright`, `c_flameGlow`, `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_place`, `c_night`, `c_lift`, `c_colourAid`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_taa` (read by the code half), `c_taaBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_mapMirror` (also in `water.frag`; keep them the same), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
+| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs`, `c_pieces`, `c_burst`, `c_wallChips`, `c_fireMirror` (also in `water.frag`; keep them the same), `c_drips`, `c_canvas`, `c_hdr` (both read by the code half), `c_upscale`, `c_upSharp`, `c_hdrGlow`, `c_hdrBright`, `c_flameGlow`, `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_place`, `c_night`, `c_lift`, `c_colourAid`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_taa` (read by the code half), `c_taaBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_looseFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_mapMirror` (also in `water.frag`; keep them the same), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
 | `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_flameSize`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. In `main.frag` alone: `c_spread`, `c_mapShade` (both also in `sprite.frag`; keep them the same), `c_damp`, `c_waterLight`, `c_soot`, `c_worn`. |
 | `shaders/sprite-fullbrite.frag` | `c_flames`, `c_hdrBright` (also in `main.frag`, `main-transparent.frag`, `water.frag` and `post_filter_hd.frag`; keep them the same) |
 | `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |
