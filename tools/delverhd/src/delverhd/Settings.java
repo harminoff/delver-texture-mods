@@ -164,16 +164,16 @@ final class Settings {
         add("Monsters and items", "Solid torches", "c_solidTorches", 0, 1, true, "Torches are small solid models made from their picture, leaning out from the wall, instead of flat cards; 0 is the game's flat ones.", FILTER);
         add("Monsters and items", "Brightness of torch flames", "c_torchFlames", 0, 1.5, true, "How bright the living flames on torches and fires burn. Lower is dimmer and a deeper orange, higher is white-hot; 0 goes back to the few flame pixels in the game's picture. Torches need Solid torches (in Things) on.", new String[] {FILTER, WATER});
         add("Monsters and items", "Licks of flame off torches", "c_looseFlames", 0, 2, true, "How big the small flames are that tear off the top of a torch every second or two and rise; also those off anything burning. 0 is none. Needs Solid torches (in Things) on.", FILTER);
-        add("Monsters and items", "Light from the side", "c_side", 0, 1.5, true, "Brighter towards a torch, darker away from it.", SPRITE);
+        add("Monsters and items", "Light from the side", "c_side", 0, 1.5, true, "Monsters and items are brighter towards a torch, darker away from it. Solid monsters too.", SPRITE);
         add("Monsters and items", "Soft smoke and dust", "c_soft", 0, 0.5, true, "See-through pictures fade where they meet walls and floors.", SPRITE);
         add("Monsters and items", "Swaying flame pictures", "c_flames", 0, 2, false, "Flames still drawn as pictures (fires where Living fires is off, burning monsters) sway and lick upward.", "shaders/sprite-fullbrite.frag");
-        add("Monsters and items", "Rim light", "c_rim", 0, 1.5, true, "A lit outline when a torch is behind a figure.", SPRITE);
-        add("Monsters and items", "Backlight", "c_backlight", 0, 1.5, true, "A look to try: a strong bright rim on the side of a figure away from the light, its body darker, so it stands out from the room as a lit silhouette. Works with cel shading too. 0 is off.", SPRITE);
-        add("Monsters and items", "Cel shading", "c_cel", 0, 1, true, "A look to try: monsters and items lit in three flat bands with hard edges, the shadow cool, with a dark ink line round them, like a cartoon. Works with the backlight too.", SPRITE);
-        add("Monsters and items", "Paper cut-out", "c_paper", 0, 1, true, "A look to try: monsters and items stand in a hand-cut paper margin, like cut-outs, the paper lit as they are.", SPRITE);
-        add("Monsters and items", "Card standee", "c_standee", 0, 1, true, "A look to try: a paper cut-out on card, the card's thickness showing to one side.", SPRITE);
-        add("Monsters and items", "Pop", "c_pop", 0, 1.5, true, "A look to try: richer colour and more contrast in monsters and items, so they stand out from the stone. 0 is off.", SPRITE);
-        add("Monsters and items", "Comic dots", "c_halftone", 0, 1, true, "A look to try: the shade on monsters and items drawn as printed dots, as in a comic; the dots show on the side away from a torch. Good with cel shading. 0 is off.", SPRITE);
+        add("Monsters and items", "Rim light", "c_rim", 0, 1.5, true, "A lit outline when a torch is behind a monster or item. Solid monsters too.", SPRITE);
+        add("Monsters and items", "Backlight", "c_backlight", 0, 1.5, true, "A look to try, on enemies only: a strong bright rim on the side away from the light, the body darker, so an enemy stands out from the room as a lit silhouette. Works with cel shading too. 0 is off.", SPRITE);
+        add("Monsters and items", "Cel shading", "c_cel", 0, 1, true, "A look to try, on enemies only: they are lit in three flat bands with hard edges, the shadow cool, with a dark ink line round them, like a cartoon. Works with the backlight too.", SPRITE);
+        add("Monsters and items", "Paper cut-out", "c_paper", 0, 1, true, "A look to try, on enemies only: they stand in a hand-cut paper margin, like cut-outs, the paper lit as they are. A solid monster stands out of the sheet.", SPRITE);
+        add("Monsters and items", "Card standee", "c_standee", 0, 1, true, "A look to try, on enemies only: a paper cut-out on card, the card's thickness showing to one side. A solid monster becomes a real piece of card, as thick as Solid monster depth says.", SPRITE);
+        add("Monsters and items", "Pop", "c_pop", 0, 1.5, true, "A look to try, on enemies only: richer colour and more contrast, so they stand out from the stone. 0 is off.", SPRITE);
+        add("Monsters and items", "Comic dots", "c_halftone", 0, 1, true, "A look to try, on enemies only: the shade on them drawn as printed dots, as in a comic; the dots show on the side away from a torch. Good with cel shading. 0 is off.", SPRITE);
         add("Monsters and items", "Solid monsters", "c_solidMonsters", 0, 1, true, "A look to try: monsters are solid figures built from their own pictures, as the held weapon is, rounded (thin at the outline, full in the middle). They turn to face you a little late and lean as they walk, so their sides show, and torches light them as solid things. 0 is the game's flat pictures.", FILTER);
         add("Monsters and items", "Solid monster turn", "c_monsterTurn", 0, 45, true, "How far solid monsters stand turned from facing you, in degrees, so one side of them always shows; 0 faces them straight at you.", FILTER);
         add("Monsters and items", "Solid monsters: right side ahead", "c_monsterRight", 0, 1, true, "Solid monsters stand turned with their right side towards you; off, their left side (in most pictures the weapon arm).", FILTER);
@@ -387,12 +387,10 @@ final class Settings {
             "c_shimmer=0 c_flicker=0 c_motion=0 c_focus=0 c_waves=0.008 c_drips=0 c_embers=0.5 c_dust=0.8"},
         {"Solid", "Monsters are solid, sway as they step and burst into blocks; shots knock more off the walls.",
             "c_solidMonsters=1 c_monsterTurn=12 c_monsterWobble=14 c_swaySteps=1 c_cubeBurst=1 c_wallChips=2 c_pop=0.35 c_rim=1"},
-        // Ink lines and dots are drawn round flat pictures only, so items lie flat here.
-        {"Comic", "Monsters and items in ink lines, flat shade and printed dots, in strong colour.",
-            "c_cel=1 c_halftone=0.6 c_pop=0.9 c_colour=1.35 c_film=0.35 c_clarity=0.45 c_focus=0 c_dust=0 c_mist=0 c_haze=0.01 c_night=0 c_solidItems=0 c_corners=0.15 c_wallChips=2"},
-        // The paper's margin is drawn round flat pictures only, too.
-        {"Papercraft", "Monsters, items and plants are paper cut-outs standing on card.",
-            "c_standee=1 c_pop=0.4 c_solidItems=0 c_solidPlants=0 c_solidPots=0 c_focus=1 c_film=0.5 c_lightColour=0.7 c_mist=0 c_dust=0.6 c_corners=0.4 c_night=0.1 c_place=0.2 c_relief=0.09"},
+        {"Comic", "Monsters in ink lines, flat shade and printed dots, in strong colour.",
+            "c_cel=1 c_halftone=0.6 c_pop=0.9 c_colour=1.35 c_film=0.35 c_clarity=0.45 c_focus=0 c_dust=0 c_mist=0 c_haze=0.01 c_night=0 c_corners=0.15 c_wallChips=2"},
+        {"Papercraft", "Monsters are paper cut-outs standing on card.",
+            "c_standee=1 c_pop=0.4 c_focus=1 c_film=0.5 c_lightColour=0.7 c_mist=0 c_dust=0.6 c_corners=0.4 c_night=0.1 c_place=0.2 c_relief=0.09"},
         {"Noir", "Nearly black and white: hard shadows, with figures edged in light.",
             "c_backlight=1.1 c_colour=0.5 c_lightColour=0.15 c_lightContrast=1.5 c_shadows=1 c_occlusion=4.5 c_mapShade=0.9 c_spread=0.1 c_corners=0.6 c_film=1 c_place=0 c_night=0 c_mist=0.22 c_haze=0.03 c_shafts=1 c_torchFacing=1 c_glow=1"},
         {"Flooded", "Water at its best: bright reflections of fire and magic, wet stone, drips, rings and spray.",
