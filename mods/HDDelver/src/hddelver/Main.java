@@ -173,6 +173,7 @@ public final class Main implements Runnable {
     /** The game's own drawings go back in place of the mod's models: before anything can save the game. */
     void putDrawingsBack(String where) {
         try {
+            heldMirror.drawEnds(GameManager.renderer, solidFrame == Gdx.graphics.getFrameId());
             torchModels.drawEnds();
             itemModels.drawEnds();
             projectileModels.drawEnds();
@@ -3180,6 +3181,7 @@ public final class Main implements Runnable {
     }
 
     private boolean copyLacksWater, solidsFailed, solidsAnnounced;
+    private final HeldMirror heldMirror = new HeldMirror();
 
     /** Called just before the game starts drawing water: the room is copied, with the solid things in it. */
     void waterComes() {
@@ -3189,6 +3191,7 @@ public final class Main implements Runnable {
             copyLacksWater = true;
             if (tuned("water.frag", "c_mirror", 0.9f) <= 0f) return;
             if (!solidsFailed) solidsIntoCopy();
+            heldMirror.draw(GameManager.renderer, GameManager.renderer.loadedLevel, scene.width, scene.height);
             scene.soften(org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING));
         } catch (Throwable problem) {
             waterFailures++;
@@ -3465,6 +3468,7 @@ public final class Main implements Runnable {
         shader.setUniformi("u_scene", SceneCopy.COLOUR_UNIT);
         shader.setUniformi("u_sceneDepth", SceneCopy.DEPTH_UNIT);
         if (shader.hasUniform("u_sceneSoft")) shader.setUniformi("u_sceneSoft", SceneCopy.SOFT_UNIT);
+        heldMirror.give(shader, camera.position.y);
         shader.setUniformf("u_sceneOn", waterDebug);
         shader.setUniformf("u_canvas", (float) scene.width, (float) scene.height);
         shader.setUniformf("u_lens", camera.near, camera.far, tanX, tanY);

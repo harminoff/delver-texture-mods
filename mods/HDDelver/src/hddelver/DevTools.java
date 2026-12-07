@@ -306,7 +306,7 @@ final class DevTools {
         };
         if (path.equals("/give")) return new Job(ask) {
             boolean step(DevTools tools) {
-                json(tools.give(ask.get("name"), ask.get("also")));
+                json(tools.give(ask.get("name"), ask.get("also"), ask.get("off")));
                 return true;
             }
         };
@@ -786,23 +786,31 @@ final class DevTools {
 
     /** The items given by /give, taken back when the next is given so the bag never fills. */
     private final Array<com.interrupt.dungeoneer.entities.Item> given = new Array<com.interrupt.dungeoneer.entities.Item>();
+    private com.interrupt.dungeoneer.entities.Item givenOff;
 
     /**
      * Makes the item of that name (as the game names it in its item lists) and puts it in the player's
      * hand, taking back what was given before; "also" is another to put in the bag with it (arrows for a bow).
      */
-    private String give(String name, String also) {
+    private String give(String name, String also, String off) {
         Player player = Game.instance != null ? Game.instance.player : null;
         if (player == null) return "{\"error\":\"no player\"}";
         if (name == null) return "{\"error\":\"give needs a name\"}";
         for (int i = 0; i < given.size; i++) player.removeFromInventory(given.get(i));
         given.clear();
+        if (givenOff != null && player.equippedItems.get("OFFHAND") == givenOff) player.equippedItems.remove("OFFHAND");
+        givenOff = null;
         player.godMode = true;   // monsters about don't end the test
         com.interrupt.dungeoneer.entities.Item item = Game.GetItemManager().FindItem(name, com.interrupt.dungeoneer.entities.Item.ItemCondition.normal);
         if (item == null) return "{\"error\":" + quote("no item called " + name) + "}";
         if (also != null && !also.isEmpty()) {
             com.interrupt.dungeoneer.entities.Item extra = Game.GetItemManager().FindItem(also, com.interrupt.dungeoneer.entities.Item.ItemCondition.normal);
             if (extra != null && player.addToInventory(extra, false)) given.add(extra);
+        }
+        // And something for the other hand, when nothing is in it.
+        if (off != null && !off.isEmpty() && player.equippedItems.get("OFFHAND") == null) {
+            givenOff = Game.GetItemManager().FindItem(off, com.interrupt.dungeoneer.entities.Item.ItemCondition.normal);
+            if (givenOff != null) player.equippedItems.put("OFFHAND", givenOff);
         }
         // The hand's own place on the bar: free it first if the bar is full.
         if (!player.hasFreeInventorySpace() && player.inventory.size >= player.inventorySize) {

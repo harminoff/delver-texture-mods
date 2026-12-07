@@ -59,6 +59,9 @@ uniform sampler2D u_scene;
 uniform sampler2D u_sceneDepth;
 uniform sampler2D u_sceneSoft; // the picture again, a 256th of the size: blurred to broad patches of colour
 uniform float u_sceneOn;       // 0 off, 1 on; 2 and 3 show the reflection and the bed alone
+uniform sampler2D u_heldMirror; // what the player holds, upside down under the surface, as it is seen in the water
+uniform sampler2D u_heldDepth;
+uniform vec3 u_heldOn;         // 1 while there is something in that, the height of that water's tiles, and how far the eye is above it
 uniform vec2 u_canvas;
 uniform vec4 u_lens;           // near, far, and the tangent of half the view angle across and up
 uniform mat3 u_toView;         // turns a direction in the level into across, up, away from the eye
@@ -324,6 +327,9 @@ vec4 beyondScreen(vec2 last, vec3 from, vec3 along) {
 // How far the last ray mirrored() followed went before it met something; very far when it met nothing.
 float mirrorReach = 1000.0;
 
+// The same for what the player holds.
+float heldReach = 1000.0;
+
 // Where on the screen a place is, 0 to 1 each way, and whether it is on it at all.
 vec2 screenAt(vec3 at) {
   return at.xy / (at.z * u_lens.zw) * 0.5 + 0.5;
@@ -333,6 +339,29 @@ bool onScreen(vec3 at) {
   if (at.z < u_lens.x * 2.0) return false;
   vec2 on = screenAt(at);
   return on.x >= 0.0 && on.x <= 1.0 && on.y >= 0.0 && on.y <= 1.0;
+}
+
+// What the player holds, as it is mirrored at a point of the water. It is in a picture of its own, upside down, below
+// the surface where a still one would show it. Ripples bend the line of sight from the surface on, so first how far it
+// is from there to the thing: where that touches the water, its image does too, however rough the water is.
+vec4 heldMirrored(vec3 from, vec3 along) {
+  vec3 level = u_toView * vec3(0.0, 1.0, 0.0);
+  along -= 2.0 * dot(along, level) * level;
+  float reach = 0.15;
+  for (int i = 0; i < 4; i++) {
+    vec2 on = screenAt(from + along * reach);
+    float deep = texture2D(u_heldDepth, vec2(on.x, 1.0 - on.y)).r;
+    reach *= 0.5;
+    if (deep < 1.0) {
+      // Kept there as how far below the surface it is, over twice how far it is from the eye.
+      vec3 line = vec3((on * 2.0 - 1.0) * u_lens.zw, 1.0);
+      float down = max(-dot(line, level), 0.001);
+      reach = clamp(length(line) * u_heldOn.z * (1.0 / max(down - 2.0 * deep, 0.001) - 1.0 / down), 0.0, 1.0);
+    }
+  }
+  vec2 on = screenAt(from + along * reach);
+  heldReach = reach;
+  return texture2D(u_heldMirror, vec2(on.x, 1.0 - on.y));
 }
 
 // What is mirrored in the water at a point: a ray is sent off the surface and followed across the
@@ -1156,6 +1185,13 @@ void main() {
     if (c_mirror > 0.0 && c_falls > 0.0 && u_FallCount > 0.0) {
       vec4 fall = fallMirrored(here + level * 0.02, reflect(look, facing), mirror.a > 0.0 ? mirrorReach : 1000.0);
       mirror = vec4(mix(mirror.rgb, fall.rgb, fall.a), max(mirror.a, fall.a));
+    }
+    // What the player holds is drawn after the water too, and the water shows the underside of it.
+    if (c_mirror > 0.0 && u_heldOn.x > 0.5 && abs(v_position.y - u_heldOn.y) < 0.05) {
+      vec4 held = heldMirrored(here, reflect(look, facing));
+      held.rgb *= mix(vec3(1.0), mix(vec3(1.0), body * 2.0, 0.6), max(slime, blood));
+      mirror = vec4(mirror.rgb * (1.0 - held.a) + held.rgb, max(mirror.a, held.a));
+      if (held.a > 0.5) mirrorReach = min(mirrorReach, heldReach);
     }
     // A third more than glance: the HD filter used to mirror the room in the water a second time, as in a wet
     // floor, and water that stopped at its own reflection looked dull beside what it had been.

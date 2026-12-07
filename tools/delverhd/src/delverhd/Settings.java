@@ -126,7 +126,7 @@ final class Settings {
         add("Surfaces", "Highlights from torches", "c_torchShine", 0, 3, true, "Small bright highlights from fixed lights.", WORLD);
         add("Surfaces", "Highlights from moving lights", "c_shine", 0, 1.5, false, "Highlights from a torch you carry, fireballs and the like.", WORLD);
 
-        add("Water", "Reflections", "c_mirror", 0, 1.5, true, "Water mirrors what stands above it.", WATER);
+        add("Water", "Reflections", "c_mirror", 0, 1.5, true, "Water mirrors what stands above it, and what you hold while you are in it or beside it.", WATER);
         add("Water", "Mirroring past the screen", "c_offScreen", 0, 1, true, "Where what water would mirror is off the screen (looking down into it), the room stands in for it: from the level's map where it can (see below), or else the room at the screen's edge.", WATER);
         add("Water", "Reflections from the map", "c_mapMirror", 0, 1, true, "A reflection in water or a wet floor that leaves the screen is followed through the level's map to the wall or ceiling it meets, and drawn in that surface's colour and light, so it doesn't smear or fade at the edge. Needs level shadows (c_gridShadows) on. 0 goes back to guessing from the screen.", new String[] {WATER, "shaders/post_filter_hd.frag"});
         add("Water", "Fire in reflections", "c_fireMirror", 0, 2, true, "Torch flames, fires, and bolts and beams of magic show in water, ice and the wet floor beside water. Water breaks them up with its ripples. Higher is brighter, 0 leaves them out. Torches and fires show if they have living flames.", new String[] {WATER, FILTER});

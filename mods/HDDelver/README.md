@@ -99,6 +99,10 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   (torches, pots, items) are drawn into the water's copy of the room as well, up to 14 tiles off; a torch off the
   screen is mirrored as a plain stick in its own colours. Flat pictures (monsters, mostly) and plants are not mirrored;
   waterfalls and lava are left as they were.
+- **What you hold in the water.** Whatever is in either hand, solid or flat, is mirrored in the water you stand in or
+  beside, swings and all. The game draws the hands last, and the water shows the side of a thing that you can't see,
+  so it is drawn once more before the water is, upside down below the surface. The two meet where it touches the
+  water, which rolls. `c_mirror` sets how strongly it shows, as for the rest of the room.
 - **Water without seams.** A pool is one sheet, where four things drew lines across it from tile to tile. The water's
   picture is read so that each tile runs on into the next (a smooth read took in a little of the texture beside it on
   the sheet). A step of under 0.15 of a tile between two tiles of water is part of the surface, not a thin white fall;
