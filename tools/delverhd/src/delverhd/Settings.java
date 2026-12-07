@@ -26,10 +26,12 @@ final class Settings {
         final String[] files;
         final double low, high;
         final boolean needsLoader;
-        /** Where the app shows it: which tab, in what order (most telling first), and whether in Simple too. */
-        String tab;
+        /** Where the app shows it: which tab, under which heading, in what order, and whether in Simple too. */
+        String tab, part;
         int rank;
         boolean simple;
+        /** How much it changes the picture: 0 hardly at all, to 3 a lot. */
+        int effect = 2;
         /** On or off, nothing between: the mod only asks whether it is on. Shown as a switch. */
         boolean toggle;
 
@@ -65,13 +67,13 @@ final class Settings {
         add("Picture", "Colour", "c_colour", 0.5, 1.6, false, "1 leaves colour as the game has it.", FILTER);
         add("Picture", "Brighter darks", "c_lift", 0, 1, false, "Lifts the darkest half of the picture and leaves the light as it is: for a dim screen or tired eyes.", FILTER);
         add("Picture", "Colour-blind aid", "c_colourAid", 0, 3, false, "0 is off. 1 for red-weak eyes, 2 for green-weak, 3 for blue-weak: the differences those eyes miss are moved into colours they see.", FILTER);
-        add("Picture", "Size of the picture drawn", "c_canvas", 0, 2, true, "0 is the game's own size, often over twice the window's pixels: smoothest and slowest. 1 draws exactly the window's pixels, much quicker on a weak graphics card. Less is quicker still, drawn up to the window with FSR (below).", FILTER);
-        add("Picture", "FSR upscale", "c_upscale", 0, 1, true, "With the picture smaller than the window (size below 1): drawn up to the window with AMD's FidelityFX Super Resolution 1, which keeps edges clean and sharp, rather than simply stretched.", FILTER);
+        add("Picture", "Size of the picture drawn", "c_canvas", 0, 2, true, "0 is the game's own size, often over twice the window's pixels: smoothest and slowest. 1 draws exactly the window's pixels, much quicker on a weak graphics card. Less is quicker still, drawn up to the window with FSR.", FILTER);
+        add("Picture", "FSR upscale", "c_upscale", 0, 1, true, "A picture smaller than the window is drawn up to the window with AMD's FidelityFX Super Resolution 1, which keeps edges clean and sharp, rather than simply stretched.", FILTER);
         add("Picture", "FSR sharpening", "c_upSharp", 0, 2, true, "How much FSR sharpens the picture it has drawn up. 0 not at all.", FILTER);
         add("Picture", "Light brighter than full", "c_hdr", 0, 1, true, "Flames, lava and bright light are kept brighter than a lit wall in the picture the game draws, and toned down to the screen at the end, so they glow by how bright they really are. Off cuts light off at full, as the game does.", FILTER);
-        add("Picture", "Glow from very bright light", "c_hdrGlow", 0, 2, false, "With light brighter than full on: how much more the brightest things glow. 0 glows no more than a full white.", FILTER);
-        add("Picture", "Brightness of glowing things", "c_hdrBright", 1, 4, true, "With light brighter than full on: how many times brighter than their pictures lava, flames and other things giving light are drawn, so they outshine the stone they light. 1 leaves them as bright as their pictures.", GLOWING);
-        add("Picture", "Glow round torches and fires", "c_flameGlow", 0, 3, true, "The soft light spilling into the air round each flame. Turn it down if torches dazzle; 0 leaves the bare flame. Needs Light brighter than full (in Picture) on, and grows and shrinks with Glow round bright things.", FILTER);
+        add("Picture", "Glow from very bright light", "c_hdrGlow", 0, 2, false, "How much more the brightest things glow. 0 glows no more than a full white.", FILTER);
+        add("Picture", "Brightness of glowing things", "c_hdrBright", 1, 4, true, "How many times brighter than their pictures lava, flames and other things giving light are drawn, so they outshine the stone they light. 1 leaves them as bright as their pictures.", GLOWING);
+        add("Picture", "Glow round torches and fires", "c_flameGlow", 0, 3, true, "The soft light spilling into the air round each flame. Turn it down if torches dazzle; 0 leaves the bare flame. It grows and shrinks with Glow round bright things.", FILTER);
         add("Picture", "Tone of the place", "c_place", 0, 1.5, true, "Each place's shade leans to the colour of its own fog: red in the dungeon, green in the caves, violet among the undead.", FILTER);
         add("Picture", "Eyes in the dark", "c_night", 0, 1, false, "Where there is little light about you, the darkest parts of the picture lose their colour and lean blue.", FILTER);
         add("Picture", "Depth of field", "c_focus", 0, 1, true, "Things well beyond what you look at go soft.", FILTER);
@@ -116,10 +118,10 @@ final class Settings {
         add("Surfaces", "Light by texture pixel", "c_texelLight", 0, 1, true, "Each pixel of a wall or floor texture is lit as one, so light and its edges fall in the art's own blocky steps and don't crawl across it as you move.", MAIN);
         add("Surfaces", "Light from above", "c_upLight", 0, 0.3, false, "Floors a little brighter than walls, ceilings a little darker.", WORLD);
         add("Surfaces", "Relief", "c_relief", 0, 0.15, false, "How deep the light and dark of a texture are taken to be.", WORLD);
-        add("Surfaces", "Relief from a pack's own maps", "c_mapRelief", 0, 6, true, "For texture packs converted with normal maps.", WORLD);
+        add("Surfaces", "Relief from texture maps", "c_mapRelief", 0, 6, true, "How strongly the light catches the fine relief in texture maps.", WORLD);
         add("Surfaces", "Depth in surfaces", "c_depthMap", 0, 0.3, true, "Textures with maps are drawn with real depth: bricks stand proud of mortar.", WORLD);
-        add("Surfaces", "Shadows in surfaces", "c_depthShadow", 0, 1, true, "With depth, raised parts of a texture shade the parts beside them from torches.", WORLD);
-        add("Surfaces", "Glow from a pack's own maps", "c_mapGlow", 0, 2, true, "Parts a converted pack marks as giving light.", WORLD);
+        add("Surfaces", "Shadows in surfaces", "c_depthShadow", 0, 1, true, "Raised parts of a texture shade the parts beside them from torches.", WORLD);
+        add("Surfaces", "Glow from a pack's own maps", "c_mapGlow", 0, 2, true, "Parts of a converted pack's textures that it marks as giving light. Delver's own have none.", WORLD);
         add("Surfaces", "Relief from torches", "c_torchRelief", 0, 5, true, "How strongly stone catches torchlight on the side facing it.", WORLD);
         add("Surfaces", "Shade facing away from torches", "c_torchFacing", 0, 1, true, "Surfaces turned away from every torch are darker.", WORLD);
         add("Surfaces", "Pool of light near torches", "c_torchGlow", 0, 0.6, true, "Extra light close to a torch, pixel by pixel.", WORLD);
@@ -127,8 +129,8 @@ final class Settings {
         add("Surfaces", "Highlights from moving lights", "c_shine", 0, 1.5, false, "Highlights from a torch you carry, fireballs and the like.", WORLD);
 
         add("Water", "Reflections", "c_mirror", 0, 1.5, true, "Water mirrors what stands above it, and what you hold while you are in it or beside it.", WATER);
-        add("Water", "Mirroring past the screen", "c_offScreen", 0, 1, true, "Where what water would mirror is off the screen (looking down into it), the room stands in for it: from the level's map where it can (see below), or else the room at the screen's edge.", WATER);
-        add("Water", "Reflections from the map", "c_mapMirror", 0, 1, true, "A reflection in water or a wet floor that leaves the screen is followed through the level's map to the wall or ceiling it meets, and drawn in that surface's colour and light, so it doesn't smear or fade at the edge. Needs level shadows (c_gridShadows) on. 0 goes back to guessing from the screen.", new String[] {WATER, "shaders/post_filter_hd.frag"});
+        add("Water", "Mirroring past the screen", "c_offScreen", 0, 1, true, "Where what water would mirror is off the screen (looking down into it), the room stands in for it: from the level's map where it can, or else the room at the screen's edge.", WATER);
+        add("Water", "Reflections from the map", "c_mapMirror", 0, 1, true, "A reflection in water or a wet floor that leaves the screen is followed through the level's map to the wall or ceiling it meets, and drawn in that surface's colour and light, so it doesn't smear or fade at the edge. 0 goes back to guessing from the screen.", new String[] {WATER, "shaders/post_filter_hd.frag"});
         add("Water", "Fire in reflections", "c_fireMirror", 0, 2, true, "Torch flames, fires, and bolts and beams of magic show in water, ice and the wet floor beside water. Water breaks them up with its ripples. Higher is brighter, 0 leaves them out. Torches and fires show if they have living flames.", new String[] {WATER, FILTER});
         add("Water", "Waves in reflections", "c_waves", 0, 0.04, true, "How much the swell disturbs reflections.", WATER);
         add("Water", "Light on the bed", "c_bedLight", 0, 1.2, true, "Rippling light under the surface.", WATER);
@@ -150,7 +152,7 @@ final class Settings {
         add("Water", "Light from lava", "c_lavaLight", 0, 2, true, "Lava lights the walls, floor and figures round it, pulsing with its seams.", FILTER);
         add("Water", "Glints", "c_glint", 0, 1.2, false, "Sparkle where ripples meet.", WATER);
 
-        add("Monsters and items", "Smooth monsters and items", "c_spriteSmooth", 0, 1, false, "Stepped outlines become clean slants and pixels meet smoothly; 0 is hard pixels.", SPRITE);
+        add("Monsters and items", "Smooth enemies and items", "c_spriteSmooth", 0, 1, false, "Stepped outlines become clean slants and pixels meet smoothly; 0 is hard pixels.", SPRITE);
         add("Monsters and items", "Solid plants", "c_solidPlants", 0, 1, true, "Grass, weeds and hanging plants near you are two crossed solid layers of their picture, the same from every side.", FILTER);
         add("Monsters and items", "Living fires", "c_fireFlames", 0, 1, true, "Burning monsters, fires, doors and crates alight, braziers, camp fires and you yourself when on fire get living flames, in place of the game's flat puffs. Hits with an enchanted weapon flare in its colour.", FILTER);
         add("Monsters and items", "Explosions are balls of fire", "c_blasts", 0, 1, true, "Bombs and fire wands go off in a ball of fire that flashes, swells, cools and turns to soot, round from every side; 0 is the game's flat picture.", FILTER);
@@ -159,48 +161,121 @@ final class Settings {
         add("Monsters and items", "Solid items", "c_solidItems", 0, 1, true, "Items lying about are small solid models made from their picture, turning slowly where they lie; 0 is flat pictures.", FILTER);
         add("Monsters and items", "Soft dust and smoke", "c_puffs", 0, 1, true, "Puffs of dust and smoke (where things land, are struck or burst) are lumpy balls of smoke, round from every side, that thin out where they meet a wall or the floor, in place of flat pictures.", FILTER);
         add("Monsters and items", "Solid broken bits", "c_pieces", 0, 1, true, "The bits that fly off a broken barrel, crate or pot, and the halves of a snapped arrow, are solid: they tumble as they fly and lie flat where they land. What a sword or an arrow knocks off the ground, a wall or a door is in its colours. 0 is flat pictures.", FILTER);
-        add("Monsters and items", "Vanishing monsters burst", "c_burst", 0, 1, true, "A monster the game gives no death, which would only vanish, bursts into chunks of its own picture; a ghost goes up in a drift of glowing motes. 0 leaves them vanishing.", FILTER);
+        add("Monsters and items", "Vanishing enemies burst", "c_burst", 0, 1, true, "An enemy the game gives no death, which would only vanish, bursts into chunks of its own picture; a ghost goes up in a drift of glowing motes. 0 leaves them vanishing.", FILTER);
         add("Monsters and items", "Solid held weapon", "c_solidHeld", 0, 1, true, "What you hold is a solid model posed as the game poses its picture, swings included; 0 is the flat picture.", FILTER);
         add("Monsters and items", "Solid torches", "c_solidTorches", 0, 1, true, "Torches are small solid models made from their picture, leaning out from the wall, instead of flat cards; 0 is the game's flat ones.", FILTER);
-        add("Monsters and items", "Brightness of torch flames", "c_torchFlames", 0, 1.5, true, "How bright the living flames on torches and fires burn. Lower is dimmer and a deeper orange, higher is white-hot; 0 goes back to the few flame pixels in the game's picture. Torches need Solid torches (in Things) on.", new String[] {FILTER, WATER});
-        add("Monsters and items", "Licks of flame off torches", "c_looseFlames", 0, 2, true, "How big the small flames are that tear off the top of a torch every second or two and rise; also those off anything burning. 0 is none. Needs Solid torches (in Things) on.", FILTER);
-        add("Monsters and items", "Light from the side", "c_side", 0, 1.5, true, "Monsters and items are brighter towards a torch, darker away from it. Solid monsters too.", SPRITE);
+        add("Monsters and items", "Brightness of torch flames", "c_torchFlames", 0, 1.5, true, "How bright the living flames on torches and fires burn. Lower is dimmer and a deeper orange, higher is white-hot; 0 goes back to the few flame pixels in the game's picture.", new String[] {FILTER, WATER});
+        add("Monsters and items", "Licks of flame off torches", "c_looseFlames", 0, 2, true, "How big the small flames are that tear off the top of a torch every second or two and rise; also those off anything burning. 0 is none.", FILTER);
+        add("Monsters and items", "Light from the side", "c_side", 0, 1.5, true, "Enemies and items are brighter towards a torch, darker away from it, solid ones too.", SPRITE);
         add("Monsters and items", "Soft smoke and dust", "c_soft", 0, 0.5, true, "See-through pictures fade where they meet walls and floors.", SPRITE);
         add("Monsters and items", "Swaying flame pictures", "c_flames", 0, 2, false, "Flames still drawn as pictures (fires where Living fires is off, burning monsters) sway and lick upward.", "shaders/sprite-fullbrite.frag");
-        add("Monsters and items", "Rim light", "c_rim", 0, 1.5, true, "A lit outline when a torch is behind a monster or item. Solid monsters too.", SPRITE);
+        add("Monsters and items", "Rim light", "c_rim", 0, 1.5, true, "A lit outline when a torch is behind an enemy or item, solid ones too.", SPRITE);
         add("Monsters and items", "Backlight", "c_backlight", 0, 1.5, true, "A look to try, on enemies only: a strong bright rim on the side away from the light, the body darker, so an enemy stands out from the room as a lit silhouette. Works with cel shading too. 0 is off.", SPRITE);
         add("Monsters and items", "Cel shading", "c_cel", 0, 1, true, "A look to try, on enemies only: they are lit in three flat bands with hard edges, the shadow cool, with a dark ink line round them, like a cartoon. Works with the backlight too.", SPRITE);
-        add("Monsters and items", "Paper cut-out", "c_paper", 0, 1, true, "A look to try, on enemies only: they stand in a hand-cut paper margin, like cut-outs, the paper lit as they are. A solid monster stands out of the sheet.", SPRITE);
-        add("Monsters and items", "Card standee", "c_standee", 0, 1, true, "A look to try, on enemies only: a paper cut-out on card, the card's thickness showing to one side. A solid monster becomes a real piece of card, as thick as Solid monster depth says.", SPRITE);
+        add("Monsters and items", "Paper cut-out", "c_paper", 0, 1, true, "A look to try, on enemies only: they stand in a hand-cut paper margin, like cut-outs, the paper lit as they are. A solid enemy stands out of the sheet.", SPRITE);
+        add("Monsters and items", "Card standee", "c_standee", 0, 1, true, "A look to try, on enemies only: a paper cut-out on card, the card's thickness showing to one side. A solid enemy becomes a real piece of card, as thick as Depth of their bodies says.", SPRITE);
         add("Monsters and items", "Pop", "c_pop", 0, 1.5, true, "A look to try, on enemies only: richer colour and more contrast, so they stand out from the stone. 0 is off.", SPRITE);
         add("Monsters and items", "Comic dots", "c_halftone", 0, 1, true, "A look to try, on enemies only: the shade on them drawn as printed dots, as in a comic; the dots show on the side away from a torch. Good with cel shading. 0 is off.", SPRITE);
-        add("Monsters and items", "Solid monsters", "c_solidMonsters", 0, 1, true, "Monsters are solid figures built from their own pictures, as the held weapon is, rounded (thin at the outline, full in the middle). They turn to face you a little late and lean as they walk, so their sides show, and torches light them as solid things. 0 is the game's flat pictures.", FILTER);
-        add("Monsters and items", "Solid monster turn", "c_monsterTurn", 0, 45, true, "How far solid monsters stand turned from facing you, in degrees, so one side of them always shows; 0 faces them straight at you.", FILTER);
-        add("Monsters and items", "Solid monsters: right side ahead", "c_monsterRight", 0, 1, true, "Solid monsters stand turned with their right side towards you; off, their left side (in most pictures the weapon arm).", FILTER);
-        add("Monsters and items", "Solid monster sway", "c_monsterWobble", 0, 30, true, "Solid monsters sway to either side and back, in degrees, so each of their edges shows in turn. Set the turn to 0 to have them face you and sway about that. 0 is still.", FILTER);
-        add("Monsters and items", "Solid monster sway speed", "c_swaySpeed", 0.25, 5, true, "How fast solid monsters sway: 1 is once each way in about four seconds, 2 twice as fast.", FILTER);
-        add("Monsters and items", "Solid monsters sway with their steps", "c_swaySteps", 0, 1, true, "Solid monsters sway in time with their walking steps, leaning one way on one step and the other way on the next, and stand still when they stop. The sway setting says how far. Off, they sway steadily by the sway speed.", FILTER);
-        add("Monsters and items", "Solid monsters burst into blocks", "c_cubeBurst", 0, 1, true, "A solid monster, as it dies, bursts into the blocks it is made of: they tumble out, bounce, lie on the floor a few seconds and shrink away. Its body is not left behind. Off, the game's own death plays.", FILTER);
+        add("Monsters and items", "Solid enemies", "c_solidMonsters", 0, 1, true, "Enemies are solid figures built from their own pictures, as the held weapon is, rounded (thin at the outline, full in the middle). They turn to face you a little late and lean as they walk, so their sides show, and torches light them as solid things. 0 is the game's flat pictures.", FILTER);
+        add("Monsters and items", "Turned to the side", "c_monsterTurn", 0, 45, true, "How far they stand turned from facing you, in degrees, so one side of them always shows; 0 faces them straight at you.", FILTER);
+        add("Monsters and items", "Right side ahead", "c_monsterRight", 0, 1, true, "They stand turned with their right side towards you; off, their left side (in most pictures the weapon arm).", FILTER);
+        add("Monsters and items", "How far they sway", "c_monsterWobble", 0, 30, true, "They sway to either side and back, in degrees, so each of their edges shows in turn. Set the turn to 0 to have them face you and sway about that. 0 is still.", FILTER);
+        add("Monsters and items", "Sway speed", "c_swaySpeed", 0.25, 5, true, "How fast they sway: 1 is once each way in about four seconds, 2 twice as fast.", FILTER);
+        add("Monsters and items", "Sway with their steps", "c_swaySteps", 0, 1, true, "They sway in time with their walking steps, leaning one way on one step and the other way on the next, and stand still when they stop. How far they sway is above. Off, they sway steadily by the sway speed.", FILTER);
+        add("Monsters and items", "Burst into blocks", "c_cubeBurst", 0, 1, true, "An enemy, as it dies, bursts into the blocks it is made of: they tumble out, bounce, lie on the floor a few seconds and shrink away. Its body is not left behind. Off, the game's own death plays.", FILTER);
         add("Monsters and items", "Chips off walls when hit", "c_wallChips", 0, 3, true, "Shots, magic bolts, bombs and arrows knock small blocks out of the wall, floor or ceiling they hit, in that surface's own colours. They bounce, lie a few seconds and shrink away; the wall itself is not changed. Higher throws more, 0 none.", FILTER);
-        add("Monsters and items", "Solid monster depth", "c_monsterDepth", 0.25, 2.5, true, "How deep solid monsters are: 1 is a rounded body, 2 twice as deep.", FILTER);
+        add("Monsters and items", "Depth of their bodies", "c_monsterDepth", 0.25, 2.5, true, "How deep they are: 1 is a rounded body, 2 twice as deep.", FILTER);
     }
 
     /**
-     * The app's tabs, most telling first, and what is in each in the order shown; a name marked * is shown in
-     * Simple as well as Expert. A setting left out of these goes at the end of the last tab, in Expert only.
+     * The app's tabs, each with its parts: a heading, then what is under it in the order shown. A name marked * is
+     * shown in Simple as well as Expert. A setting left out of these goes at the end of the last tab, in Expert
+     * only, and one that hardly changes the picture (EFFECT) goes under LITTLE at the end of its tab.
      */
-    static final String[] TABS = {"Lighting and shadows", "Things", "Water and lava", "Surfaces", "Air", "Picture"};
-    private static final String[] LAYOUT = {
-        "*c_torchFlames *c_looseFlames *c_flameGlow *c_torchGlow *c_shadows *c_occlusion *c_lightContrast *c_gridShadows *c_bounce *c_spread *c_mapShade *c_gameHalos c_lightColour c_torchFacing c_flicker"
-            + " c_highlights c_keepsLit c_flame c_contact c_gridModels c_horizonAO c_temporal c_texelLight",
-        "*c_solidTorches *c_solidItems *c_solidHeld *c_solidPlants *c_solidPots *c_projectiles *c_fireFlames *c_blasts *c_puffs c_pieces c_burst c_spriteSmooth"
-            + " c_side c_rim c_soft c_flames *c_backlight *c_cel *c_paper *c_standee *c_pop *c_halftone *c_wallChips *c_solidMonsters *c_cubeBurst c_monsterTurn c_monsterRight c_monsterWobble c_swaySteps c_swaySpeed c_monsterDepth",
-        "*c_mirror *c_fireMirror *c_lava *c_falls *c_lavaLight *c_ooze c_lavaScale c_lavaFlow c_lavaRelief c_bubbles c_rings c_drips c_shore c_lavaRim c_churn"
-            + " c_spray c_bedLight c_waterLight c_torchGlint c_waves c_offScreen c_mapMirror c_glint",
-        "*c_depthMap *c_torchRelief *c_wet *c_damp *c_soot c_worn c_mapRelief c_depthShadow c_relief c_texSmooth c_upLight c_torchShine c_shine c_mapGlow"
-            + " c_ice c_frost c_slide",
-        "*c_haze *c_dust *c_mist c_shafts c_shimmer c_embers",
-        "*c_glow *c_film *c_colour *c_focus *c_place *c_canvas c_upscale c_upSharp *c_hdr *c_taa c_hdrGlow c_hdrBright c_night c_lift c_colourAid c_clarity c_corners c_motion c_smooth",
+    private static final String[][] LAYOUT = {
+        {"Fire and torches",
+            "Torches: *c_torchFlames *c_solidTorches *c_flameGlow *c_looseFlames c_soot c_torchGlow c_flicker c_gameHalos",
+            "Fires and explosions: *c_fireFlames *c_blasts c_embers c_flames"},
+        {"Light",
+            "Strength and colour: *c_lightContrast *c_lightColour c_highlights c_texelLight",
+            "Where it reaches: *c_spread *c_bounce c_torchFacing c_upLight"},
+        {"Shadow",
+            "Shadows from torches: *c_shadows *c_gridShadows c_gridModels c_flame c_contact",
+            "Shade in corners and corridors: *c_occlusion *c_mapShade c_horizonAO c_keepsLit"},
+        {"Enemies",
+            "Solid bodies: *c_solidMonsters *c_monsterTurn c_monsterRight c_monsterDepth",
+            "Sway: *c_monsterWobble *c_swaySteps c_swaySpeed",
+            "Looks to try: *c_cel *c_paper *c_standee *c_halftone *c_backlight *c_pop",
+            "When they die: *c_cubeBurst c_burst",
+            "Light on enemies and items: c_rim c_side"},
+        {"Items and objects",
+            "Solid, not flat: *c_solidHeld *c_solidPlants *c_solidPots *c_projectiles *c_solidItems",
+            "Breaking and hitting: *c_wallChips *c_pieces *c_puffs c_soft"},
+        {"Water",
+            "Reflections: *c_mirror *c_fireMirror c_waves c_offScreen c_mapMirror",
+            "On and under the surface: *c_ooze c_shore c_bedLight c_glint c_torchGlint",
+            "Falls, drips and ripples: *c_falls *c_rings c_churn c_spray c_drips",
+            "Round the water: c_damp c_waterLight"},
+        {"Lava",
+            "Lava: *c_lava *c_lavaLight *c_lavaScale c_lavaRelief c_lavaFlow c_bubbles c_lavaRim"},
+        {"Walls and floors",
+            "Depth, from texture maps: *c_depthMap c_depthShadow c_mapRelief c_mapGlow",
+            "Relief and shine: *c_torchRelief c_relief c_shine c_torchShine c_wet",
+            "Wear: c_worn",
+            "In cold places: *c_ice c_frost c_slide"},
+        {"Air",
+            "Round torches and lava: *c_haze c_shafts c_shimmer",
+            "Everywhere: *c_mist c_dust"},
+        {"Colour and lens",
+            "Glow: *c_glow *c_hdr c_hdrGlow c_hdrBright",
+            "Colour: *c_colour *c_film *c_night *c_place *c_clarity",
+            "Lens: *c_corners c_motion *c_focus",
+            "Easier to see: *c_lift *c_colourAid"},
+        {"Sharpness and speed",
+            "Size of the picture: *c_canvas c_upscale c_upSharp",
+            "Edges: *c_taa c_smooth c_texSmooth c_spriteSmooth c_temporal"},
+    };
+    static final String[] TABS = new String[LAYOUT.length];
+    static final String LITTLE = "Little or no effect";
+
+    /** How much a setting changes the picture: its Setting.effect, in words. */
+    static final String[] EFFECTS = {"Hardly at all", "A little", "Clearly", "A lot"};
+    /**
+     * The settings by effect, in that order. Found by photographing each at its lowest and its highest from the same
+     * thirty-odd places, with the clock held, and comparing the two where each shows most. What happens only now and
+     * then, or only moves (explosions, deaths, chips, ripples, sway, sliding), was judged by watching it.
+     */
+    private static final String[] EFFECT = {
+        "c_hdrGlow c_contact c_shafts c_smooth c_highlights c_texSmooth c_texelLight c_spray c_spriteSmooth c_soft c_flames",
+        "c_focus c_temporal c_flame c_keepsLit c_gameHalos c_dust c_flicker c_embers c_taa c_wet c_damp c_torchGlow c_mapMirror "
+            + "c_bedLight c_waterLight c_drips c_torchGlint c_churn c_glint c_side",
+        "c_clarity c_canvas c_upscale c_upSharp c_hdr c_hdrBright c_flameGlow c_place c_motion c_horizonAO c_gridShadows "
+            + "c_gridModels c_mapShade c_haze c_shimmer c_mist c_ice c_slide c_frost c_soot c_worn c_upLight c_relief c_mapRelief "
+            + "c_mapGlow c_torchRelief c_torchFacing c_torchShine c_shine c_offScreen c_waves c_lavaFlow c_lavaRelief c_bubbles c_ooze "
+            + "c_rings c_falls c_shore c_lavaRim c_solidItems c_puffs c_pieces c_burst c_solidTorches c_looseFlames c_rim c_backlight "
+            + "c_pop c_halftone c_monsterTurn c_monsterRight c_monsterWobble c_swaySpeed c_swaySteps c_wallChips c_monsterDepth",
+        "c_glow c_film c_colour c_lift c_colourAid c_night c_corners c_occlusion c_shadows c_bounce c_spread c_lightColour "
+            + "c_lightContrast c_depthMap c_depthShadow c_mirror c_fireMirror c_lava c_lavaScale c_lavaLight c_solidPlants c_fireFlames "
+            + "c_blasts c_solidPots c_projectiles c_solidHeld c_torchFlames c_cel c_paper c_standee c_solidMonsters c_cubeBurst",
+    };
+
+    /**
+     * What a setting needs from others to do anything: "c_x" is on, "!c_x" off, "c_x<1" between 0 and 1,
+     * "a|b" either, "maps" texture maps, "pack" a converted pack. One whose need isn't met is dimmed, and says what it wants.
+     */
+    private static final String[] NEEDS = {
+        "c_torchFlames c_solidTorches|c_fireFlames", "c_looseFlames c_torchFlames c_solidTorches|c_fireFlames",
+        "c_flameGlow c_hdr c_torchFlames c_glow", "c_fireFlames c_torchFlames", "c_flames !c_fireFlames",
+        "c_highlights !c_hdr", "c_hdrGlow c_hdr c_glow", "c_hdrBright c_hdr",
+        "c_gridShadows c_shadows", "c_gridModels c_shadows c_gridShadows", "c_flame c_shadows", "c_contact c_shadows",
+        "c_keepsLit c_shadows|c_occlusion", "c_horizonAO c_occlusion", "c_temporal c_shadows|c_occlusion",
+        "c_monsterTurn c_solidMonsters", "c_monsterRight c_solidMonsters c_monsterTurn", "c_monsterDepth c_solidMonsters",
+        "c_monsterWobble c_solidMonsters", "c_swaySteps c_solidMonsters c_monsterWobble", "c_swaySpeed c_solidMonsters c_monsterWobble !c_swaySteps",
+        "c_cubeBurst c_solidMonsters", "c_fireMirror c_mirror|c_wet|c_damp", "c_waves c_mirror", "c_offScreen c_mirror",
+        "c_mapMirror c_gridShadows c_mirror|c_wet|c_damp",
+        "c_lavaScale c_lava", "c_lavaRelief c_lava", "c_lavaFlow c_lava", "c_bubbles c_lava",
+        "c_depthMap maps", "c_depthShadow maps c_depthMap", "c_mapRelief maps", "c_mapGlow pack",
+        "c_shafts c_haze", "c_upscale c_canvas<1", "c_upSharp c_canvas<1 c_upscale",
     };
 
     /** The settings the mod only switches on or off (at their highest, on; at their lowest, off). */
@@ -214,21 +289,69 @@ final class Settings {
             Setting setting = named(name);
             if (setting != null) setting.toggle = true;
         }
+        for (int e = 0; e < EFFECT.length; e++) {
+            for (String name : EFFECT[e].split(" ")) {
+                Setting setting = named(name);
+                if (setting != null) setting.effect = e;
+            }
+        }
         int rank = 0;
-        for (int t = 0; t < TABS.length; t++) {
-            for (String word : LAYOUT[t].trim().split("\\s+")) {
-                Setting setting = named(word.replace("*", ""));
-                if (setting == null) continue;
-                setting.tab = TABS[t];
-                setting.rank = rank++;
-                setting.simple = word.startsWith("*");
+        for (int t = 0; t < LAYOUT.length; t++) {
+            TABS[t] = LAYOUT[t][0];
+            for (int p = 1; p < LAYOUT[t].length; p++) {
+                int colon = LAYOUT[t][p].indexOf(": ");
+                for (String word : LAYOUT[t][p].substring(colon + 2).split(" ")) {
+                    Setting setting = named(word.replace("*", ""));
+                    if (setting == null) continue;
+                    setting.tab = TABS[t];
+                    setting.part = LAYOUT[t][p].substring(0, colon);
+                    setting.rank = rank++;
+                    setting.simple = word.startsWith("*");
+                }
             }
         }
         for (Setting setting : ALL) {
-            if (setting.tab != null) continue;
-            setting.tab = TABS[TABS.length - 1];
-            setting.rank = rank++;
+            if (setting.tab == null) {
+                setting.tab = TABS[TABS.length - 1];
+                setting.part = "Others";
+                setting.rank = rank++;
+            }
+            if (setting.effect > 0) continue;
+            setting.part = LITTLE;
+            setting.simple = false;
+            setting.rank += 1000;   // after the rest of its tab
         }
+    }
+
+    /** Why a setting can do nothing as the others stand, or null if it can do something. */
+    static String idle(Setting setting, Map<String, Double> values, boolean maps, boolean pack, boolean loader) {
+        if (setting.needsLoader && !loader) return "it needs the loader.";
+        for (String line : NEEDS) {
+            if (!line.startsWith(setting.name + " ")) continue;
+            for (String need : line.substring(setting.name.length() + 1).split(" ")) {
+                if (need.equals("maps")) {
+                    if (!maps) return "it needs texture maps, made on Texture packs.";
+                    continue;
+                }
+                if (need.equals("pack")) {
+                    if (!pack) return "it needs a converted texture pack.";
+                    continue;
+                }
+                boolean met = false;
+                String wants = "";
+                for (String one : need.split("\\|")) {
+                    boolean off = one.startsWith("!"), part = one.endsWith("<1");
+                    Setting other = named(one.replace("!", "").replace("<1", ""));
+                    Double value = values.get(other.name);
+                    boolean on = value == null || value > (other.toggle ? (other.low + other.high) * 0.5 : 0);
+                    met |= off ? !on : part ? on && (value == null || value < 1) : on;
+                    wants += (wants.isEmpty() ? "" : " or ") + other.label + (other.tab.equals(setting.tab) ? "" : " (in " + other.tab + ")")
+                            + (off ? " off" : part ? " between 0 and 1" : other.toggle ? " on" : " above 0");
+                }
+                if (!met) return "it needs " + wants + ".";
+            }
+        }
+        return null;
     }
 
     /** The settings of one tab, in the order shown. */

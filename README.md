@@ -154,10 +154,14 @@ packs, and the game found and set up on Setup.
   Other mods switched while the game runs wait for the restart, because only art is safe to change under a
   running game. Under the textures, "Convert a Minecraft pack..." goes to the
   Texture packs page. When the app can't find Delver, the main button chooses its folder.
-- **HD settings**: Delver HD's strengths, in six tabs with the most telling first: Lighting and shadows,
-  Things (solid torches, items, plants, pots, arrows and bolts, fires), Water and lava, Surfaces, Air, and
-  Picture. Within a tab the strengths that change the picture most come first. **Simple** shows only those;
-  **Expert** shows every strength (tabs beside the strengths' tabs; the app remembers which you chose).
+- **HD settings**: Delver HD's strengths, in eleven tabs down the side: Fire and torches, Light, Shadow,
+  Enemies, Items and objects, Water, Lava, Walls and floors, Air, Colour and lens, and Sharpness and speed.
+  Each tab has headings, and beside each strength three bars say how much it changes the picture: a lot,
+  clearly, a little, or hardly at all. That was found by photographing the game with each one at its lowest
+  and its highest. Those that hardly show are together at the end of their tab, under **Little or no effect**.
+  A strength that can do nothing as the others stand is dimmed and says what it needs (Sway speed, while
+  nothing sways). **Simple** shows the ones most worth changing; **Expert** shows them all (at the top right;
+  the app remembers which you chose).
   At the top is the **Delver HD effects** switch (off shows Delver as it comes; the mod stays installed) and
   the **config**: a named set of every strength, with a line under it saying what the chosen one is for. The app
   comes with sixteen. By how much they ask of the graphics card: Off (every effect the sliders reach switched off, to
