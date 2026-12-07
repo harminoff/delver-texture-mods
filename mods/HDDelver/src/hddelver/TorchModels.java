@@ -55,6 +55,8 @@ final class TorchModels {
         float flameWide;    // for a bowl, half how wide its sheet of fire is, in tiles; 0 for a stick's tongue of flame
         float flameKind;    // its flame's colour, as the filter counts them
         boolean round;      // a bowl or a lantern: spun round, and upright
+        /** Its upper and its lower half from afar: the colour of each, and half how wide it is, in tiles. */
+        final float[] upper = new float[4], lower = new float[4];
 
         String meshName(boolean second_) {
             return textureName + (second_ && second != null ? "-second" : "-first");
@@ -157,6 +159,9 @@ final class TorchModels {
      */
     int flames(float[] out, float[] beat, float[] kinds, int most, Vector3 eye, float reach) {
         int count = 0;
+        if (chosen.length < most) {
+            chosen = new Torch[most];
+        }
         float[] distances = new float[most];
         for (Map.Entry<Torch, Placed> each : torches.entrySet()) {
             Torch torch = each.getKey();
@@ -178,6 +183,7 @@ final class TorchModels {
                 if (slot < 0) continue;
             }
             distances[slot] = distance;
+            chosen[slot] = torch;
             out[slot * 4] = x;
             out[slot * 4 + 1] = height;
             out[slot * 4 + 2] = y;
@@ -192,6 +198,35 @@ final class TorchModels {
             }
         }
         return count;
+    }
+
+    /** The torches flames() last gave the flames of, in the same order. */
+    private Torch[] chosen = new Torch[0];
+    private final com.badlogic.gdx.graphics.Color light = new com.badlogic.gdx.graphics.Color();
+
+    /**
+     * What stands under each flame flames() last gave, for the water to mirror when the torch itself is off the
+     * screen: where its foot is in the level (across, up, along; the fourth left alone), and the colour of its upper
+     * and its lower half in the light there, with half its width. Four to a torch.
+     */
+    void sticks(int count, float[] feet, float[] upper, float[] lower) {
+        for (int i = 0; i < count && i < chosen.length; i++) {
+            Torch torch = chosen[i];
+            Placed placed = torches.get(torch);
+            if (placed == null) continue;
+            feet[i * 4] = torch.x + placed.mesh.drawOffset.x;
+            feet[i * 4 + 1] = torch.z + torch.yOffset - 0.5f + placed.mesh.drawOffset.z;
+            feet[i * 4 + 2] = torch.y + placed.mesh.drawOffset.y;
+            light.set(0f, 0f, 0f, 1f);
+            if (level != null) level.getLightColorAt(torch.x, torch.y, torch.z, null, light);
+            for (int part = 0; part < 2; part++) {
+                float[] from = part == 0 ? placed.model.upper : placed.model.lower, to = part == 0 ? upper : lower;
+                to[i * 4] = from[0] * light.r;
+                to[i * 4 + 1] = from[1] * light.g;
+                to[i * 4 + 2] = from[2] * light.b;
+                to[i * 4 + 3] = from[3];
+            }
+        }
     }
 
     private final Vector3 tip = new Vector3();
@@ -362,6 +397,19 @@ final class TorchModels {
         return false;
     }
 
+    /** The colour of some rows of a torch's picture, its flame left out, and half how wide they are in tiles, into out. */
+    private static void fromAfar(boolean[] solid, boolean[] flame, float[] colours, int size, int top, int end, float scale, float[] out) {
+        int count = 0;
+        for (int at = top * size; at < end * size; at++) {
+            if (!solid[at] || flame[at]) continue;
+            for (int c = 0; c < 3; c++) out[c] += colours[at * 3 + c];
+            count++;
+        }
+        if (count == 0) return;
+        for (int c = 0; c < 3; c++) out[c] /= count;
+        out[3] = 0.5f * count / (end - top) / size * scale;
+    }
+
     /** Both pictures side by side in a texture of their own, with one pixel of iron, and a model of each. */
     private Made build(Pixmap sheet, TextureAtlas atlas, int start, int end, String key) {
         int size = sheet.getWidth() / atlas.columns;
@@ -498,6 +546,8 @@ final class TorchModels {
         model.flameSize = lantern ? 0f : Math.min(Math.max(0.2f, pictureFlame * 2.0f), 0.5f);
         model.flameKind = kind;
         model.round = round || bowl;
+        fromAfar(solid[0], flame[0], colours[0], size, stickTop, (stickTop + foot + 1) / 2, atlas.scale, model.upper);
+        fromAfar(solid[0], flame[0], colours[0], size, (stickTop + foot + 1) / 2, foot + 1, atlas.scale, model.lower);
         if (bowl) {
             model.flameSize = 0.6f;
             model.flameWide = 0.42f * brim / size * atlas.scale;

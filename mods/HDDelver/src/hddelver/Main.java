@@ -1229,6 +1229,10 @@ public final class Main implements Runnable {
      */
     private final com.badlogic.gdx.utils.FloatArray fallFaces = new com.badlogic.gdx.utils.FloatArray();
     private final float[] fallFace = new float[FALLS * 4];
+    /** For each fall in the level, the light half-way down it: red, green, blue, and nothing. */
+    private final com.badlogic.gdx.utils.FloatArray fallLights = new com.badlogic.gdx.utils.FloatArray();
+    private final float[] fallLight = new float[FALLS * 3];
+    private final com.badlogic.gdx.graphics.Color fallColour = new com.badlogic.gdx.graphics.Color();
     private final float[] spraySeen = new float[FALLS * 4];
     private int fallCount, fallsAge;
     private Level fallsLevel;
@@ -1264,6 +1268,7 @@ public final class Main implements Runnable {
             if (best < 0) break;
             for (int c = 0; c < 4; c++) fallAt[fallCount * 4 + c] = falls.get(best + c);
             for (int c = 0; c < 4; c++) fallFace[fallCount * 4 + c] = fallFaces.get(best + c);
+            for (int c = 0; c < 3; c++) fallLight[fallCount * 3 + c] = fallLights.get(best + c);
             fallCount++;
         }
         if (fallCount > 0 && !fallsAnnounced) {
@@ -1524,7 +1529,10 @@ public final class Main implements Runnable {
         if (gridFailed || !shader.hasUniform("u_gridOrigin")) return;
         try {
             Level level = GameManager.renderer.loadedLevel;
-            if (level == null || tuned("c_gridShadows", 1f) <= 0f) {
+            // With the level's shadows off the water still needs its heights, to tell a fall from a small step in a
+            // pool and to find where its banks turn, and nothing else of it: a quarter says so.
+            boolean off = tuned("c_gridShadows", 1f) <= 0f;
+            if (level == null || off && !shader.hasUniform("u_waterSpeed") && !shader.hasUniform("u_edgesOn")) {
                 shader.setUniformf("u_gridOrigin", 0f, 0f, 0f);
                 return;
             }
@@ -1547,7 +1555,7 @@ public final class Main implements Runnable {
             gridMap.bind(GRID_UNIT);
             Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0);
             shader.setUniformi("u_gridMap", GRID_UNIT);
-            shader.setUniformf("u_gridOrigin", (float) gridX, (float) gridY, 1f);
+            shader.setUniformf("u_gridOrigin", (float) gridX, (float) gridY, off ? 0.25f : 1f);
         } catch (Throwable problem) {
             gridFailed = true;
             System.out.println("[Delver HD] shadows come from the screen alone: " + problem);
@@ -1844,6 +1852,7 @@ public final class Main implements Runnable {
         fallsAge = 0;
         falls.clear();
         fallFaces.clear();
+        fallLights.clear();
         if (level == null) return;
         for (int y = 0; y < level.height; y++) {
             for (int x = 0; x < level.width; x++) {
@@ -1864,6 +1873,12 @@ public final class Main implements Runnable {
                     fallFaces.add(y + 0.5f + dy * 0.5f);
                     fallFaces.add(dx != 0 ? 1f : 0f);
                     fallFaces.add(tile.floorHeight);
+                    fallColour.set(0f, 0f, 0f, 1f);
+                    level.getLightColorAt(x + 0.5f + dx * 0.55f, y + 0.5f + dy * 0.55f, (tile.floorHeight + below.floorHeight) / 2f, null, fallColour);
+                    fallLights.add(fallColour.r);
+                    fallLights.add(fallColour.g);
+                    fallLights.add(fallColour.b);
+                    fallLights.add(0f);
                 }
             }
         }
@@ -2224,6 +2239,9 @@ public final class Main implements Runnable {
             tellFixedLights(flatEnemies.shader);
         }
         if (solidEnemies != null) tellFixedLights(solidEnemies.shader);
+        // Puffs of fog over water, which fade where they meet the room as smoke does (fog.frag).
+        ShaderInfo fog = ShaderManager.getShaderManager().getCompiledShader("fog");
+        if (fog != null) watchSprites(fog);
         // Torches, fires and Doom's lamps: Doom's are left still (see sprite-fullbrite.frag).
         ShaderInfo bright = ShaderManager.getShaderManager().getCompiledShader("sprite-fullbrite");
         if (bright != null) tellStillSheets(bright.shader);
@@ -2556,6 +2574,7 @@ public final class Main implements Runnable {
         if (!shader.hasUniform("u_FlameCount")) return;
         java.util.Arrays.fill(flameKind, 0f);
         int count = torchModels.flames(flameWorld, flameBeat, flameKind, TORCHES, camera.position, 14f);
+        if (shader.hasUniform("u_StickCount")) shareSticks(shader, camera, count);
         count = fireFlames.flames(flameWorld, flameBeat, flameKind, count, camera.position, camera.direction, 14f, GameManager.renderer.loadedLevel);
         count = doomFlames.flames(flameWorld, flameBeat, flameKind, count, camera.position, 14f, GlRenderer.time);
         count = looseFlames.flames(flameWorld, flameBeat, flameKind, count, camera.position, 14f, tuned("c_looseFlames", 1f), torchModels);
@@ -2574,6 +2593,24 @@ public final class Main implements Runnable {
             shader.setUniform1fv("u_FlameKind", flameKind, 0, FLAMES);
         }
         shader.setUniformf("u_FlameCount", (float) count);
+    }
+
+    private final float[] stickFoot = new float[TORCHES * 4], stickUpper = new float[TORCHES * 4], stickLower = new float[TORCHES * 4];
+
+    /** The sticks under the torches' flames (the first so many of them), for water that mirrors one off the screen. */
+    private void shareSticks(ShaderProgram shader, PerspectiveCamera camera, int count) {
+        shader.setUniformf("u_StickCount", (float) count);
+        if (count == 0) return;
+        torchModels.sticks(count, stickFoot, stickUpper, stickLower);
+        for (int i = 0; i < count; i++) {
+            figureWork.set(stickFoot[i * 4], stickFoot[i * 4 + 1], stickFoot[i * 4 + 2]).sub(camera.position);
+            stickFoot[i * 4] = figureWork.dot(across);
+            stickFoot[i * 4 + 1] = figureWork.dot(upOf(camera));
+            stickFoot[i * 4 + 2] = figureWork.dot(camera.direction);
+        }
+        shader.setUniform4fv("u_StickFoot", stickFoot, 0, TORCHES * 4);
+        shader.setUniform4fv("u_StickUpper", stickUpper, 0, TORCHES * 4);
+        shader.setUniform4fv("u_StickLower", stickLower, 0, TORCHES * 4);
     }
 
     /** A flame's size, made less where the ceiling over its foot would cut its top off flat. */
@@ -3123,6 +3160,7 @@ public final class Main implements Runnable {
     void edgesStart(ShaderProgram shader) {
         try {
             shareSheet(shader);
+            shareGrid(shader, GameManager.renderer.camera.position);
             blendWas = Gdx.gl.glIsEnabled(GL20.GL_BLEND);
             Gdx.gl.glEnable(GL20.GL_BLEND);
             Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
@@ -3141,6 +3179,85 @@ public final class Main implements Runnable {
         if (!blendWas) Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
+    private boolean copyLacksWater, solidsFailed, solidsAnnounced;
+
+    /** Called just before the game starts drawing water: the room is copied, with the solid things in it. */
+    void waterComes() {
+        if (waterFailures >= 3 || Gdx.graphics.getFrameId() == sceneFrame) return;
+        try {
+            if (!sceneReady()) return;
+            copyLacksWater = true;
+            if (tuned("water.frag", "c_mirror", 0.9f) <= 0f) return;
+            if (!solidsFailed) solidsIntoCopy();
+            scene.soften(org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING));
+        } catch (Throwable problem) {
+            waterFailures++;
+            System.out.println("[Delver HD] water: " + problem);
+        }
+    }
+
+    /** How far from the eye, in tiles, a solid thing can be and still be put into the copy of the room. */
+    private static final float SOLIDS_REACH = 14f;
+
+    /**
+     * The game draws torches, pots and other things that aren't part of the level after the water, so the copy
+     * of the room has none of them and a torch was mirrored as a flame with nothing under it. Those that are
+     * solid are drawn into the copy here as the game will draw them into the picture. Plants are left out:
+     * there are too many of them to draw twice.
+     */
+    private void solidsIntoCopy() {
+        GlRenderer renderer = GameManager.renderer;
+        Level level = renderer.loadedLevel;
+        if (level == null || GlRenderer.modelShaderInfo == null) return;
+        int canvas = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING);
+        int sheet = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_TEXTURE_BINDING_2D);
+        boolean culled = Gdx.gl.glIsEnabled(GL20.GL_CULL_FACE);
+        int drawn = 0;
+        scene.drawInto();
+        try {
+            Gdx.gl.glEnable(GL20.GL_CULL_FACE);
+            drawn += solidsIntoCopy(renderer, level.entities);
+            drawn += solidsIntoCopy(renderer, level.non_collidable_entities);
+            drawn += solidsIntoCopy(renderer, level.static_entities);
+        } catch (Throwable problem) {
+            solidsFailed = true;
+            System.out.println("[Delver HD] torches and other solid things aren't mirrored in water: " + problem);
+        } finally {
+            if (!culled) Gdx.gl.glDisable(GL20.GL_CULL_FACE);
+            org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER, canvas);
+            // The water's own sheet goes back where it was; the game, which keeps count of what it has bound, is
+            // told to forget, so that it binds afresh next time.
+            org.lwjgl.opengl.GL11.glBindTexture(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, sheet);
+            GlRenderer.clearBoundTexture();
+        }
+        if (drawn > 0 && !solidsAnnounced) {
+            solidsAnnounced = true;
+            System.out.println("[Delver HD] water mirrors torches and other solid things");
+        }
+    }
+
+    private int solidsIntoCopy(GlRenderer renderer, com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Entity> list) {
+        if (list == null) return 0;
+        Vector3 eye = renderer.camera.position;
+        int drawn = 0;
+        for (int i = 0; i < list.size; i++) {
+            com.interrupt.dungeoneer.entities.Entity thing = list.get(i);
+            if (thing == null || !thing.isActive || thing.hidden || thing.outOfDrawDistance) continue;
+            if (!(thing.drawable instanceof com.interrupt.dungeoneer.gfx.drawables.DrawableMesh)
+                    || thing instanceof com.interrupt.dungeoneer.entities.Foliage) continue;
+            float dx = thing.x - eye.x, dy = thing.y - eye.z;
+            if (dx * dx + dy * dy > SOLIDS_REACH * SOLIDS_REACH) continue;
+            com.interrupt.dungeoneer.gfx.drawables.DrawableMesh mesh = (com.interrupt.dungeoneer.gfx.drawables.DrawableMesh) thing.drawable;
+            // What is part of the level has been drawn with it.
+            if (mesh.isStaticMesh || mesh.artType == com.interrupt.dungeoneer.entities.Entity.ArtType.hidden) continue;
+            mesh.update(thing);
+            if (!mesh.isInFrustrum(renderer.camera)) continue;
+            renderer.renderMesh(mesh, GlRenderer.modelShaderInfo);
+            drawn++;
+        }
+        return drawn;
+    }
+
     /** Called as the game starts drawing water: copy the scene once a frame and tell the shader about it. */
     void waterStarts(ShaderProgram shader) {
         if (shader.hasUniform("u_RippleCount")) {
@@ -3155,7 +3272,9 @@ public final class Main implements Runnable {
             shader.setUniformf("u_FallCount", (float) fallCount);
             if (fallCount > 0) shader.setUniform4fv("u_FallAt", fallAt, 0, FALLS * 4);
             if (fallCount > 0 && shader.hasUniform("u_FallFace[0]")) shader.setUniform4fv("u_FallFace", fallFace, 0, FALLS * 4);
+            if (fallCount > 0 && shader.hasUniform("u_FallLight[0]")) shader.setUniform3fv("u_FallLight", fallLight, 0, FALLS * 3);
         }
+        shareSheet(shader);
         shareGlints(shader);
         shareLava(shader);
         boolean on = false;
@@ -3248,6 +3367,7 @@ public final class Main implements Runnable {
         long frame = Gdx.graphics.getFrameId();
         if (frame != sceneFrame) {
             sceneFrame = frame;
+            copyLacksWater = false;
             scene.takeFrom(ours.getFramebufferHandle());
         }
         scene.bind();
@@ -3278,11 +3398,18 @@ public final class Main implements Runnable {
     void spritesStart(ShaderProgram shader) {
         lightSpread.give(shader);
         ShaderInfo enemies = FigureLooks.inUse(FigureLooks.FLAT);
-        shader.setUniformf("u_figure", enemies != null && enemies.shader == shader ? 1f : 0f);
+        if (shader.hasUniform("u_figure")) shader.setUniformf("u_figure", enemies != null && enemies.shader == shader ? 1f : 0f);
+        if (shader.hasUniform("u_softReach")) shader.setUniformf("u_softReach", 3f * tuned("sprite.frag", "c_soft", 0.15f));
         boolean on = false;
         if (softFailures < 3 && !"0".equals(System.getenv("HDDELVER_SOFT"))) {
             try {
                 if (sceneReady()) {
+                    // Copied before the water was drawn: the water is there now, and smoke standing in it was cut
+                    // off at its surface in a straight line.
+                    if (copyLacksWater) {
+                        copyLacksWater = false;
+                        scene.takeDepthFrom(((DepthCanvas) canvasField.get(GameManager.renderer)).getFramebufferHandle());
+                    }
                     PerspectiveCamera camera = GameManager.renderer.camera;
                     shader.setUniformi("u_sceneDepth", SceneCopy.DEPTH_UNIT);
                     shader.setUniformf("u_canvas", (float) scene.width, (float) scene.height);
@@ -3337,6 +3464,7 @@ public final class Main implements Runnable {
 
         shader.setUniformi("u_scene", SceneCopy.COLOUR_UNIT);
         shader.setUniformi("u_sceneDepth", SceneCopy.DEPTH_UNIT);
+        if (shader.hasUniform("u_sceneSoft")) shader.setUniformi("u_sceneSoft", SceneCopy.SOFT_UNIT);
         shader.setUniformf("u_sceneOn", waterDebug);
         shader.setUniformf("u_canvas", (float) scene.width, (float) scene.height);
         shader.setUniformf("u_lens", camera.near, camera.far, tanX, tanY);

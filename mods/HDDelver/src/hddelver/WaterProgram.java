@@ -16,6 +16,7 @@ final class WaterProgram extends ShaderProgram {
 
     @Override
     public void begin() {
+        owner.waterComes();
         super.begin();
         owner.waterStarts(this);
     }

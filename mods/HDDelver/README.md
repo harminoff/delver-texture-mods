@@ -95,8 +95,16 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
 - **Reflections and a bed for the water.** With the code half and Post Processing on, still water mirrors what
   stands above it and is on screen (walls, torchlight, sky), more strongly at a low angle. Delver draws nothing
   under the surface, so a bed is imagined a little way down, with rippling light on it that slides behind the
-  surface as you move. Monsters and items are drawn after the water and are not mirrored; waterfalls and lava
-  are left as they were.
+  surface as you move. The game draws things after the water, so the solid ones that are not part of the level
+  (torches, pots, items) are drawn into the water's copy of the room as well, up to 14 tiles off; a torch off the
+  screen is mirrored as a plain stick in its own colours. Flat pictures (monsters, mostly) and plants are not mirrored;
+  waterfalls and lava are left as they were.
+- **Water without seams.** A pool is one sheet, where four things drew lines across it from tile to tile. The water's
+  picture is read so that each tile runs on into the next (a smooth read took in a little of the texture beside it on
+  the sheet). A step of under 0.15 of a tile between two tiles of water is part of the surface, not a thin white fall;
+  the level's map tells the two apart. Reflections that leave the screen blend from tile to tile, and where the map
+  has nothing for them (open sky) they are the room at the screen's edge, much blurred. And the HD filter no longer
+  mirrors the room in water a second time, as it does in a wet floor.
 - **Fire in reflections.** Torch flames, fires, and bolts, bursts and beams of magic show in water, in ice, and in
   the wet floor beside water (`c_fireMirror`, in `water.frag` and `post_filter_hd.frag`; needs the code half). Dry
   stone shows them faintly, if at all. They are drawn after everything else, so a reflection worked out from the
@@ -127,7 +135,7 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   Part of the HD filter; needs the code half.
 - **Motion blur.** The picture streaks as the view turns. Off as the mod comes (`c_motion`); needs the code half.
 - **Soft smoke and dust.** See-through pictures fade out where they meet a wall or the floor, where the game
-  cuts them off in a hard line. Needs the code half.
+  cuts them off in a hard line; on water, too, and the game's drifting fog as well (`fog.frag`). Needs the code half.
 - **Fire.** Four things together. Flames sway and lick upward all the time, where the game swaps between a few
   still pictures (any yellow or orange part of a picture that gives its own light counts as flame; this one
   needs no code). The light round each torch wavers with its flame, each torch in its own time; only the light
@@ -214,11 +222,13 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   tongues as they fall. With the code half, the pool under a fall foams and heaves (`c_churn`), lava under a
   lava fall glows hotter, and spray is thrown up with a little mist hanging over the place (`c_spray`, part
   of the HD filter). The pool mirrors the fall above it: the game draws falls after pools, so the pool's copy
-  of the room has no falls in it, and the code half tells the water where each nearby fall is instead.
+  of the room has no falls in it, and the code half tells the water where each nearby fall is instead, and how well
+  it is lit.
 - **Soft edges to water.** Where water meets the floor and walls the game draws a strip of pixel art pushed
   about by noise, which shows as jagged white teeth. With the code half it is a soft line of foam lapping at
   the shore instead, smooth at the screen's own resolution, rising and falling slowly with a fainter line of
-  the last wave running back (`c_shore` in `water-edges.frag`; 0 is the game's edge). Lava has no foam:
+  the last wave running back (`c_shore` in `water-edges.frag`; 0 is the game's edge). Where a bank turns away from the
+  water the foam narrows to nothing, where the game's strip ends square. Lava has no foam:
   where it meets rock it is chilled into a rim of dark crust, with a thin line glowing along its inner edge
   where the liquid begins, and the edges of its falls are left to the fall (`c_lavaRim`; 0 gives lava the
   water's foam).
@@ -454,7 +464,7 @@ plain magenta, and the check finds the mistake first.
 
 ## Working with other mods
 
-It replaces `main.vert`, `main-dynamic.vert`, `main.frag`, `main-transparent.frag`, `sprite.vert`, `sprite.frag`, `sprite-fullbrite.vert`, `sprite-fullbrite.frag`, `water.frag`, `water-edges.vert` and `water-edges.frag`. A mod that
+It replaces `main.vert`, `main-dynamic.vert`, `main.frag`, `main-transparent.frag`, `sprite.vert`, `sprite.frag`, `sprite-fullbrite.vert`, `sprite-fullbrite.frag`, `water.frag`, `water-edges.vert`, `water-edges.frag` and `fog.frag`. A mod that
 replaces the same files conflicts with it, and a mod that pairs `main.frag` with a vertex shader of its own
 needs the three extra outputs described in `shaders/hd-lighting.glsl.txt`. Texture mods, including the converted
 Minecraft packs, work alongside it.

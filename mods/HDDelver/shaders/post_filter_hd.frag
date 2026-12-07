@@ -477,6 +477,24 @@ vec3 facingAt(vec2 at, vec3 here) {
     return dot(normal, here) > 0.0 ? -normal : normal;
 }
 
+// Whether a place (as the eye sees it) is on the surface of water, from the map of what lies near each tile.
+bool onWaterAt(vec3 here) {
+    if (u_fieldOrigin.z < 0.5 || dot(u_up, u_up) < 0.5) return false;
+    vec3 world = u_eyeAt + u_toWorld * here;
+    vec2 onMap = (world.xz - u_fieldOrigin.xy) / 64.0;
+    if (onMap.x < 0.0 || onMap.y < 0.0 || onMap.x > 1.0 || onMap.y > 1.0) return false;
+    // The middle of a tile says whether that tile is water itself.
+    vec2 field = texture2D(u_fieldMap, (floor(world.xz - u_fieldOrigin.xy) + 0.5) / 64.0).rg;
+    return field.r > 0.95 && abs(world.y - (field.g * 16.0 - 8.0)) < 0.15;
+}
+
+// Which way a surface faces, for shading it. Water is drawn as two big triangles to a tile, tipped by the swell:
+// shaded by those, every one of them shows as a pane of its own. It is level.
+vec3 shadedFacing(vec2 at, vec3 here, bool onWater) {
+    vec3 facing = facingAt(at, here);
+    return onWater && dot(facing, u_up) > 0.9 ? u_up : facing;
+}
+
 // Up in the level, as the eye sees it, for figures standing upright.
 vec3 levelUp() {
     return dot(u_up, u_up) > 0.25 ? u_up : vec3(0.0, 1.0, 0.0);
@@ -1594,20 +1612,31 @@ vec4 mapMirrored(vec3 from, vec3 along, float reach) {
     vec2 across = 1.0 / max(abs(d), vec2(0.00001));
     vec2 next = (way * (cell - p) + max(way, 0.0)) * across;   // when the line leaves this part, each way
     float t0 = 0.0;
+    bool sideways = false;   // whether it came into this part across, rather than along
     for (int i = 0; i < 96; i++) {
         float t1 = min(min(next.x, next.y), reach);
         vec2 h = gridHeights(cell);
         float y0 = from.y + along.y * t0, y1 = from.y + along.y * t1;
         // A wall, or the line passing out through the ceiling or into the floor here.
         if (h.x > h.y || max(y0, y1) > h.y || (i > 0 && min(y0, y1) < h.x)) {
-            vec2 onMap = (floor(cell / GRID_SUB) - u_spreadOrigin.xy + 0.5) / 64.0;
+            // Each tile has one colour, so read plainly each would show as a pane with straight edges. The map is
+            // read where the line met it, which blends from tile to tile: along a wall, whose own tile it keeps
+            // to the other way, and every way across a ceiling or a floor.
+            bool side = h.x > h.y || y0 > h.y || (i > 0 && y0 < h.x);
+            float met = side || abs(along.y) < 0.00001 ? t0 : clamp(((along.y > 0.0 ? h.y : h.x) - from.y) / along.y, t0, t1);
+            vec2 spot = from.xz + along.xz * met;
+            if (side && sideways) spot.x = floor(cell.x / GRID_SUB) + 0.5;
+            else if (side) spot.y = floor(cell.y / GRID_SUB) + 0.5;
+            vec2 onMap = (spot - u_spreadOrigin.xy) / 64.0;
             if (onMap.x < 0.0 || onMap.y < 0.0 || onMap.x > 1.0 || onMap.y > 1.0) return vec4(0.0);
-            vec4 look = texture2D(u_spreadMap, vec2(onMap.x, 0.5 + onMap.y * 0.5));
-            return vec4(look.rgb * 2.0, look.a * c_mapMirror * (1.0 - smoothstep(0.6 * reach, reach, t0)));
+            vec4 look = texture2D(u_spreadMap, vec2(onMap.x, 0.5 + clamp(onMap.y, 0.01, 0.99) * 0.5));
+            // A tile with nothing to see (rock all round it, open sky) has no say in the colour.
+            return vec4(look.rgb * 2.0 / max(look.a, 0.01), min(look.a * 2.0, 1.0) * c_mapMirror * (1.0 - smoothstep(0.6 * reach, reach, t0)));
         }
         if (t1 >= reach) break;
         t0 = t1;
-        if (next.x < next.y) { cell.x += way.x; next.x += across.x; }
+        sideways = next.x < next.y;
+        if (sideways) { cell.x += way.x; next.x += across.x; }
         else { cell.y += way.y; next.y += across.y; }
     }
     return vec4(0.0);
@@ -1938,7 +1967,7 @@ vec4 shadePass() {
     vec3 here = placeAt(at);
     float fade = shadeFade(here);
     if (fade <= 0.0) return vec4(1.0, 0.0, here.z, 1.0);
-    vec2 now = shadeAt(at, here, facingAt(at, here), fade);
+    vec2 now = shadeAt(at, here, shadedFacing(at, here, onWaterAt(here)), fade);
     if (u_historyOn > 0.5) {
         vec3 before = u_prevToView * (u_eyeAt + u_toWorld * here - u_prevEye);
         if (before.z > 0.05) {
@@ -2088,7 +2117,8 @@ void main() {
         // What is held in the hand gets none of these, and they come in gradually over the next tile: a
         // sudden start shows as a square drawn round the view in a tunnel.
         if (!sky && fade > 0.0) {
-            vec3 normal = facingAt(v_texCoords, here);
+            bool onWater = onWaterAt(here);
+            vec3 normal = shadedFacing(v_texCoords, here, onWater);
             if (u_shadeOn > 0.5) {
                 vec2 kept = keptShade(v_texCoords, here.z);
                 open = kept.x;
@@ -2100,11 +2130,12 @@ void main() {
             }
             if (c_bounce > 0.0) passedOn = bounced(v_texCoords, here, normal) * fade;
             float fireShown = 0.0, fireSoft = 1.0;
-            bool onWater = false;
             vec3 fireTint = vec3(1.0);
             // Floors: the surfaces that face up. They mirror the room a little, more at a low
-            // angle, and less in the dark lines of a texture (cracks, mortar) than on its faces.
-            if (c_wet > 0.0 && dot(u_up, u_up) > 0.5 && dot(normal, u_up) > 0.92) {
+            // angle, and less in the dark lines of a texture (cracks, mortar) than on its faces. Water has mirrored
+            // it already, in its ripples (water.frag): mirrored again here, flat, it showed twice, with the hard
+            // edges of what a floor's reflection can't see.
+            if (c_wet > 0.0 && !onWater && dot(u_up, u_up) > 0.5 && dot(normal, u_up) > 0.92) {
                 vec3 look = normalize(here);
                 mirror = mirroredInFloor(v_texCoords, here, look);
                 float square = 1.0 - max(dot(-look, u_up), 0.0);
@@ -2121,8 +2152,6 @@ void main() {
                         vec4 field = texture2D(u_fieldMap, onMap);
                         float above = world.y - (field.g * 16.0 - 8.0);
                         damp = smoothstep(0.66, 0.9, field.r) * (1.0 - smoothstep(0.1, 0.5, above)) * clamp(c_damp, 0.0, 1.0);
-                        // The middle of a tile says whether that tile is water itself.
-                        onWater = abs(above) < 0.15 && texture2D(u_fieldMap, (floor(world.xz - u_fieldOrigin.xy) + 0.5) / 64.0).r > 0.95;
                     }
                 }
                 fireShown = glance * mix(smooth_, 1.0, damp) * mix(c_wet * (1.0 - u_roughFloors), max(c_wet, 0.42), damp) * fade;
@@ -2174,8 +2203,7 @@ void main() {
                 fire = fireMirrored(here + u_up * 0.02, reflect(normalize(here), u_up), u_up, fireSoft, floorReach) * c_fireMirror;
                 // A flame hides what is mirrored behind it, or a bright wall there would wash it out.
                 mirror.a *= 1.0 - 0.85 * min(max(fire.r, max(fire.g, fire.b)), 1.0);
-                // Water has mirrored it already, in its ripples (water.frag).
-                fire *= onWater ? vec3(0.0) : fireTint * fireShown;
+                fire *= fireTint * fireShown;
             }
         }
         if (u_TorchCount > 0.5 && c_haze > 0.0) {
