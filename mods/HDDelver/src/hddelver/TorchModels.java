@@ -30,6 +30,11 @@ import java.util.Map;
  * the filter), the picture's few flame pixels are left out of the model; otherwise they are kept and
  * glow. The torch is otherwise the game's: its light, sound, sparks, halo and flicker are kept.
  *
+ * Not every torch is a stick. One whose fire stands on something wide (the temple's bowls) and one whose light is
+ * shut in (the sewer's lantern: nothing in its picture burns above its top) are made round instead, as pots are,
+ * and stand upright. A bowl gets a sheet of fire over glowing coals; a lantern keeps its picture's glow, and has
+ * no flame to stand on its lid. A flame is the colour of the picture's (the cold torch's is teal).
+ *
  * Nothing of it is ever saved with a game: the game saves each thing's drawing with it, so the models are
  * only put in while a frame is being drawn (drawStarts) and the game's own put back before the game next
  * runs (drawEnds), which is when it saves. Torches saved by an earlier build, which put the model in for
@@ -46,7 +51,10 @@ final class TorchModels {
         String textureName;
         float footHeight;   // how high the stick's foot is above the bottom of the picture, in tiles
         float stickTop;     // how high the top of the stick (under the flame) is above its foot, in tiles
-        float flameSize;    // how big the picture's flame is, in tiles
+        float flameSize;    // how big the picture's flame is, in tiles; 0 for a lantern, which has none of its own
+        float flameWide;    // for a bowl, half how wide its sheet of fire is, in tiles; 0 for a stick's tongue of flame
+        float flameKind;    // its flame's colour, as the filter counts them
+        boolean round;      // a bowl or a lantern: spun round, and upright
 
         String meshName(boolean second_) {
             return textureName + (second_ && second != null ? "-second" : "-first");
@@ -147,13 +155,13 @@ final class TorchModels {
      * The nearest torches' flames, for the filter: where the top of each stick is (across, up, along in
      * the level) and how big its flame is, into out four to a torch. Returns how many.
      */
-    int flames(float[] out, float[] beat, Vector3 eye, float reach) {
-        int count = 0, most = out.length / 4;
+    int flames(float[] out, float[] beat, float[] kinds, int most, Vector3 eye, float reach) {
+        int count = 0;
         float[] distances = new float[most];
         for (Map.Entry<Torch, Placed> each : torches.entrySet()) {
             Torch torch = each.getKey();
             Placed placed = each.getValue();
-            if (!torch.isActive) continue;
+            if (!torch.isActive || placed.model.flameSize <= 0f) continue;
             tip(torch, placed);
             float x = tip.x, height = tip.y, y = tip.z;
             float distance = eye.dst(x, height, y);
@@ -177,6 +185,11 @@ final class TorchModels {
             // How the game's halo round this torch is swelling, and a time of its own for its swaying.
             beat[slot * 2] = Main.haloBeat(torch);
             beat[slot * 2 + 1] = (torch.x * 12.9f + torch.y * 78.2f) % 100f;
+            kinds[slot] = placed.model.flameKind;
+            if (placed.model.flameWide > 0f) {
+                beat[slot * 2] = placed.model.flameWide / placed.model.flameSize;
+                kinds[slot] += 8f;
+            }
         }
         return count;
     }
@@ -194,7 +207,7 @@ final class TorchModels {
 
     /**
      * The solid torch a puff of fire at x, y, z was sent up from, if any: the top of its stick (across, up,
-     * along), the size of its flame, and where the game has the torch (across, along), into out.
+     * along), the size of its flame, where the game has the torch (across, along), and its flame's colour, into out.
      */
     boolean tipNear(float x, float y, float z, float[] out) {
         float nearest = 0.2f * 0.2f;
@@ -211,6 +224,7 @@ final class TorchModels {
             out[3] = each.getValue().model.flameSize;
             out[4] = torch.x;
             out[5] = torch.y;
+            out[6] = each.getValue().model.flameKind;
             found = true;
         }
         return found;
@@ -241,7 +255,7 @@ final class TorchModels {
             Placed placed = new Placed();
             placed.model = model;
             placed.mesh = mesh;
-            lean(torch, mesh, placed);
+            if (!model.round) lean(torch, mesh, placed);
             torches.put(torch, placed);
             if (!announced) {
                 announced = true;
@@ -299,10 +313,47 @@ final class TorchModels {
         return model;
     }
 
-    /** Flame: bright and warm. */
-    private static boolean isFlame(float r, float g, float b) {
+    /** What a pixel may be the flame of: 1 bright and warm, 2 bright and cold (teal, green, blue, purple), 0 neither. */
+    private static int burns(float r, float g, float b) {
         float bright = Math.max(r, Math.max(g, b));
-        return bright > 0.72f && r >= b && (r + g) * 0.5f > 0.5f;
+        if (bright <= 0.72f) return 0;
+        if (r >= b && (r + g) * 0.5f > 0.5f && r > 0.6f * g) return 1;
+        return bright - Math.min(r, Math.min(g, b)) > 0.3f ? 2 : 0;
+    }
+
+    /**
+     * Which of a picture's bright pixels are flame, from what each may be: all those above the top of what
+     * holds it, and those joined to them of the same sort. Bright gold on a bowl or a handle is neither. With no
+     * flame above its top it is a lantern: what is bright in it is its light, shut in. Returns the top.
+     */
+    private static int flameOf(boolean[] solid, int[] burns, int size, boolean[] flame) {
+        int top = size;
+        for (int at = 0; at < size * size && top == size; at++) if (solid[at] && burns[at] == 0) top = at / size;
+        boolean any = false;
+        int sort = 0;
+        for (int at = 0; at < Math.min(top, size) * size; at++) {
+            if (!solid[at]) continue;
+            flame[at] = any = true;
+            sort = burns[at];   // the lowest's: sparks loose above may be of any colour
+        }
+        if (!any) {
+            for (int at = 0; at < size * size; at++) flame[at] = solid[at] && burns[at] != 0;
+            return top;
+        }
+        for (boolean more = true; more; ) {
+            more = false;
+            for (int at = top * size; at < size * size; at++) {
+                if (flame[at] || !solid[at] || burns[at] != sort) continue;
+                int x = at % size;
+                for (int dy = -1; dy <= 1 && !flame[at]; dy++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int by = at / size + dy;
+                        if (x + dx >= 0 && x + dx < size && by >= 0 && by < size && flame[by * size + x + dx]) flame[at] = more = true;
+                    }
+                }
+            }
+        }
+        return top;
     }
 
     /** Whether a row of a picture has any flame in it. */
@@ -322,6 +373,8 @@ final class TorchModels {
         boolean[][] solid = new boolean[cells.length][size * size];
         boolean[][] flame = new boolean[cells.length][size * size];
         float[][] colours = new float[cells.length][size * size * 3];
+        int[] burns = new int[size * size];
+        int firstTop = size;
         for (int c = 0; c < cells.length; c++) {
             int cx = (cells[c] % atlas.columns) * size, cy = (cells[c] / atlas.columns) * size;
             if (cy + size > sheet.getHeight()) return null;
@@ -331,12 +384,14 @@ final class TorchModels {
                     float r = ((rgba >>> 24) & 255) / 255f, g = ((rgba >>> 16) & 255) / 255f, b = ((rgba >>> 8) & 255) / 255f;
                     int at = y * size + x;
                     solid[c][at] = (rgba & 255) > 127;
-                    flame[c][at] = solid[c][at] && isFlame(r, g, b);
+                    burns[at] = burns(r, g, b);
                     colours[c][at * 3] = r;
                     colours[c][at * 3 + 1] = g;
                     colours[c][at * 3 + 2] = b;
                 }
             }
+            int top = flameOf(solid[c], burns, size, flame[c]);
+            if (c == 0) firstTop = top;
         }
 
         // Where the stick is (the middle of the solid, not flame, pixels of the lower half), its foot, and
@@ -361,6 +416,26 @@ final class TorchModels {
         // loose above it, as in the dungeon torch's picture, are no part of it.
         int flameTop = stickTop;
         while (flameTop > 0 && anyFlame(flame[0], size, flameTop - 1)) flameTop--;
+        // A lantern has no flame above its top; a bowl is wide at its brim, and a stick is not.
+        boolean lantern = !anyFlame(flame[0], size, Math.max(firstTop - 1, 0));
+        int brim = 0;
+        for (int y = stickTop; y < Math.min(size, stickTop + 3); y++) {
+            int across = 0;
+            for (int x = 0; x < size; x++) if (solid[0][y * size + x] && !flame[0][y * size + x]) across++;
+            brim = Math.max(brim, across);
+        }
+        boolean bowl = !lantern && brim * 4 >= size;
+        boolean round = lantern || (bowl && flamesWere);
+        // The flame's colour: the middle of its pixels'.
+        float flameR = 0f, flameG = 0f, flameB = 0f;
+        for (int at = 0; at < size * size; at++) {
+            if (!flame[0][at]) continue;
+            flameR += colours[0][at * 3];
+            flameG += colours[0][at * 3 + 1];
+            flameB += colours[0][at * 3 + 2];
+        }
+        float kind = lantern ? 0f : FireFlames.kindOf(flameR, flameG, flameB);
+        boolean wood = !lantern && !bowl && kind == 0f;   // a stick that chars; others are metal
 
         for (int c = 0; c < cells.length; c++) {
             for (int y = 0; y < size; y++) {
@@ -376,6 +451,15 @@ final class TorchModels {
                         // It glows by itself: the world's shader is told by the see-through part of a
                         // texture, with the colour taken as already multiplied by it.
                         alpha = 0.3f;
+                        if (lantern) {
+                            // The light behind a lantern's glass: painted dull, as it glows no more than its picture.
+                            float lift = 1f / Math.max(r, Math.max(g, b));
+                            r = Math.min(1f, r * lift);
+                            g = Math.min(1f, g * lift * 1.1f);
+                            b *= 0.8f;
+                        }
+                    } else if (!wood) {
+                        // Bowls, lanterns and metal torches stay as they are painted.
                     } else if (y <= stickTop + Math.max(1, size / 16)) {
                         // The burning top of the stick: charred, with embers glowing in it.
                         float ember = ((x * 7 + y * 13) % 3 == 0) ? 1f : 0.55f;
@@ -394,9 +478,10 @@ final class TorchModels {
                 }
             }
         }
-        for (int y = 0; y < size; y++) {
-            own.drawPixel(width - 1, y, ((int) (IRON_R * 255) << 24) | ((int) (IRON_G * 255) << 16) | ((int) (IRON_B * 255) << 8) | 255);
-        }
+        // The last column: the iron band's colour, or a bowl's glowing coals.
+        int last = bowl ? ((int) (0.95f * 0.45f * 255) << 24) | ((int) (0.38f * 0.45f * 255) << 16) | ((int) (0.08f * 0.45f * 255) << 8) | (int) (0.45f * 255)
+                : ((int) (IRON_R * 255) << 24) | ((int) (IRON_G * 255) << 16) | ((int) (IRON_B * 255) << 8) | 255;
+        for (int y = 0; y < size; y++) own.drawPixel(width - 1, y, last);
 
         Texture texture = new Texture(own);
         texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
@@ -410,10 +495,20 @@ final class TorchModels {
         model.stickTop = (foot - stickTop + 1) / (float) size * atlas.scale;
         // The flame drawn by the filter: a little bigger than the picture's, which is a few pixels.
         float pictureFlame = flameTop < stickTop ? (stickTop - flameTop) / (float) size * atlas.scale : 0.12f;
-        model.flameSize = Math.min(Math.max(0.2f, pictureFlame * 2.0f), 0.5f);
-        boolean dropFlame = flamesWere;
-        model.first = mesh(solid[0], flame[0], dropFlame, size, 0, width, middle, foot, stickTop, atlas.scale);
-        model.second = cells.length > 1 ? mesh(solid[1], flame[1], dropFlame, size, 1, width, middle, foot, stickTop, atlas.scale) : null;
+        model.flameSize = lantern ? 0f : Math.min(Math.max(0.2f, pictureFlame * 2.0f), 0.5f);
+        model.flameKind = kind;
+        model.round = round || bowl;
+        if (bowl) {
+            model.flameSize = 0.6f;
+            model.flameWide = 0.42f * brim / size * atlas.scale;
+        }
+        boolean dropFlame = flamesWere && !lantern;
+        for (int c = 0; c < cells.length; c++) {
+            Mesh mesh = round ? spun(solid[c], flame[c], dropFlame, size, c, width, foot, atlas.scale, bowl) : null;
+            if (mesh == null) mesh = mesh(solid[c], flame[c], dropFlame, size, c, width, middle, foot, stickTop, atlas.scale, wood);
+            if (c == 0) model.first = mesh;
+            else model.second = mesh;
+        }
         // Into the game's own store of models, under the names the torches ask for, so it finds them.
         remember(model.meshName(false), model.first);
         if (model.second != null) remember(model.meshName(true), model.second);
@@ -435,12 +530,33 @@ final class TorchModels {
     }
 
     /**
-     * One picture made solid, as two crossed layers each two pixels deep: one across, one along, with an
+     * One picture spun round (a bowl or a lantern), its foot at the origin. With coals, the top of it glows as
+     * they do: the colour of the texture's last column.
+     */
+    private static Mesh spun(boolean[] solid, boolean[] flame, boolean dropFlame, int size, int frame, int width, int foot, float scale, boolean coals) {
+        Voxels.Picture picture = new Voxels.Picture();
+        picture.size = size;
+        picture.solid = new boolean[size * size];
+        for (int at = 0; at < size * size; at++) picture.solid[at] = solid[at] && !(dropFlame && flame[at]);
+        Mesh mesh = RoundModels.lathe(picture, scale, foot + 1);
+        if (mesh == null) return null;
+        float[] v = new float[mesh.getNumVertices() * 8];
+        mesh.getVertices(v);
+        for (int i = 0; i < v.length; i += 8) {
+            boolean top = coals && v[i + 4] > 0.999f && v[i + 3] == 0f && v[i + 5] == 0f;
+            v[i + 6] = top ? (width - 0.5f) / width : (frame * size + v[i + 6] * size) / width;
+        }
+        mesh.setVertices(v);
+        return mesh;
+    }
+
+    /**
+     * One picture made solid, as two crossed layers each two pixels deep: one across, one along, with (for wood) an
      * iron band round the stick a third of the way up. Its foot is at the origin, up is up, and a pixel is
      * one part in the picture's size of a tile.
      */
     private static Mesh mesh(boolean[] solid, boolean[] flame, boolean dropFlame, int size, int frame, int width,
-                             float middle, int foot, int stickTop, float scale) {
+                             float middle, int foot, int stickTop, float scale, boolean band_) {
         FloatArray vertices = new FloatArray();
         ShortArray indices = new ShortArray();
         float pixel = scale / size, half = pixel;   // each layer is two pixels deep
@@ -462,7 +578,7 @@ final class TorchModels {
         // The iron band: a pixel proud of the stick all round, a pixel and a half tall.
         float bandAt = (foot - stickTop + 1) * pixel * 0.42f, band = pixel * 2f, round = pixel * 2.5f;
         float iron = (width - 0.5f) / width;
-        box(vertices, indices, 0, -round, round, bandAt, bandAt + band, -round, round, iron, 0.5f, true, true, true, true);
+        if (band_) box(vertices, indices, 0, -round, round, bandAt, bandAt + band, -round, round, iron, 0.5f, true, true, true, true);
         Mesh mesh = new Mesh(true, vertices.size / 8, indices.size,
                 VertexAttribute.Position(), VertexAttribute.Normal(), VertexAttribute.TexCoords(0));
         mesh.setVertices(vertices.toArray());

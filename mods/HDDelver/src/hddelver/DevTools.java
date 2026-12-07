@@ -461,7 +461,7 @@ final class DevTools {
         };
         if (path.equals("/spawn")) return new Job(ask) {
             // A monster of this level's kind (or one named) at a place, held still unless asked: for pictures.
-            // burn=1 sets it alight.
+            // burn=1 sets it alight, and it lives through it; still=1 keeps it from walking.
             boolean step(DevTools tools) {
                 Level level = Game.GetLevel();
                 if (level == null) {
@@ -479,8 +479,96 @@ final class DevTools {
                 made.y = f("y", 0);
                 made.z = has("z") ? f("z", 0) : floorAt(made.x, made.y, Float.NaN) + 0.5f;
                 level.SpawnEntity(made);
-                if (has("burn")) made.addStatusEffect(new com.interrupt.dungeoneer.statuseffects.BurningEffect());
+                if (has("still")) {
+                    made.speed = 0f;
+                    made.hostile = false;
+                }
+                if (has("burn")) {
+                    made.hp = made.maxHp = 9999;
+                    com.interrupt.dungeoneer.statuseffects.BurningEffect burning = new com.interrupt.dungeoneer.statuseffects.BurningEffect();
+                    burning.timer = f("life", 6000);
+                    made.addStatusEffect(burning);
+                }
                 json("{\"spawned\":" + quote(made.name) + "}");
+                return true;
+            }
+        };
+        if (path.equals("/burn")) return new Job(ask) {
+            // For testing in a copy of the game only: something that burns, at a place. what is fire, magicfire, self
+            // (the player), prefab (category, name), model (mesh, texture), torch (sheet, tex, end), hit (an enchanted sword's, r, g, b)
+            // or blast (sheet, start, end, scale). "up" raises it off the floor.
+            boolean step(DevTools tools) {
+                Level level = Game.GetLevel();
+                Player player = Game.instance != null ? Game.instance.player : null;
+                if (level == null || player == null) {
+                    json("{\"error\":\"no level\"}");
+                    return true;
+                }
+                String what = has("what") ? ask.get("what") : "fire";
+                Entity made = null;
+                if (what.equals("self")) {
+                    player.addStatusEffect(new com.interrupt.dungeoneer.statuseffects.BurningEffect());
+                    json("{\"burning\":\"player\"}");
+                    return true;
+                } else if (what.equals("fire") || what.equals("magicfire")) {
+                    com.interrupt.dungeoneer.entities.Fire fire = new com.interrupt.dungeoneer.entities.Fire();
+                    fire.lifeTime = f("life", 4000);
+                    if (what.equals("magicfire")) {
+                        fire.color = new com.badlogic.gdx.graphics.Color(com.badlogic.gdx.graphics.Color.PURPLE);
+                        fire.scaleMod = 0f;
+                        fire.particleEffect = "Magic Fire Effect";
+                    }
+                    made = fire;
+                } else if (what.equals("prefab")) {
+                    made = com.interrupt.managers.EntityManager.instance.getEntity(ask.get("category"), ask.get("name"));
+                    if (made instanceof com.interrupt.dungeoneer.entities.items.FusedBomb) ((com.interrupt.dungeoneer.entities.items.FusedBomb) made).isLit = true;
+                } else if (what.equals("model")) {
+                    com.interrupt.dungeoneer.entities.Model model = new com.interrupt.dungeoneer.entities.Model();
+                    model.meshFile = has("mesh") ? ask.get("mesh") : "meshes/campfire.obj";
+                    model.textureFile = has("texture") ? ask.get("texture") : "meshes.png";
+                    model.isDynamic = true;
+                    made = model;
+                } else if (what.equals("torch")) {
+                    com.interrupt.dungeoneer.entities.Torch torch = new com.interrupt.dungeoneer.entities.Torch();
+                    torch.spriteAtlas = ask.get("sheet");
+                    torch.texAnimStart = torch.tex = (int) f("tex", 0);
+                    torch.texAnimEnd = (int) f("end", torch.tex);
+                    made = torch;
+                } else if (what.equals("hit")) {
+                    com.interrupt.dungeoneer.entities.Particle p = com.interrupt.dungeoneer.game.CachePools.getParticle(0f, 0f, 0f, 0f, 0f, 0.01f, 4, com.badlogic.gdx.graphics.Color.WHITE, true);
+                    p.spriteAtlas = "vfx";
+                    p.shader = "fire";
+                    p.checkCollision = false;
+                    p.floating = true;
+                    p.lifetime = 30f;
+                    p.startScale = p.scale = 0.5f;
+                    p.endScale = 0.2f;
+                    p.color.set(0.3f * f("r", 1), 0.3f * f("g", 0), 0.3f * f("b", 0), 0.0325f);
+                    p.endColor = new com.badlogic.gdx.graphics.Color(f("r", 1), f("g", 0), f("b", 0), 1f);
+                    p.fullbrite = false;
+                    p.playAnimation(0, 4, 30f);
+                    made = p;
+                } else if (what.equals("blast")) {
+                    com.interrupt.dungeoneer.entities.Explosion blast = new com.interrupt.dungeoneer.entities.Explosion();
+                    blast.spriteAtlas = has("sheet") ? ask.get("sheet") : "particle_large";
+                    blast.explosionStartTex = (int) f("start", 0);
+                    blast.explosionEndTex = (int) f("end", 8);
+                    blast.explosionAnimSpeed = f("speed", 30);
+                    blast.scale = f("scale", 2);
+                    blast.impulseAmount = 0f;
+                    blast.makeDustRing = has("ring");
+                    made = blast;
+                }
+                if (made == null) {
+                    json("{\"error\":" + quote("nothing called " + what) + "}");
+                    return true;
+                }
+                made.x = f("x", 0);
+                made.y = f("y", 0);
+                made.z += floorAt(made.x, made.y, Float.NaN) + 0.5f + f("up", 0);
+                if (what.equals("hit")) level.SpawnNonCollidingEntity(made);
+                else level.SpawnEntity(made);
+                json("{\"burning\":" + quote(made.getClass().getSimpleName()) + ",\"z\":" + made.z + "}");
                 return true;
             }
         };

@@ -176,6 +176,7 @@ public final class Main implements Runnable {
             torchModels.drawEnds();
             itemModels.drawEnds();
             projectileModels.drawEnds();
+            blasts.drawEnds();
             roundModels.drawEnds();
             fireFlames.drawEnds();
             looseFlames.drawEnds();
@@ -777,13 +778,16 @@ public final class Main implements Runnable {
             Prof.mark("world:torchModels.drawStarts");
             itemModels.drawStarts(tuned("c_solidItems", 1f) > 0.5f, tuned("c_solidHeld", 1f) > 0.5f, GlRenderer.time);
             Prof.mark("world:itemModels.drawStarts");
+            // Before things in flight: those hide what glows near where a bolt bursts.
+            blasts.drawStarts(GameManager.renderer.loadedLevel, tuned("c_blasts", 1f) > 0.5f);
             projectileModels.drawStarts(tuned("c_projectiles", 1f) > 0.5f);
             Prof.mark("world:projectileModels.drawStarts");
             roundModels.drawStarts(tuned("c_solidPots", 1f) > 0.5f);
             Prof.mark("world:roundModels.drawStarts");
-            fireFlames.drawStarts(tuned("c_fireFlames", 1f) > 0f && tuned("c_torchFlames", 1f) > 0f);
+            fireFlames.drawStarts(GameManager.renderer.loadedLevel, tuned("c_fireFlames", 1f) > 0f && tuned("c_torchFlames", 1f) > 0f);
             Prof.mark("world:fireFlames.drawStarts");
-            looseFlames.drawStarts(GameManager.renderer.loadedLevel, tuned("c_torchFlames", 1f) > 0f && tuned("c_solidTorches", 1f) > 0.5f);
+            looseFlames.drawStarts(GameManager.renderer.loadedLevel, tuned("c_torchFlames", 1f) > 0f && tuned("c_solidTorches", 1f) > 0.5f,
+                    tuned("c_torchFlames", 1f) > 0f && tuned("c_fireFlames", 1f) > 0f);
             Prof.mark("world:looseFlames.drawStarts");
             grassModels.drawStarts(tuned("c_solidPlants", 1f) > 0.5f, GlRenderer.time);
             Prof.mark("world:grassModels.drawStarts");
@@ -2508,20 +2512,20 @@ public final class Main implements Runnable {
     private final Vector3 figureWork = new Vector3();
     private float itemWide;
     private boolean figuresFailed;
-    /** How many flames the filter is told of: torches' first, then fires' (three tongues to a fire), then puffs of fire. */
-    private static final int FLAMES = 16;
+    /** How many flames the filter is told of: torches' first (no more than TORCHES), then fires' (a few tongues to each), then puffs of fire. */
+    private static final int FLAMES = 32, TORCHES = 16;
     private final float[] flameWorld = new float[FLAMES * 4];
     private final float[] flameSeen = new float[FLAMES * 4];
     private final float[] flameBeat = new float[FLAMES * 2];
-    /** Each flame's colour: 0 a fire's (to 0.4 as a loose one cools), 1 blue, 2 green (Doom's blue and green torches). */
+    /** Each flame's colour: 0 a fire's, 1 blue, 2 green, 3 purple, 4 teal; and up to 0.4 more as a loose one cools. */
     private final float[] flameKind = new float[FLAMES];
 
     /** The tops of the nearest solid torches' sticks, as the eye sees them, for the filter's living flames. */
     private void shareFlames(ShaderProgram shader, PerspectiveCamera camera) {
         if (!shader.hasUniform("u_FlameCount")) return;
-        int count = torchModels.flames(flameWorld, flameBeat, camera.position, 14f);
-        count = fireFlames.flames(flameWorld, flameBeat, count, camera.position, 14f, GameManager.renderer.loadedLevel, GlRenderer.time);
         java.util.Arrays.fill(flameKind, 0f);
+        int count = torchModels.flames(flameWorld, flameBeat, flameKind, TORCHES, camera.position, 14f);
+        count = fireFlames.flames(flameWorld, flameBeat, flameKind, count, camera.position, camera.direction, 14f, GameManager.renderer.loadedLevel);
         count = doomFlames.flames(flameWorld, flameBeat, flameKind, count, camera.position, 14f, GlRenderer.time);
         count = looseFlames.flames(flameWorld, flameBeat, flameKind, count, camera.position, 14f, tuned("c_looseFlames", 1f), torchModels);
         for (int i = 0; i < count; i++) {
@@ -2608,6 +2612,27 @@ public final class Main implements Runnable {
         }
         shader.setUniformf("u_PuffCount", (float) count);
     }
+    private final Blasts blasts = new Blasts();
+    private final float[] blastAt = new float[Blasts.BLASTS * 4];
+    private final float[] blastLook = new float[Blasts.BLASTS * 3];
+
+    /** The explosions going off, as the eye sees them, for the filter to draw and the water to mirror. */
+    private void shareBlasts(ShaderProgram shader, PerspectiveCamera camera) {
+        if (!shader.hasUniform("u_BlastCount")) return;
+        int count = tuned("c_blasts", 1f) > 0.5f ? blasts.blasts(blastAt, blastLook) : 0;
+        for (int i = 0; i < count; i++) {
+            figureWork.set(blastAt[i * 4], blastAt[i * 4 + 1], blastAt[i * 4 + 2]).sub(camera.position);
+            blastAt[i * 4] = figureWork.dot(across);
+            blastAt[i * 4 + 1] = figureWork.dot(upOf(camera));
+            blastAt[i * 4 + 2] = figureWork.dot(camera.direction);
+        }
+        if (count > 0) {
+            shader.setUniform4fv("u_BlastAt", blastAt, 0, Blasts.BLASTS * 4);
+            shader.setUniform3fv("u_BlastLook", blastLook, 0, Blasts.BLASTS * 3);
+        }
+        shader.setUniformf("u_BlastCount", (float) count);
+    }
+
     private final float[] boltWorld = new float[ProjectileModels.BOLTS * 4];
     private final float[] boltWay = new float[ProjectileModels.BOLTS * 3];
     private final float[] boltColour = new float[ProjectileModels.BOLTS * 3];
@@ -2919,6 +2944,7 @@ public final class Main implements Runnable {
                 shareBolts(shader, camera);
                 Prof.mark("filter:shareBolts");
                 sharePuffs(shader, camera);
+                shareBlasts(shader, camera);
                 Prof.mark("filter:sharePuffs");
                 filterFailures = 0;
             } catch (Throwable problem) {
@@ -3253,6 +3279,7 @@ public final class Main implements Runnable {
         shareFlames(shader, camera);
         if (tuned("c_torchFlames", 1f) <= 0f) shader.setUniformf("u_FlameCount", 0f);
         shareBolts(shader, camera);
+        shareBlasts(shader, camera);
         shader.setUniformf("u_clock", GlRenderer.time % 3600f + 1f);
     }
 

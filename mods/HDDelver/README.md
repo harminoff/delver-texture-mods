@@ -101,8 +101,8 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   picture can't have them. Instead each mirrored line is held against the flames themselves, so one off the screen is
   mirrored too. Walls hide them, by the level's map, and so do monsters that are on the screen. Water breaks a flame
   up with its ripples; a rough floor blurs it. A torch or fire shows only if it has a living flame (`c_torchFlames`,
-  `c_fireFlames`), and magic only if it is drawn by the filter (`c_projectiles`). A bomb's explosion is the game's own
-  picture, and is mirrored with the rest of the room.
+  `c_fireFlames`), an explosion only as a ball of fire (`c_blasts`), and magic only if it is drawn by the filter
+  (`c_projectiles`).
 - **Torch-lit monsters and items.** With the code half, a figure beside a torch is brighter on the side
   towards it and darker on the side away, and a torch behind a figure gives it a rim of light. Figures also
   cast the torch shadows described below.
@@ -143,12 +143,20 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   so a tuft is the same from every side and stands where it grows as you go round it. Each is turned its
   own way and sways a little from its root. Beyond 14 tiles the picture is kept. Nothing of it is saved
   with a game (`c_solidPlants`, needs the code half; 0 leaves them flat).
-- **Living fires.** Fires burning on the floor (the game's flat picture of flames, played over and over)
-  get the living flames torches have: a cluster of tongues rooted on the floor, a tall one and two smaller
-  beside it, licking and flickering each in its own time, as big as the fire is now, so it dies down as it
-  burns out. Its picture alone is hidden while the frame is drawn; its light, halo, embers and sound stay
-  the game's. The filter now draws up to 16 flames, torches first and loose licks of flame last (`c_fireFlames`, needs the code half and
-  `c_torchFlames`; 0 leaves the picture).
+- **Living fires.** Whatever burns, the game draws as a stream of flat puffs. Instead the filter draws sheets of
+  living fire, hottest low in the middle and torn into licks that rise and part as they go. A monster on fire has one
+  behind it, so its whole shape stands against the flames, and a lower one over its legs. Fires on the floor, doors
+  and crates alight, the temple's braziers and camps' fires (which were glowing logs with no flame) have a tall one
+  and a lower one before it. When you are on fire yourself, licks come up into the foot of the view, and sink as you
+  look down. Each is as big as the fire is now, so it dies down as it burns out, and is the fire's colour: the End's
+  is purple. The flash where an enchanted weapon hits is a quick flare in the enchantment's colour. Only the flat
+  pictures are hidden, while the frame is drawn; the light, embers and sound stay the game's. The filter draws up
+  to 32 flames: the nearest 16 torches first, then fires, then loose licks (`c_fireFlames`, needs the code half and
+  `c_torchFlames`; 0 leaves the pictures).
+- **Explosions.** A bomb going off, or a bolt from a fire wand, was one flat picture played once. It is now a ball
+  of fire: a flash, then flame that swells and rolls outward, cooling from near white through orange to red and soot,
+  and wearing away. It is round, so it goes round what stands in it. Its light, smoke, sparks and scorch marks stay the
+  game's (`c_blasts`, needs the code half; 0 leaves the picture).
 - **Round pots.** Pots, urns and spider eggs (the game's breakables drawn as a flat picture turned to the
   eye; its barrels and crates are models already) are made round: the picture's outline, row by row, is
   spun about its middle into a solid shape, and the picture is wrapped round it, the front of it on the
@@ -248,6 +256,9 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   the flame in the picture (sparks painted loose above that don't count), and smaller under a low ceiling, so
   its top isn't cut off. `c_torchFlames` is how bright it burns, with its glow and its reflections: lower is dimmer
   and a deeper orange, and 0 keeps the picture's few flame pixels.
+  A flame is the colour of the picture's, so the cold torch burns teal. Not every torch is a stick: the temple's bowls
+  and the sewer's lanterns are round and stand upright. A bowl has a sheet of fire over glowing coals; a lantern
+  keeps the light behind its glass, and no flame stands on its lid.
   Every second or two the game sends up a puff of fire from a dungeon or cave torch: a small flat red picture, which
   stood beside the solid torch's flame. Instead a lick of living flame tears off the top of the torch's own, rises,
   cools to red and is gone. The puffs off anything burning are drawn the same way where the game has them
@@ -420,7 +431,7 @@ Every strength is a named number at the top of its file:
 
 | File | Numbers |
 |---|---|
-| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs`, `c_pieces`, `c_burst`, `c_wallChips`, `c_fireMirror` (also in `water.frag`; keep them the same), `c_drips`, `c_canvas`, `c_hdr` (both read by the code half), `c_upscale`, `c_upSharp`, `c_hdrGlow`, `c_hdrBright`, `c_flameGlow`, `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_place`, `c_night`, `c_lift`, `c_colourAid`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_taa` (read by the code half), `c_taaBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_looseFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_mapMirror` (also in `water.frag`; keep them the same), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
+| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs`, `c_blasts`, `c_pieces`, `c_burst`, `c_wallChips`, `c_fireMirror` (also in `water.frag`; keep them the same), `c_drips`, `c_canvas`, `c_hdr` (both read by the code half), `c_upscale`, `c_upSharp`, `c_hdrGlow`, `c_hdrBright`, `c_flameGlow`, `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_place`, `c_night`, `c_lift`, `c_colourAid`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_taa` (read by the code half), `c_taaBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_looseFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_mapMirror` (also in `water.frag`; keep them the same), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
 | `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_flameSize`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. In `main.frag` alone: `c_spread`, `c_mapShade` (both also in `sprite.frag`; keep them the same), `c_damp`, `c_waterLight`, `c_soot`, `c_worn`. |
 | `shaders/sprite-fullbrite.frag` | `c_flames`, `c_hdrBright` (also in `main.frag`, `main-transparent.frag`, `water.frag` and `post_filter_hd.frag`; keep them the same) |
 | `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |

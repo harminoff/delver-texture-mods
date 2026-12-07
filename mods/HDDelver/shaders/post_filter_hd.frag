@@ -46,7 +46,7 @@ uniform vec3 u_FigureTall[16];   // how tall; how solid (faded); how far it is o
 uniform float u_FigureCount;
 // From the code half: the tops of the nearest solid torches' sticks, as the eye sees them, and how big
 // each one's flame is. Without the code half the count stays 0.
-uniform vec4 u_FlameAt[16];
+uniform vec4 u_FlameAt[32];
 uniform float u_FlameCount;
 // From the code half: the nearest glowing bolts of magic, whose flat pictures it hides while the frame is
 // drawn: where each is as the eye sees it (w: how big), the way it flies (as far as a few frames take it),
@@ -65,6 +65,10 @@ uniform float u_SparkCount;
 uniform vec4 u_BurstAt[4];
 uniform vec3 u_BurstColour[4];
 uniform float u_BurstCount;
+// Explosions as the eye sees them (w: how far through, 0 to 1); and each one's size, a number of its own, its colour.
+uniform vec4 u_BlastAt[4];
+uniform vec3 u_BlastLook[4];
+uniform float u_BlastCount;
 uniform vec4 u_BeamAt[6];
 uniform vec4 u_BeamTail[6];
 uniform vec4 u_BeamColour[6];
@@ -73,8 +77,8 @@ uniform vec4 u_PuffAt[24];
 uniform vec4 u_PuffColour[24];
 uniform vec2 u_PuffInfo[24];
 uniform float u_PuffCount;
-uniform float u_FlameKind[16];   // each flame's colour: 0 a fire's (to 0.4 as a loose one cools), 1 blue, 2 green (Doom's torches)
-uniform vec2 u_FlameBeat[16];   // how the game's halo round each flame is swelling (about -1 to 1); its own time
+uniform float u_FlameKind[32];   // each flame's colour: 0 a fire's, 1 blue, 2 green, 3 purple, 4 teal; up to 0.4 more as a loose one cools; and 8 more for a blaze (blazeLight)
+uniform vec2 u_FlameBeat[32];   // how the game's halo round each flame is swelling (about -1 to 1), or half a blaze's width as a part of its height; its own time
 // Which way is up in the level, as the eye sees it; all zero without the code half.
 uniform vec3 u_up;
 // From the code half: how rough the floors are, when a texture mod's maps say (1 for rough stone, which
@@ -180,7 +184,7 @@ const float c_solidItems = 1.0;   // 1 makes items lying about small solid model
 const float c_solidHeld = 1.0;    // 1 makes what is held in the hand a solid model; 0 leaves it a flat picture; read by the code half
 const float c_solidPots = 1.0;    // 1 makes pots, urns and eggs round solid shapes wrapped in their own picture; 0 leaves them flat pictures; read by the code half
 const float c_solidPlants = 1.0;  // 1 makes grass, weeds and hanging plants near the eye two crossed solid layers of their picture, the same from every side; 0 leaves them flat pictures; read by the code half
-const float c_fireFlames = 1.0;   // fires burning on the floor get the living flames of torches (a tall tongue and two smaller) in place of their flat picture; 0 leaves the picture; read by the code half
+const float c_fireFlames = 1.0;   // whatever burns (monsters, the player, fires, doors, crates, braziers, camp fires) gets sheets of living fire in place of the game's flat puffs, and an enchanted weapon's hit a flare; 0 leaves the pictures; read by the code half
 const float c_looseFlames = 1.0;  // how big the licks of flame that tear off torches now and then are (the game's flat red puffs, drawn as living flames; needs c_torchFlames and c_solidTorches); 0 leaves them out; read by the code half
 const float c_gameHalos = 0.0;     // 1 keeps the game's halos round its lights (the round glow with a hard edge, shown with its Shadows option on); 0 hides them, leaving its Shadows option as it is; read by the code half
 const float c_canvas = 0.0;        // how big the picture the game draws into is, in windows: 0 is the game's own size (the next powers of two above the window, often over twice its pixels: smoothest and slowest), 1 is the window's exactly, less is quicker and softer; read by the code half
@@ -188,6 +192,7 @@ const float c_hdr = 1.0;           // 1 keeps light brighter than full in the pi
 const float c_hdrGlow = 1.0;       // how much more glow there is from light brighter than full (with c_hdr): 0 glows no more than a full white
 const float c_hdrBright = 2.0;     // with c_hdr: how many times brighter than its colours the living flames are taken to be for the glow; keep it the same as in main.frag
 const float c_drips = 1.0;         // how often a drop falls from the roof into water near you and rings it; 0 is never; read by the code half
+const float c_blasts = 1.0;        // 1 draws explosions (bombs, fire wands) as balls of fire that flash, swell, cool and go to soot; 0 leaves the game's flat picture; read by the code half
 const float c_puffs = 1.0;         // 1 draws puffs of dust and smoke as soft lumpy balls of smoke, thinning out where they meet a wall or the floor; 0 leaves the game's flat puffs; read by the code half
 const float c_pieces = 1.0;        // 1 makes the bits that fly off broken barrels, crates, pots and snapped arrows solid: they tumble as they fly and lie flat where they land; 0 leaves the game's flat pictures; read by the code half
 const float c_solidMonsters = 0.0; // 1 makes monsters solid figures built from their pictures, as the held weapon is: rounded, turned to the eye a little late and leaning as they walk; 0 leaves the game's flat pictures; read by the code half
@@ -784,6 +789,12 @@ vec3 embers(vec2 at, float reachOfSight) {
     return sum;
 }
 
+// The colour a living flame throws round it, by its kind: a fire's, blue, green, purple, teal.
+vec3 flameTint(float colour) {
+    return colour < 0.5 ? vec3(1.0, 0.45, 0.12) : colour < 1.5 ? vec3(0.2, 0.45, 1.0) : colour < 2.5 ? vec3(0.3, 1.0, 0.25)
+         : colour < 3.5 ? vec3(0.65, 0.2, 1.0) : vec3(0.15, 1.0, 0.65);
+}
+
 // The living flames are drawn here, after the game has blurred the picture for the glow, so they would
 // give none. With c_hdr each gets a glow of its own: a patch of flame its size on screen, spread near, further
 // and far, as the three blurred copies spread the rest of the picture. It is kept apart from the rest of the glow, which is cut off below
@@ -796,7 +807,7 @@ vec3 flamesGlow(vec2 at) {
     vec3 sum = vec3(0.0);
     vec3 up = levelUp();
     float aspect = u_lens.z / u_lens.w;
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < 32; i++) {
         if (float(i) < u_FlameCount) {
             float size = u_FlameAt[i].w;
             vec3 heart = u_FlameAt[i].xyz + up * size * 0.45;
@@ -809,13 +820,18 @@ vec3 flamesGlow(vec2 at) {
                 if (d2 < 0.09 + 9.0 * s * s) {
                     float shown = smoothstep(-0.02, 0.02, min(min(on.x, on.y), min(1.0 - on.x, 1.0 - on.y)));
                     if (shown > 0.0) shown *= step(heart.z - 0.15, distanceAt(clamp(on, 0.001, 0.999)));
-                    float kind = u_FlameKind[i];
-                    vec3 fire = kind < 0.5 ? vec3(1.0, 0.55, 0.15) : (kind < 1.5 ? vec3(0.25, 0.5, 1.0) : vec3(0.35, 1.0, 0.3));
+                    float kind = u_FlameKind[i], beat = u_FlameBeat[i].x;
+                    if (kind > 7.5) {
+                        kind -= 8.0;
+                        beat = 0.0;
+                    }
+                    float colour = floor(kind + 0.01), cooled = max(kind - colour, 0.0) * 2.5;
+                    vec3 fire = colour < 0.5 ? vec3(1.0, 0.55, 0.15) : flameTint(colour);
                     vec3 sigma = vec3(0.08, 0.035, 0.012);
                     vec3 spread = sigma * sigma + 0.5 * s * s;
                     vec3 caught = 1.0 - exp(-s * s / (2.0 * sigma * sigma));
                     float light = dot(caught * exp(-d2 / (2.0 * spread)), vec3(0.55, 0.30, 0.15));
-                    sum += fire * light * c_hdrBright * (1.0 + 0.3 * u_FlameBeat[i].x) * shown * 0.05 / (0.05 + s) * (kind < 0.5 ? 1.0 - 2.5 * kind : 1.0);
+                    sum += fire * light * c_hdrBright * (1.0 + 0.3 * beat) * shown * 0.05 / (0.05 + s) * (1.0 - cooled);
                 }
             }
         }
@@ -824,9 +840,60 @@ vec3 flamesGlow(vec2 at) {
     return sum / (1.0 + max(sum.r, max(sum.g, sum.b))) * c_flameGlow;
 }
 
+// A fire's colours turned round for blue, green, purple and teal flames, white at the heart.
+vec3 flameColoured(vec3 fire, float colour) {
+    if (colour > 3.5) return vec3(fire.b * 0.8, fire.r * 0.95, fire.g * 0.7 + fire.r * 0.25);
+    if (colour > 2.5) return vec3(0.38 * fire.r + 0.48 * fire.g, 0.7 * fire.b + 0.3 * fire.g * fire.g, 0.95 * fire.r + 0.1 * fire.g);
+    if (colour > 1.5) return vec3(fire.g * 0.45, fire.r, fire.b * 0.5 + fire.g * 0.2);
+    if (colour > 0.5) return fire.bgr * vec3(0.55, 0.85, 1.1);
+    return fire;
+}
+
+// Smooth flat noise, 0 to 1, for the licks of a blaze.
+float licks(vec2 p) {
+    vec2 cell = floor(p), f = p - cell;
+    f = f * f * (3.0 - 2.0 * f);
+    vec4 k = mod(vec4(cell.x, cell.x + 1.0, cell.x, cell.x + 1.0) * 37.0 + vec4(cell.y, cell.y, cell.y + 1.0, cell.y + 1.0) * 71.0, 289.0);
+    k = fract(mod((k * 34.0 + 1.0) * k, 289.0) * 0.0243902439);
+    return mix(mix(k.x, k.y, f.x), mix(k.z, k.w, f.x), f.y);
+}
+
+// The colour of fire by how hot it is: red where it goes out, then orange, yellow, and near white past 1.
+vec3 fireAt(float heat) {
+    vec3 fire = mix(vec3(0.75, 0.12, 0.01), vec3(1.0, 0.42, 0.06), smoothstep(0.35, 0.75, heat));
+    fire = mix(fire, vec3(1.0, 0.72, 0.22), smoothstep(0.75, 1.1, heat));
+    return mix(fire, vec3(1.0, 0.93, 0.7), smoothstep(1.1, 1.5, heat));
+}
+
+// How far out a blast's ball of fire has swelled, for its size and how far through it is.
+float blastReach(float size, float age) {
+    float left = 1.0 - min(age * 1.4, 1.0);
+    return size * (0.16 + 0.34 * (1.0 - left * left * left));
+}
+
+// The light of a blaze, what stands all over something burning: a sheet of fire, hottest low in its middle, torn
+// into licks that rise and part as they go. wide is half its width, as a part of its height; own is its own time.
+vec3 blazeLight(float x, float y, float wide, float own, float colour, float soft) {
+    float clock = u_clock + own;
+    float bend = licks(vec2(x * 2.3 + own * 3.1, y * 1.7 - clock * 1.7)) - 0.5;
+    vec2 p = vec2(x * 7.0 + own * 7.3 + bend * 2.2 * y, y * 2.6 - clock * 3.0);
+    float n = mix(licks(p) * 0.62 + licks(p * 2.1 + vec2(3.7, -clock * 1.3)) * 0.38, 0.5, 0.6 * min(soft, 1.0));
+    float edge = abs(x + bend * 0.12) / (wide * (1.0 - 0.35 * clamp(y, 0.0, 1.0)));
+    float heat = (1.15 - 0.9 * y - 1.5 * max(y - 0.95, 0.0) - 0.75 * edge * edge * edge + (n - 0.5) * (0.9 + 1.4 * clamp(y, 0.0, 1.0))) * smoothstep(-0.12, 0.12, y);
+    float body = smoothstep(0.3 - 0.2 * soft, 0.46 + 0.3 * soft, heat);
+    float past = max(abs(x) - wide * 0.6, 0.0);
+    float halo = exp(-(past * past * 4.0 + (y - 0.35) * (y - 0.35) * 2.5)) * 0.16;
+    return flameColoured(fireAt(heat), colour) * body * 1.15 + flameTint(colour) * halo;
+}
+
 // The light of a living flame where a line passes it: x aside and y up from its foot, as parts of its size.
 // soft is 0 for the flame itself; more blurs it, as a rippled or rough surface shows it.
 vec3 flameLight(float x, float y, vec2 beats, float kind, float soft) {
+    // Turned down, a flame burns cooler, deeper in colour, rather than going grey at its heart.
+    if (kind > 7.5) {
+        vec3 blaze = blazeLight(x, y, beats.x, beats.y, floor(kind - 7.99), soft);
+        return blaze * pow(max(blaze / max(max(blaze.r, max(blaze.g, blaze.b)), 0.001), 0.001), vec3(1.2 * max(1.0 - c_torchFlames, 0.0))) * c_torchFlames;
+    }
     float clock = u_clock + beats.y;
     float beat = beats.x;
     float sway = (sin(y * 6.0 - clock * 7.0) * 0.6 + sin(y * 11.0 - clock * 11.3 + 1.7) * 0.4)
@@ -838,7 +905,8 @@ vec3 flameLight(float x, float y, vec2 beats, float kind, float soft) {
     float width = 0.3 * pow(clamp(1.0 - h, 0.0, 1.0), 0.75) * smoothstep(-0.25, 0.12, h);
     // A loose flame, torn off a torch: a soft drop of fire, round below, which cools as it rises (no white
     // heart, deeper in colour) and is gone.
-    float cooled = kind < 0.5 ? kind * 2.5 : 0.0;
+    float colour = floor(kind + 0.01);
+    float cooled = max(kind - colour, 0.0) * 2.5;
     if (cooled > 0.0) {
         width = 0.26 * pow(clamp(1.0 - h, 0.0, 1.0), 0.9) * sqrt(clamp((h + 0.25) * 1.8, 0.0, 1.0));
         soft = max(soft, 0.35);
@@ -850,13 +918,8 @@ vec3 flameLight(float x, float y, vec2 beats, float kind, float soft) {
     vec3 fire = mix(vec3(1.0, 0.62, 0.16), vec3(0.9, 0.22, 0.03), smoothstep(0.2, 0.75, h + 0.7 * cooled));
     fire = mix(fire, vec3(1.0, 0.93, 0.72), heart * max(1.0 - 2.0 * cooled, 0.0));
     float halo = exp(-(x * x * 3.0 + (y - 0.35) * (y - 0.35) * 2.0)) * 0.22 * (1.0 + 0.4 * beat);
-    vec3 glow = vec3(1.0, 0.45, 0.12);
-    // Blue and green flames: the same flame with its colours turned round, white at the heart.
-    if (kind > 0.5) {
-        fire = kind < 1.5 ? fire.bgr * vec3(0.55, 0.85, 1.1) : vec3(fire.g * 0.45, fire.r, fire.b * 0.5 + fire.g * 0.2);
-        glow = kind < 1.5 ? vec3(0.2, 0.45, 1.0) : vec3(0.3, 1.0, 0.25);
-    }
-    // Turned down, a flame burns cooler, deeper in colour, rather than going grey at its heart.
+    fire = flameColoured(fire, colour);
+    vec3 glow = flameTint(colour);
     vec3 light = (fire * body * 1.3 + glow * halo) * (1.0 - cooled * cooled);
     float most = max(light.r, max(light.g, light.b));
     return light * pow(max(light / max(most, 0.001), 0.001), vec3(1.2 * max(1.0 - c_torchFlames, 0.0))) * c_torchFlames;
@@ -872,7 +935,7 @@ vec4 torchFlames(vec2 at, float behind) {
     vec3 ray = normalize(vec3((at * 2.0 - 1.0) * u_lens.zw, 1.0));
     vec3 up = levelUp();
     vec3 sum = vec3(0.0);
-    for (int i = 0; i < 16; i++) {
+    for (int i = 0; i < 32; i++) {
         if (float(i) < u_FlameCount) {
             vec3 base = u_FlameAt[i].xyz;
             float size = u_FlameAt[i].w;
@@ -882,7 +945,7 @@ vec4 torchFlames(vec2 at, float behind) {
                 vec3 rise = normalize(up - ray * dot(up, ray));
                 vec3 side = normalize(cross(rise, ray));
                 float x = dot(off, side) / size, y = dot(off, rise) / size;
-                if (abs(x) < 1.5 && y > -0.8 && y < 1.8) {
+                if (abs(x) < (u_FlameKind[i] > 7.5 ? u_FlameBeat[i].x + 1.0 : 1.5) && y > -0.8 && y < 1.8) {
                     float seen = 1.0 - smoothstep(-0.03, 0.06, t * ray.z - behind);
                     sum += flameLight(x, y, u_FlameBeat[i], u_FlameKind[i], 0.0) * seen;
                 }
@@ -890,6 +953,8 @@ vec4 torchFlames(vec2 at, float behind) {
         }
     }
     float most = max(sum.r, max(sum.g, sum.b)) / max(c_torchFlames, 0.01);   // as bright as it would be at 1
+    // A fire is many flames, one behind another: they keep their colour rather than adding up to white.
+    sum /= max(1.0, most / 1.5);
     return vec4(sum, 0.8 * smoothstep(0.25, 1.1, most) * min(2.0 * c_torchFlames, 1.0));
 }
 
@@ -1154,6 +1219,62 @@ vec4 puffs(vec2 at, float behind) {
         }
     }
     return vec4(light, hides) * c_puffs;
+}
+
+// Explosions, drawn in place of their flat picture: each a flash, then a ball of fire that swells fast and then
+// slowly, its lumps rolling outward. It cools as it goes, its hollows first, from near white to red and to soot, which
+// wears away. The line of sight through it is followed a few steps, so what stands in it hides only what is behind
+// that. Returns its light (already weighed by how much it hides) and how much it hides.
+vec4 blasts(vec2 at, float behind) {
+    vec3 ray = normalize(vec3((at * 2.0 - 1.0) * u_lens.zw, 1.0));
+    float sceneT = behind / max(ray.z, 0.001);
+    vec3 up = levelUp();
+    vec3 light = vec3(0.0), flash = vec3(0.0);
+    float hides = 0.0;
+    for (int i = 0; i < 4; i++) {
+        if (float(i) < u_BlastCount) {
+            float age = u_BlastAt[i].w, size = u_BlastLook[i].x, seed = u_BlastLook[i].y, colour = u_BlastLook[i].z;
+            vec3 middle = u_BlastAt[i].xyz + up * size * 0.12 * age * age;
+            float r = blastReach(size, age);
+            float t0 = dot(middle, ray);
+            float apart2 = max(dot(middle, middle) - t0 * t0, 0.0);
+            if (t0 > 0.0 && apart2 < 9.0 * r * r) {
+                // The flash as it goes off, and the light it throws in the air round it while it burns.
+                float left = max(1.0 - age * 1.3, 0.0), start = max(1.0 - age * 6.0, 0.0);
+                float shown = 1.0 - smoothstep(-0.1, 0.3, t0 - sceneT);
+                flash += (mix(flameTint(colour), vec3(1.0), 0.7) * start * 1.6 * exp(-apart2 / (r * r) * 1.2)
+                        + flameTint(colour) * left * left * 0.45 * exp(-apart2 / (r * r) * 0.7)) * shown;
+            }
+            if (apart2 < r * r && t0 + r > 0.05) {
+                float half_ = sqrt(r * r - apart2);
+                float tIn = max(t0 - half_, 0.05);
+                float tOut = min(t0 + half_, sceneT);
+                if (tOut > tIn) {
+                    float stride = (tOut - tIn) / 7.0 / r;
+                    // Soot is as dark or light as what is about it.
+                    vec3 soot = texture2D(u_texture1, at).rgb * 0.35 + 0.015;
+                    for (int k = 0; k < 7; k++) {
+                        vec3 q = (ray * (tIn + (float(k) + 0.5) * stride * r) - middle) / r;
+                        float out_ = dot(q, q);
+                        vec3 l = q * (2.6 - 0.9 * age) + vec3(seed * 1.37, seed * 0.71, seed * 2.13) - up * age * 0.9;
+                        float lumpy = lumps(l) * 0.6 + lumps(l * 2.4 + 7.1) * 0.4;
+                        float body = 1.0 - 1.5 * out_ + (lumpy - 0.5) * 1.2;   // none of it reaches the ball's edge, to be cut off round
+                        // It wears away, its hollows first, once it has burnt out.
+                        float stays = smoothstep(age * 1.5 - 0.85, age * 1.5 - 0.5, lumpy) * (1.0 - smoothstep(0.75, 1.0, age));
+                        float dense = smoothstep(0.1, 0.4, body) * stays;
+                        if (dense > 0.0) {
+                            float heat = 1.45 - 1.75 * age + (lumpy - 0.5) * 2.0 - 0.45 * out_;
+                            vec3 own = mix(soot, flameColoured(fireAt(heat), colour) * 1.2, smoothstep(0.12, 0.45, heat));
+                            float a = 1.0 - exp(-dense * stride * 7.0);
+                            light += (1.0 - hides) * own * a;
+                            hides += (1.0 - hides) * a;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return vec4(light + flash, hides) * c_blasts;
 }
 
 // Bursts where a bolt hit something: a flash that swells and fades at once, and a shell of light that
@@ -1549,7 +1670,7 @@ vec3 fireMirrored(vec3 from, vec3 way, vec3 up, float soft, float reach) {
     if (u_FlameCount > 0.5) {
         vec3 rise = normalize(up - way * dot(up, way) + vec3(0.0, 0.0001, 0.0));
         vec3 side = normalize(cross(rise, way));
-        for (int i = 0; i < 16; i++) {
+        for (int i = 0; i < 32; i++) {
             if (float(i) < u_FlameCount) {
                 vec3 base = u_FlameAt[i].xyz - from;
                 float size = u_FlameAt[i].w;
@@ -1558,7 +1679,7 @@ vec3 fireMirrored(vec3 from, vec3 way, vec3 up, float soft, float reach) {
                 float x = dot(off, side) / size, y = dot(off, rise) / size;
                 // Drawn out towards the eye and away from it, as ripples and rough stone do.
                 y = 0.35 + (y - 0.35) / (1.0 + soft);
-                if (t > 0.05 && abs(x) < 1.5 && y > -0.8 && y < 1.8) {
+                if (t > 0.05 && abs(x) < (u_FlameKind[i] > 7.5 ? u_FlameBeat[i].x + 1.0 : 1.5) && y > -0.8 && y < 1.8) {
                     vec3 light = flameLight(x, y, u_FlameBeat[i], u_FlameKind[i], soft);
                     if (light.r + light.g + light.b > 0.02) sum += light * lineOpen(from, way, t, reach);
                 }
@@ -1579,6 +1700,21 @@ vec3 fireMirrored(vec3 from, vec3 way, vec3 up, float soft, float reach) {
                     float glow = exp(-pass.x / (width * 1.6)) * (0.35 + 0.65 * fade);
                     vec3 tint = max(u_BoltColour[i], vec3(0.05));
                     sum += (mix(tint, vec3(1.0), 0.55) * core * 1.5 + tint * glow * 0.55) * lineOpen(from, way, pass.y, reach);
+                }
+            }
+        }
+    }
+    if (u_BlastCount > 0.5) {
+        for (int i = 0; i < 4; i++) {
+            if (float(i) < u_BlastCount) {
+                vec3 middle = u_BlastAt[i].xyz - from;
+                float age = u_BlastAt[i].w;
+                float r = blastReach(u_BlastLook[i].x, age) * (1.0 + 0.4 * soft);
+                float t = dot(middle, way);
+                float miss = length(way * t - middle) / r;
+                if (t > 0.05 && miss < 2.0) {
+                    sum += flameColoured(fireAt(1.45 - 1.4 * age), u_BlastLook[i].z) * exp(-miss * miss * 1.8) * 3.2 * (1.0 - smoothstep(0.3, 0.9, age))
+                         * lineOpen(from, way, t, reach);
                 }
             }
         }
@@ -2034,7 +2170,7 @@ void main() {
                 }
             }
             // Flames and magic are drawn over the finished picture, further down, so a floor can't find them in it.
-            if (fireShown > 0.004 && c_fireMirror > 0.0 && u_FlameCount + u_BoltCount + u_BurstCount + u_BeamCount > 0.5) {
+            if (fireShown > 0.004 && c_fireMirror > 0.0 && u_FlameCount + u_BoltCount + u_BurstCount + u_BeamCount + u_BlastCount > 0.5) {
                 fire = fireMirrored(here + u_up * 0.02, reflect(normalize(here), u_up), u_up, fireSoft, floorReach) * c_fireMirror;
                 // A flame hides what is mirrored behind it, or a bright wall there would wash it out.
                 mirror.a *= 1.0 - 0.85 * min(max(fire.r, max(fire.g, fire.b)), 1.0);
@@ -2069,6 +2205,11 @@ void main() {
             vec4 tongues = torchFlames(v_texCoords, sky ? 1000.0 : here.z);
             flames += tongues.rgb;
             hidden = tongues.a;
+        }
+        if (u_BlastCount > 0.5 && c_blasts > 0.0) {
+            vec4 ball = blasts(v_texCoords, sky ? 1000.0 : here.z);
+            flames = flames * (1.0 - 0.8 * ball.a) + ball.rgb;
+            hidden = 1.0 - (1.0 - hidden) * (1.0 - ball.a);
         }
         if (c_mist > 0.0 && u_eyeHeight > 0.0) {
             veil = veiled(here, sky ? u_fogReach : min(length(here), u_fogReach));
