@@ -162,6 +162,7 @@ final class Settings {
         add("Monsters and items", "Solid held weapon", "c_solidHeld", 0, 1, true, "What you hold is a solid model posed as the game poses its picture, swings included; 0 is the flat picture.", FILTER);
         add("Monsters and items", "Solid torches", "c_solidTorches", 0, 1, true, "Torches are small solid models made from their picture, leaning out from the wall, instead of flat cards; 0 is the game's flat ones.", FILTER);
         add("Monsters and items", "Brightness of torch flames", "c_torchFlames", 0, 1.5, true, "How bright the living flames on torches and fires burn. Lower is dimmer and a deeper orange, higher is white-hot; 0 goes back to the few flame pixels in the game's picture. Torches need Solid torches (in Things) on.", new String[] {FILTER, WATER});
+        add("Monsters and items", "Licks of flame off torches", "c_looseFlames", 0, 2, true, "How big the small flames are that tear off the top of a torch every second or two and rise; also those off anything burning. 0 is none. Needs Solid torches (in Things) on.", FILTER);
         add("Monsters and items", "Light from the side", "c_side", 0, 1.5, true, "Brighter towards a torch, darker away from it.", SPRITE);
         add("Monsters and items", "Soft smoke and dust", "c_soft", 0, 0.5, true, "See-through pictures fade where they meet walls and floors.", SPRITE);
         add("Monsters and items", "Swaying flame pictures", "c_flames", 0, 2, false, "Flames still drawn as pictures (fires where Living fires is off, burning monsters) sway and lick upward.", "shaders/sprite-fullbrite.frag");
@@ -189,7 +190,7 @@ final class Settings {
      */
     static final String[] TABS = {"Lighting and shadows", "Things", "Water and lava", "Surfaces", "Air", "Picture"};
     private static final String[] LAYOUT = {
-        "*c_torchFlames *c_flameGlow *c_torchGlow *c_shadows *c_occlusion *c_lightContrast *c_gridShadows *c_bounce *c_spread *c_mapShade *c_gameHalos c_lightColour c_torchFacing c_flicker"
+        "*c_torchFlames *c_looseFlames *c_flameGlow *c_torchGlow *c_shadows *c_occlusion *c_lightContrast *c_gridShadows *c_bounce *c_spread *c_mapShade *c_gameHalos c_lightColour c_torchFacing c_flicker"
             + " c_highlights c_keepsLit c_flame c_contact c_gridModels c_horizonAO c_temporal c_texelLight",
         "*c_solidTorches *c_solidItems *c_solidHeld *c_solidPlants *c_solidPots *c_projectiles *c_fireFlames *c_puffs c_pieces c_burst c_spriteSmooth"
             + " c_side c_rim c_soft c_flames *c_backlight *c_cel *c_paper *c_standee *c_pop *c_halftone *c_wallChips *c_solidMonsters *c_cubeBurst c_monsterTurn c_monsterRight c_monsterWobble c_swaySteps c_swaySpeed c_monsterDepth",
