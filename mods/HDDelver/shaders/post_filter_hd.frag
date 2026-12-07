@@ -175,7 +175,7 @@ const float c_upscale = 1.0;      // with c_canvas below 1, 1 draws the smaller 
 const float c_upSharp = 0.8;      // how much FSR sharpens the picture it has drawn up; 0 not at all
 const float c_smooth = 1.0;       // how much the edges of things are smoothed (needs the code half); 0 leaves them stepped
 const float c_ice = 1.0;          // how clearly ice floors mirror the room (needs the code half); 0 switches it off
-const float c_torchFlames = 1.0;  // living flames on solid torches: licking, flickering, white-hot at the heart; 0 leaves the picture's few flame pixels; read by the code half too
+const float c_torchFlames = 1.0;  // how bright the living flames on solid torches and fires burn (and, in water.frag, their reflections; keep the two the same): less is dimmer and a deeper orange; 0 leaves the picture's few flame pixels; read by the code half too
 const float c_solidItems = 1.0;   // 1 makes items lying about small solid models, turning slowly; 0 leaves them flat pictures; read by the code half
 const float c_solidHeld = 1.0;    // 1 makes what is held in the hand a solid model; 0 leaves it a flat picture; read by the code half
 const float c_solidPots = 1.0;    // 1 makes pots, urns and eggs round solid shapes wrapped in their own picture; 0 leaves them flat pictures; read by the code half
@@ -783,19 +783,16 @@ vec3 embers(vec2 at, float reachOfSight) {
     return sum;
 }
 
-// Living flames on the tops of solid torches. Each is a tongue of fire standing on its stick, turned to
-// the eye: widest low down and narrowing to a tip, swaying more the higher it goes, its height
-// flickering, white-hot at its heart and yellow, orange and red towards its edges and tip, with a soft
-// glow round it. What stands in front of it hides it. behind is how far ahead the surface seen there is.
 // The living flames are drawn here, after the game has blurred the picture for the glow, so they would
-// give none. With c_hdr each is put into the three blurred copies as the blur would have spread it: a
-// patch of flame its size on screen, c_hdrBright times as bright as its colours, spread as far as each
-// copy is blurred. One hidden at its heart (behind a pillar, round a corner) gives none.
-const float c_flameGlow = 1.0;    // with c_hdr: how much the living flames add to the glow (0 none, 1 as if they were in the picture)
-void flameBlurs(vec2 at, out vec3 wide, out vec3 mid, out vec3 narrow) {
-    wide = vec3(0.0);
-    mid = vec3(0.0);
-    narrow = vec3(0.0);
+// give none. With c_hdr each gets a glow of its own: a patch of flame its size on screen, spread near, further
+// and far, as the three blurred copies spread the rest of the picture. It is kept apart from the rest of the glow, which is cut off below
+// a brightness colour by colour: fire has far more red than green, so cut that way it came out as a red
+// disc with an edge. Here it keeps the fire's colour and fades to nothing. The nearer the flame the more
+// of the screen its glow covers, so it thins as it spreads, and many flames together ease off towards a
+// limit. One hidden at its heart (behind a pillar, round a corner) gives none.
+const float c_flameGlow = 1.0;    // with c_hdr: how strong the glow round living flames (torches, fires) is; 0 none
+vec3 flamesGlow(vec2 at) {
+    vec3 sum = vec3(0.0);
     vec3 up = levelUp();
     float aspect = u_lens.z / u_lens.w;
     for (int i = 0; i < 16; i++) {
@@ -808,23 +805,22 @@ void flameBlurs(vec2 at, out vec3 wide, out vec3 mid, out vec3 narrow) {
                 float d2 = dot(apart, apart);
                 // How big the flame is on screen, in heights of the screen: about a third of it wide and its full height.
                 float s = 0.35 * size / (heart.z * u_lens.w) * 0.5;
-                if (d2 < 0.04 + 9.0 * s * s) {
+                if (d2 < 0.09 + 9.0 * s * s) {
                     float shown = smoothstep(-0.02, 0.02, min(min(on.x, on.y), min(1.0 - on.x, 1.0 - on.y)));
                     if (shown > 0.0) shown *= step(heart.z - 0.15, distanceAt(clamp(on, 0.001, 0.999)));
                     float kind = u_FlameKind[i];
                     vec3 fire = kind < 0.5 ? vec3(1.0, 0.55, 0.15) : (kind < 1.5 ? vec3(0.25, 0.5, 1.0) : vec3(0.35, 1.0, 0.3));
-                    vec3 bright_ = fire * c_hdrBright * (1.0 + 0.3 * u_FlameBeat[i].x) * shown * c_flameGlow;
-                    vec3 sigma = vec3(0.045, 0.025, 0.008);
+                    vec3 sigma = vec3(0.08, 0.035, 0.012);
                     vec3 spread = sigma * sigma + 0.5 * s * s;
                     vec3 caught = 1.0 - exp(-s * s / (2.0 * sigma * sigma));
-                    vec3 at_ = caught * exp(-d2 / (2.0 * spread));
-                    wide += bright_ * at_.x;
-                    mid += bright_ * at_.y;
-                    narrow += bright_ * at_.z;
+                    float light = dot(caught * exp(-d2 / (2.0 * spread)), vec3(0.55, 0.30, 0.15));
+                    sum += fire * light * c_hdrBright * (1.0 + 0.3 * u_FlameBeat[i].x) * shown * 0.05 / (0.05 + s);
                 }
             }
         }
     }
+    sum *= c_torchFlames;
+    return sum / (1.0 + max(sum.r, max(sum.g, sum.b))) * c_flameGlow;
 }
 
 // The light of a living flame where a line passes it: x aside and y up from its foot, as parts of its size.
@@ -852,10 +848,19 @@ vec3 flameLight(float x, float y, vec2 beats, float kind, float soft) {
         fire = kind < 1.5 ? fire.bgr * vec3(0.55, 0.85, 1.1) : vec3(fire.g * 0.45, fire.r, fire.b * 0.5 + fire.g * 0.2);
         glow = kind < 1.5 ? vec3(0.2, 0.45, 1.0) : vec3(0.3, 1.0, 0.25);
     }
-    return fire * body * 1.3 + glow * halo;
+    // Turned down, a flame burns cooler, deeper in colour, rather than going grey at its heart.
+    vec3 light = fire * body * 1.3 + glow * halo;
+    float most = max(light.r, max(light.g, light.b));
+    return light * pow(max(light / max(most, 0.001), 0.001), vec3(1.2 * max(1.0 - c_torchFlames, 0.0))) * c_torchFlames;
 }
 
-vec3 torchFlames(vec2 at, float behind) {
+// Living flames on the tops of solid torches. Each is a tongue of fire standing on its stick, turned to
+// the eye: widest low down and narrowing to a tip, swaying more the higher it goes, its height
+// flickering, white-hot at its heart and yellow, orange and red towards its edges and tip, with a soft
+// glow round it. What stands in front of it hides it. behind is how far ahead the surface seen there is.
+// In alpha, how much of what is behind it the flame hides: laid on a torchlit wall and hiding nothing, all
+// of it would come out white.
+vec4 torchFlames(vec2 at, float behind) {
     vec3 ray = normalize(vec3((at * 2.0 - 1.0) * u_lens.zw, 1.0));
     vec3 up = levelUp();
     vec3 sum = vec3(0.0);
@@ -876,7 +881,8 @@ vec3 torchFlames(vec2 at, float behind) {
             }
         }
     }
-    return sum * c_torchFlames;
+    float most = max(sum.r, max(sum.g, sum.b)) / max(c_torchFlames, 0.01);   // as bright as it would be at 1
+    return vec4(sum, 0.8 * smoothstep(0.25, 1.1, most) * min(2.0 * c_torchFlames, 1.0));
 }
 
 // Bolts of magic, drawn in place of their flat pictures: a core so hot it is nearly white, a glow of its
@@ -1879,6 +1885,7 @@ void main() {
     vec3 air = vec3(0.0);
     vec3 motes = vec3(0.0);
     vec3 flames = vec3(0.0);
+    float hidden = 0.0;   // how much of the picture living flames hide
     vec4 smoke = vec4(0.0);
     float veil = 0.0;
     if (u_depthOn > 0.5) {
@@ -2051,7 +2058,9 @@ void main() {
             colour = colour * (1.0 - smoke.a) + smoke.rgb;
         }
         if (u_FlameCount > 0.5 && c_torchFlames > 0.0) {
-            flames += torchFlames(v_texCoords, sky ? 1000.0 : here.z);
+            vec4 tongues = torchFlames(v_texCoords, sky ? 1000.0 : here.z);
+            flames += tongues.rgb;
+            hidden = tongues.a;
         }
         if (c_mist > 0.0 && u_eyeHeight > 0.0) {
             veil = veiled(here, sky ? u_fogReach : min(length(here), u_fogReach));
@@ -2081,14 +2090,10 @@ void main() {
     colour = max(colour + detail * c_clarity * headroom, 0.0);
 
     // Glow. The eye is wide open in the dark, so lights glow more there.
-    if (u_hdr > 0.5 && u_depthOn > 0.5 && u_FlameCount > 0.5 && c_torchFlames > 0.0 && c_flameGlow > 0.0) {
-        vec3 fw, fm, fn;
-        flameBlurs(v_texCoords, fw, fm, fn);
-        wide += fw;
-        mid += fm;
-        narrow += fn;
-    }
     vec3 glow = bright(wide) * 0.55 + bright(mid) * 0.30 + bright(narrow) * 0.15;
+    if (u_hdr > 0.5 && u_depthOn > 0.5 && u_FlameCount > 0.5 && c_torchFlames > 0.0 && c_flameGlow > 0.0) {
+        glow += flamesGlow(v_texCoords);
+    }
     colour += glow * c_glow * (1.25 - 0.6 * clamp(u_eyeAdaptation, 0.0, 1.0));
 
     // Mist takes its light from what is round it: the picture blurred wide, the level's fog, and the
@@ -2100,7 +2105,7 @@ void main() {
         vec3 mistLight = mix(colour, vec3(brightness), 0.45) * 1.2 + 0.03 + u_fogTone * 0.1 + air * 2.0;
         colour = mix(colour, mistLight, veil);
     }
-    colour += air + motes + flames;
+    colour = colour * (1.0 - hidden) + air + motes + flames;
 
     // Grime, in Doom's levels: their dark is lifted to show what is in it, the shadows go olive-brown as old
     // oil and soot, the light keeps a dirty warmth, and the colour is worn a little. Delver's own levels

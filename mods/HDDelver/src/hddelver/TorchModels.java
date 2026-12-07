@@ -274,6 +274,12 @@ final class TorchModels {
         return bright > 0.72f && r >= b && (r + g) * 0.5f > 0.5f;
     }
 
+    /** Whether a row of a picture has any flame in it. */
+    private static boolean anyFlame(boolean[] flame, int size, int row) {
+        for (int x = 0; x < size; x++) if (flame[row * size + x]) return true;
+        return false;
+    }
+
     /** Both pictures side by side in a texture of their own, with one pixel of iron, and a model of each. */
     private Made build(Pixmap sheet, TextureAtlas atlas, int start, int end, String key) {
         int size = sheet.getWidth() / atlas.columns;
@@ -304,15 +310,12 @@ final class TorchModels {
 
         // Where the stick is (the middle of the solid, not flame, pixels of the lower half), its foot, and
         // its top: the highest of its pixels that isn't flame.
-        int columnSum = 0, columnCount = 0, foot = -1, stickTop = size, flameTop = size;
+        int columnSum = 0, columnCount = 0, foot = -1, stickTop = size;
         for (int y = 0; y < size; y++) {
             for (int x = 0; x < size; x++) {
                 int at = y * size + x;
                 if (!solid[0][at]) continue;
-                if (flame[0][at]) {
-                    flameTop = Math.min(flameTop, y);
-                    continue;
-                }
+                if (flame[0][at]) continue;
                 if (y >= size / 2) {
                     columnSum += x;
                     columnCount++;
@@ -323,6 +326,10 @@ final class TorchModels {
         }
         if (foot < 0 || columnCount == 0) return null;
         float middle = (float) columnSum / columnCount + 0.5f;
+        // The top of the flame: up from the stick for as long as there is flame in each row. Sparks flying
+        // loose above it, as in the dungeon torch's picture, are no part of it.
+        int flameTop = stickTop;
+        while (flameTop > 0 && anyFlame(flame[0], size, flameTop - 1)) flameTop--;
 
         for (int c = 0; c < cells.length; c++) {
             for (int y = 0; y < size; y++) {
@@ -372,7 +379,7 @@ final class TorchModels {
         model.stickTop = (foot - stickTop + 1) / (float) size * atlas.scale;
         // The flame drawn by the filter: a little bigger than the picture's, which is a few pixels.
         float pictureFlame = flameTop < stickTop ? (stickTop - flameTop) / (float) size * atlas.scale : 0.12f;
-        model.flameSize = Math.max(0.2f, pictureFlame * 2.0f);
+        model.flameSize = Math.min(Math.max(0.2f, pictureFlame * 2.0f), 0.5f);
         boolean dropFlame = flamesWere;
         model.first = mesh(solid[0], flame[0], dropFlame, size, 0, width, middle, foot, stickTop, atlas.scale);
         model.second = cells.length > 1 ? mesh(solid[1], flame[1], dropFlame, size, 1, width, middle, foot, stickTop, atlas.scale) : null;

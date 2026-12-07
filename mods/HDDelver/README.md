@@ -58,8 +58,8 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   screen at the very end. What gives light of its own (lava, the game's flames and fires, glowing parts of
   textures) is drawn brighter than its picture (`c_hdrBright`, twice as the mod comes), so lava's seams throw
   a glow over the crust round them. The living flames on torches and fires, which the filter draws after the
-  game has blurred the picture, are put into the glow as if they had been in it (`c_flameGlow`); one hidden
-  at its heart gives none. `c_hdr` 0 cuts it off as the game does; another filter, or a graphics card that
+  game has blurred the picture, get a soft glow of their own in the fire's colour (`c_flameGlow`), which thins
+  as you come near and it spreads over more of the screen; one hidden at its heart gives none. `c_hdr` 0 cuts it off as the game does; another filter, or a graphics card that
   refuses half floats, gets the game's picture. With it on, `c_highlights` has no effect: the filter does
   that roll-off instead.
 - **Light carried across the level.** The game lights each spot only from the lamps that reach it straight;
@@ -244,7 +244,10 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   The top of the stick is charred with embers glowing in it, an iron band holds it, and on it burns a living
   flame drawn by the HD filter: a tongue of fire that licks and sways more the higher it goes, its height
   flickering, white-hot at its heart and yellow, orange and red towards its tip, with a soft glow round it,
-  hidden by whatever stands in front of it (`c_torchFlames`; 0 keeps the picture's few flame pixels).
+  hidden by whatever stands in front of it and hiding most of what is behind it. It is about twice the size of
+  the flame in the picture (sparks painted loose above that don't count), and smaller under a low ceiling, so
+  its top isn't cut off. `c_torchFlames` is how bright it burns, with its glow and its reflections: lower is dimmer
+  and a deeper orange, and 0 keeps the picture's few flame pixels.
 - **The game's halos.** Delver lays a round glow with a hard edge round each torch and lamp (only with its own
   Shadows option on). They are hidden as the mod comes; `c_gameHalos` 1 brings them back. Hiding them leaves the game's Shadows option as it is; the small glow
   pictures on the lights stay (needs the code half).
@@ -418,7 +421,7 @@ Every strength is a named number at the top of its file:
 | `shaders/sprite-fullbrite.frag` | `c_flames`, `c_hdrBright` (also in `main.frag`, `main-transparent.frag`, `water.frag` and `post_filter_hd.frag`; keep them the same) |
 | `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |
 | `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_spriteSmooth`, `c_highlights`, `c_spread`, `c_mapShade`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
-| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_ooze`, `c_lava`, `c_lavaScale`, `c_lavaFlow`, `c_lavaRelief`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_fireMirror`, `c_offScreen`, `c_mapMirror`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
+| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_ooze`, `c_lava`, `c_lavaScale`, `c_lavaFlow`, `c_lavaRelief`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_fireMirror`, `c_torchFlames` (keep it the same as in `post_filter_hd.frag`), `c_offScreen`, `c_mapMirror`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
 
 After a change, run `tools\check-shaders.ps1` from the repo: a shader with a mistake in it makes the game draw
 plain magenta, and the check finds the mistake first.

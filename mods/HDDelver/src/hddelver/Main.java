@@ -2521,6 +2521,7 @@ public final class Main implements Runnable {
         java.util.Arrays.fill(flameKind, 0f);
         count = doomFlames.flames(flameWorld, flameBeat, flameKind, count, camera.position, 14f, GlRenderer.time);
         for (int i = 0; i < count; i++) {
+            flameWorld[i * 4 + 3] = underCeiling(flameWorld[i * 4], flameWorld[i * 4 + 1], flameWorld[i * 4 + 2], flameWorld[i * 4 + 3]);
             figureWork.set(flameWorld[i * 4], flameWorld[i * 4 + 1], flameWorld[i * 4 + 2]).sub(camera.position);
             flameSeen[i * 4] = figureWork.dot(across);
             flameSeen[i * 4 + 1] = figureWork.dot(upOf(camera));
@@ -2535,6 +2536,17 @@ public final class Main implements Runnable {
         }
         shader.setUniformf("u_FlameCount", (float) count);
     }
+
+    /** A flame's size, made less where the ceiling over its foot would cut its top off flat. */
+    private static float underCeiling(float x, float height, float y, float size) {
+        com.interrupt.dungeoneer.game.Level level = GameManager.renderer.loadedLevel;
+        com.interrupt.dungeoneer.tiles.Tile tile = level == null ? null : level.getTileOrNull((int) Math.floor(x), (int) Math.floor(y));
+        if (tile == null || tile.blockMotion || tile.skyCeiling()) return size;
+        float room = tile.getCeilHeight(x, y) - height;
+        // It flickers up to nearly half as tall again. One whose foot is in the ceiling is left as it is.
+        return room > 0f ? Math.min(size, Math.max(room / 1.3f, 0.12f)) : size;
+    }
+
     private final TorchModels torchModels = new TorchModels();
     private final ProjectileModels projectileModels = new ProjectileModels();
     private final RoundModels roundModels = new RoundModels();

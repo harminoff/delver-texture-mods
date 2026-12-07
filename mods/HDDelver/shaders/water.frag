@@ -46,6 +46,7 @@ const float c_waves = 0.010;   // how much ripples disturb reflections
 const float c_offScreen = 0.6; // how much water mirrors where what it would mirror is off the screen (looking down into it, say); 0 shows only the water there
 const float c_mapMirror = 1.0; // how much what is off the screen is drawn from the level's map, in the colour of the wall or ceiling the reflection meets, rather than guessed from the screen's edge (needs the code half); 0 guesses
 const float c_fireMirror = 1.0; // how brightly flames, bolts and beams of magic show in water (and, in post_filter_hd.frag, in wet floors and ice; keep the two the same); 0 leaves them out
+const float c_torchFlames = 1.0; // how bright the living flames are, here for their reflections; keep it the same as in post_filter_hd.frag
 const float c_bed = 0.4;       // how far down, in tiles, the imagined bed lies
 const float c_bedLight = 0.55; // how bright the rippling light on the bed is; 0 switches it off
 const float c_bedDark = 0.35;  // how much darker the water is where you look straight down into it
@@ -316,7 +317,10 @@ vec3 flameLight(float x, float y, vec2 beats, float kind, float soft) {
         fire = kind < 1.5 ? fire.bgr * vec3(0.55, 0.85, 1.1) : vec3(fire.g * 0.45, fire.r, fire.b * 0.5 + fire.g * 0.2);
         glow = kind < 1.5 ? vec3(0.2, 0.45, 1.0) : vec3(0.3, 1.0, 0.25);
     }
-    return fire * body * 1.3 + glow * halo;
+    // Turned down, a flame burns cooler, deeper in colour, rather than going grey at its heart.
+    vec3 light = fire * body * 1.3 + glow * halo;
+    float most = max(light.r, max(light.g, light.b));
+    return light * pow(max(light / max(most, 0.001), 0.001), vec3(1.2 * max(1.0 - c_torchFlames, 0.0))) * c_torchFlames;
 }
 
 // How far a beam's line is pushed aside, a distance s along it: lightning jumps to a new jagged path many
