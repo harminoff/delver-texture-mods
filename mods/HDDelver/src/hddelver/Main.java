@@ -535,12 +535,19 @@ public final class Main implements Runnable {
     /** Each of the mod's shader files: when it was last changed, and its text as the game is using it. */
     private final java.util.Map<String, Long> shaderTimes = new java.util.HashMap<String, Long>();
     private final java.util.Map<String, String> shaderTexts = new java.util.HashMap<String, String>();
-    /** Every text each shader file has had while the game ran, so a shader can be traced to its file (VanillaSwitch). */
-    private final java.util.Map<String, String> shaderHistory = new java.util.HashMap<String, String>();   // text -> file name
+    /**
+     * Every text each shader file has had while the game ran, so a shader can be traced to its file (VanillaSwitch).
+     * Only a mark of each text is kept: the texts themselves, a new one for every slider moved, would fill the memory.
+     */
+    private final java.util.Map<Long, String> shaderHistory = new java.util.HashMap<Long, String>();   // mark of the text -> file name
+
+    private static long markOf(String text) {
+        return (long) text.length() << 32 | text.hashCode() & 0xffffffffL;
+    }
 
     /** Which of the mod's shader files a program's source came from, now or earlier in this run; null if none. */
     String shaderFileFor(String source) {
-        return source == null ? null : shaderHistory.get(source);
+        return source == null ? null : shaderHistory.get(markOf(source));
     }
 
     private static String shaderText(java.io.File file) {
@@ -563,7 +570,7 @@ public final class Main implements Runnable {
             for (java.io.File file : shaderFiles()) {
                 shaderTimes.put(file.getName(), file.lastModified());
                 shaderTexts.put(file.getName(), shaderText(file));
-                shaderHistory.put(shaderTexts.get(file.getName()), file.getName());
+                shaderHistory.put(markOf(shaderTexts.get(file.getName())), file.getName());
             }
             applySavedSettings();
             return;
@@ -579,7 +586,7 @@ public final class Main implements Runnable {
             shaderTimes.put(file.getName(), changed);
             String inUse = shaderTexts.get(file.getName());
             String onDisk = shaderText(file);
-            shaderHistory.put(onDisk, file.getName());
+            shaderHistory.put(markOf(onDisk), file.getName());
             if (inUse == null) shaderTexts.put(file.getName(), onDisk);
             else if (!inUse.equals(onDisk)) {
                 newer.put(inUse, onDisk);
