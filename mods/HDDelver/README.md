@@ -260,6 +260,12 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   seconds; a ghost, being light, goes up in a drift of glowing motes instead. The chunks and motes are the
   game's own particles, so a save holds nothing new (`c_burst`, needs the code half; 0 leaves them vanishing).
 
+- **Chips off walls.** A shot, a magic bolt, a bomb or an arrow knocks small blocks out of the wall, floor,
+  ceiling or fixed prop it hits, in that surface's own colours at that place: a few for an arrow, a handful for
+  a gun, a shower from every side near a bomb. They bounce, lie some seconds and shrink away. The wall is not
+  changed and the chips are no part of the level, so nothing is saved (`c_wallChips`, how many; needs the code
+  half; 0 none). Water, and swords, throw none.
+
 - **Solid items.** With the code half, items lying about are small solid models made from their own picture,
   every solid pixel a little block, lit as the room is, each turning slowly where it lies as dropped things do
   in Minecraft (`c_solidItems`). What you hold can be one too, posed exactly as the game poses its picture
@@ -399,7 +405,7 @@ Every strength is a named number at the top of its file:
 
 | File | Numbers |
 |---|---|
-| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs`, `c_pieces`, `c_burst`, `c_drips`, `c_canvas`, `c_hdr` (both read by the code half), `c_upscale`, `c_upSharp`, `c_hdrGlow`, `c_hdrBright`, `c_flameGlow`, `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_place`, `c_night`, `c_lift`, `c_colourAid`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_taa` (read by the code half), `c_taaBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_mapMirror` (also in `water.frag`; keep them the same), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
+| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs`, `c_pieces`, `c_burst`, `c_wallChips`, `c_drips`, `c_canvas`, `c_hdr` (both read by the code half), `c_upscale`, `c_upSharp`, `c_hdrGlow`, `c_hdrBright`, `c_flameGlow`, `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_place`, `c_night`, `c_lift`, `c_colourAid`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_taa` (read by the code half), `c_taaBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_mapMirror` (also in `water.frag`; keep them the same), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
 | `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_flameSize`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. In `main.frag` alone: `c_spread`, `c_mapShade` (both also in `sprite.frag`; keep them the same), `c_damp`, `c_waterLight`, `c_soot`, `c_worn`. |
 | `shaders/sprite-fullbrite.frag` | `c_flames`, `c_hdrBright` (also in `main.frag`, `main-transparent.frag`, `water.frag` and `post_filter_hd.frag`; keep them the same) |
 | `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |

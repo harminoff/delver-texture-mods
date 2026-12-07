@@ -274,6 +274,8 @@ public final class Main implements Runnable {
                 Prof.mark("pieces.tick");
                 monsterModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidMonsters", 0f) > 0.5f, Math.max(0.25f, tuned("c_monsterDepth", 1.5f)), tuned("c_cubeBurst", 1f) > 0.5f);
                 Prof.mark("monsterModels.tick");
+                wallChips.tick(GameManager.renderer.loadedLevel, tuned("c_wallChips", 1f));
+                Prof.mark("wallChips.tick");
                 if (hd) {
                     tileFields.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position);
                     Prof.mark("tileFields.tick");
@@ -788,6 +790,8 @@ public final class Main implements Runnable {
             Prof.mark("world:pieces.drawStarts");
             monsterModels.drawStarts(tuned("c_solidMonsters", 0f) > 0.5f, tuned("c_monsterTurn", 30f), tuned("c_monsterRight", 0f) > 0.5f, tuned("c_monsterWobble", 0f), Math.max(0.1f, tuned("c_swaySpeed", 2f)), tuned("c_swaySteps", 1f) > 0.5f);
             Prof.mark("world:monsterModels.drawStarts");
+            wallChips.drawStarts(GameManager.renderer.loadedLevel);
+            Prof.mark("world:wallChips.drawStarts");
         }
         addLavaLights();
         Prof.mark("world:addLavaLights");
@@ -2543,6 +2547,7 @@ public final class Main implements Runnable {
     private final SmokePuffs smokePuffs = new SmokePuffs();
     private final Pieces pieces = new Pieces();
     private final MonsterModels monsterModels = new MonsterModels();
+    final WallChips wallChips = new WallChips();
 
     {
         pieces.leaveTo = monster -> monsterModels.bursts(monster);
@@ -3246,7 +3251,7 @@ public final class Main implements Runnable {
     // put beside the largest stretch of water in it.
     private final String testLevel = System.getenv("HDDELVER_LEVEL");
     // HDDELVER_ROOM puts the mod's own test room behind the menus; see TestRoom.
-    private final TestRoom testRoom = System.getenv("HDDELVER_ROOM") != null ? new TestRoom(System.getenv("HDDELVER_VIEW")) : null;
+    final TestRoom testRoom = System.getenv("HDDELVER_ROOM") != null ? new TestRoom(System.getenv("HDDELVER_VIEW")) : null;
     private final float waterDebug = parse(System.getenv("HDDELVER_WATER"), 1f);
     private boolean viewPlaced;
 

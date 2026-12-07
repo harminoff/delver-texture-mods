@@ -196,6 +196,7 @@ const float c_swaySpeed = 2.0;     // how fast solid monsters sway: 1 is once ea
 const float c_swaySteps = 1.0;     // 1 makes solid monsters sway in time with their walking steps, and only while they walk (the sway speed is then not used); 0 sways them by the clock; read by the code half
 const float c_cubeBurst = 1.0;     // 1 makes a solid monster burst into the blocks it is made of as it dies (its body is not left); 0 leaves the game's death; read by the code half
 const float c_monsterDepth = 1.5;  // how deep solid monsters are: 1 is a rounded body, 2 twice as deep; read by the code half
+const float c_wallChips = 1.0;     // how many chips shots, bolts, blasts and arrows knock off the walls, floors and ceilings they hit, in the surface's own colours; 0 none; read by the code half
 const float c_burst = 1.0;         // 1 bursts a monster the game gives no death (it would only vanish) into chunks of its own picture, and a ghost into a drift of glowing motes; 0 leaves them vanishing; read by the code half
 const float c_projectiles = 1.0;   // 1 makes arrows and thrown things solid, pointing the way they fly, and bolts of magic glowing cores with streaks behind them; 0 leaves them flat pictures; read by the code half too
 const float c_solidTorches = 1.0; // 1 makes torches solid little models with depth, lit like the walls; 0 leaves them flat pictures; read by the code half

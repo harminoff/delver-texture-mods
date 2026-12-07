@@ -614,6 +614,30 @@ final class DevTools {
                 return true;
             }
         };
+        if (path.equals("/hitwall")) return new Job(ask) {
+            // For the test room, where nothing can be fired: from the eye (x, y, h) towards (lx, ly, lh), what a
+            // shot leaves (kind=gun, the mark Gun and Explosion make; pellets=n for several), what a bomb there
+            // leaves (kind=bomb, a mark each way), or a real arrow let fly (kind=arrow; kind=snap, one that breaks). With out=folder, a
+            // picture every "every" frames for "after" frames.
+            boolean step(DevTools tools) throws Exception {
+                if (tools.main.testRoom == null) {
+                    json("{\"error\":\"only in the test room\"}");
+                    return true;
+                }
+                Level level = GameManager.renderer.loadedLevel;
+                if (frame == 0 && has("x")) tools.main.testRoom.lookFrom(f("x", 0), f("y", 0), f("h", 0), f("lx", 0), f("ly", 0), f("lh", 0));
+                if (frame == 3) hitWall(level, ask.get("kind"), (int) f("pellets", 1));
+                int since = frame - 3, every = (int) f("every", 4);
+                if (has("out") && since >= 0 && since % every == 0) {
+                    File out = new File(ask.get("out"), ask.get("prefix") + "-" + (since < 100 ? since < 10 ? "00" : "0" : "") + since + ".png");
+                    out.getParentFile().mkdirs();
+                    Files.write(out.toPath(), tools.picture(f("scale", 0.5f)));
+                }
+                if (since < (int) f("after", 40)) return false;
+                json(tools.main.wallChips.report());
+                return true;
+            }
+        };
         if (path.equals("/emptystore")) return new Job(ask) {
             // Empties the game's store of textures and models as a new game does, for finding models freed
             // twice (the answer is then the error). For the test room only: what is on screen goes with it.
@@ -943,6 +967,62 @@ final class DevTools {
 
     static String num(float v) {
         return String.format(Locale.ROOT, "%.3f", v);
+    }
+
+    private static void hitWall(Level level, String kind, int pellets) {
+        com.badlogic.gdx.math.Vector3 eye = GameManager.renderer.camera.position, way = GameManager.renderer.camera.direction;
+        if ("arrow".equals(kind) || "snap".equals(kind)) {
+            com.interrupt.dungeoneer.entities.projectiles.Missile arrow = new com.interrupt.dungeoneer.entities.projectiles.Missile() {
+                @Override
+                public Array<Entity> lineCollidesWithEntities(com.badlogic.gdx.math.Vector3 from, com.badlogic.gdx.math.Vector3 to, com.badlogic.gdx.math.Vector3 wall) {
+                    return new Array<Entity>();   // it looks for the player, and the test room has none
+                }
+
+                // Nor is there a game for its dust and its broken halves to go into.
+                @Override
+                public void makeDustEffect() {
+                }
+
+                @Override
+                public void doHitEffect(float x, float y, float z, Level into) {
+                }
+
+                @Override
+                public void doBreak() {
+                    isActive = false;
+                }
+            };
+            arrow.breakChance = "snap".equals(kind) ? 1f : 0f;
+            arrow.x = eye.x + way.x * 0.3f;
+            arrow.y = eye.z + way.z * 0.3f;
+            arrow.z = eye.y + way.y * 0.3f + 0.45f;
+            arrow.xa = way.x * 0.3f;
+            arrow.ya = way.z * 0.3f;
+            arrow.za = way.y * 0.3f;
+            arrow.updateDrawable();
+            level.entities.add(arrow);
+            return;
+        }
+        boolean bomb = "bomb".equals(kind);
+        for (int i = 0; i < pellets; i++) {
+            com.badlogic.gdx.math.collision.Ray ray = new com.badlogic.gdx.math.collision.Ray(eye.cpy(), way.cpy());
+            if (i > 0) ray.direction.add((float) Math.random() * 0.14f - 0.07f, (float) Math.random() * 0.14f - 0.07f, (float) Math.random() * 0.14f - 0.07f).nor();
+            com.badlogic.gdx.math.Vector3 at = new com.badlogic.gdx.math.Vector3(), normal = new com.badlogic.gdx.math.Vector3();
+            if (!com.interrupt.dungeoneer.collision.Collidor.intersectRayTriangles(ray, GameManager.renderer.GetCollisionTrianglesAlong(ray, 20f), at, normal)) continue;
+            at.mulAdd(ray.direction, bomb ? -0.3f : -0.1f);
+            float[][] ways = bomb ? new float[][] {{0, 0, -1}, {1, 0, 0}, {0, 1, 0}, {-1, 0, 0}, {0, -1, 0}, {0, 0, 1}} : new float[][] {{-normal.x, -normal.z, -normal.y}};
+            for (float[] w : ways) {
+                float wide = bomb ? 1.2f : 0.5f;
+                com.interrupt.dungeoneer.entities.ProjectedDecal mark = new com.interrupt.dungeoneer.entities.ProjectedDecal(Entity.ArtType.sprite, 19, wide);
+                mark.direction = new com.badlogic.gdx.math.Vector3(w[0] + 0.0005f, w[1] + 0.0003f, w[2] + 0.0004f);
+                mark.x = at.x;
+                mark.y = at.z;
+                mark.z = at.y;
+                mark.end = wide * 0.6f;
+                mark.start = 0.01f;
+                level.entities.add(mark);
+            }
+        }
     }
 
     static String quote(String text) {

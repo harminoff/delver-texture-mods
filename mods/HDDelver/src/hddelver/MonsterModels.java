@@ -87,6 +87,7 @@ final class MonsterModels {
                 if (store == storeSeen && newDepth) {
                     for (Made old : made.values()) if (old != null) Voxels.forget(old.name, old.mesh);
                 }
+                if (store != storeSeen) cubes.clear();   // their textures went with the store
                 storeSeen = store;
                 level = now;
                 depthMade = depth;

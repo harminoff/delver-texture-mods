@@ -114,6 +114,11 @@ final class TestRoom {
         return VIEWS[0];
     }
 
+    /** For the dev tools: looks from another place (eye x, y, height, and the place looked at). */
+    void lookFrom(float... eyeAndPlace) {
+        view = eyeAndPlace;
+    }
+
     /** Called once a frame: makes the room the first time a menu screen is up, then holds the view. */
     void everyFrame() throws Exception {
         com.badlogic.gdx.Screen screen = com.interrupt.dungeoneer.GameApplication.instance.getScreen();

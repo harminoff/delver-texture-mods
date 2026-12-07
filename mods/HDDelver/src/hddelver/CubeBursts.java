@@ -29,6 +29,8 @@ final class CubeBursts {
     private static final float GRAVITY = 9f;
     /** Most blocks in one burst (a big picture is cut into bigger blocks to stay under it). */
     private static final int MOST = 400;
+    /** Most blocks about at once: past it the oldest bursts shrink away early. */
+    private static final int MOST_ABOUT = 2500;
 
     /** What a burst starts from: the picture, where it stood and how it was turned. */
     static final class Start {
@@ -42,7 +44,7 @@ final class CubeBursts {
         float[] thick;
     }
 
-    private static final class Block {
+    static final class Block {
         float x, y, h, vx, vy, vh, size, spinX, spinY, spinZ, u, v;
         final Quaternion turn = new Quaternion();
         boolean resting;
@@ -51,8 +53,10 @@ final class CubeBursts {
     private static final class Burst {
         final List<Block> blocks = new ArrayList<Block>();
         BurstMesh mesh;
-        float age, x, y, height;
+        float age, stay, x, y, height;
         float[] vertices;
+        /** All its blocks lie still and are written as they lie, so there is nothing to write again. */
+        boolean still;
     }
 
     /** A model whose blocks are already where they are in the level: placed as it is, not moved or turned. */
@@ -152,29 +156,65 @@ final class CubeBursts {
                 }
             }
             if (burst.blocks.isEmpty()) return;
-            int count = burst.blocks.size();
-            Mesh mesh = new Mesh(false, count * 24, count * 36, VertexAttribute.Position(), VertexAttribute.Normal(), VertexAttribute.TexCoords(0));
-            short[] indices = new short[count * 36];
-            for (int i = 0; i < count * 6; i++) {
-                int first = i * 4;
-                indices[i * 6] = (short) first;
-                indices[i * 6 + 1] = (short) (first + 1);
-                indices[i * 6 + 2] = (short) (first + 2);
-                indices[i * 6 + 3] = (short) first;
-                indices[i * 6 + 4] = (short) (first + 2);
-                indices[i * 6 + 5] = (short) (first + 3);
-            }
-            mesh.setIndices(indices);
-            burst.vertices = new float[count * 24 * 8];
-            burst.mesh = new BurstMesh();
-            burst.mesh.meshFile = "hd-burst";
-            burst.mesh.textureFile = start.texture;
-            burst.mesh.own = mesh;
-            burst.mesh.loadedMesh = mesh;
-            bursts.add(burst);
+            burst.stay = STAY + 1.5f;
+            make(burst, start.texture);
         } catch (Throwable problem) {
             failed = true;
             System.out.println("[Delver HD] solid monsters do not burst: " + problem);
+        }
+    }
+
+    /**
+     * Blocks already thrown (see WallChips), each with its place, speed and colour; x, y and height are where
+     * their light is taken from, and stay is how long they last, in seconds, before they shrink away.
+     */
+    void add(Level now, List<Block> thrown, String texture, float x, float y, float height, float stay) {
+        if (failed || thrown.isEmpty()) return;
+        if (now != level) clear();
+        level = now;
+        Burst burst = new Burst();
+        burst.blocks.addAll(thrown);
+        burst.x = x;
+        burst.y = y;
+        burst.height = height;
+        burst.stay = stay;
+        make(burst, texture);
+    }
+
+    /** How many blocks are about. */
+    int count() {
+        int count = 0;
+        for (Burst burst : bursts) count += burst.blocks.size();
+        return count;
+    }
+
+    private void make(Burst burst, String texture) {
+        int count = burst.blocks.size();
+        Mesh mesh = new Mesh(false, count * 24, count * 36, VertexAttribute.Position(), VertexAttribute.Normal(), VertexAttribute.TexCoords(0));
+        short[] indices = new short[count * 36];
+        for (int i = 0; i < count * 6; i++) {
+            int first = i * 4;
+            indices[i * 6] = (short) first;
+            indices[i * 6 + 1] = (short) (first + 1);
+            indices[i * 6 + 2] = (short) (first + 2);
+            indices[i * 6 + 3] = (short) first;
+            indices[i * 6 + 4] = (short) (first + 2);
+            indices[i * 6 + 5] = (short) (first + 3);
+        }
+        mesh.setIndices(indices);
+        burst.vertices = new float[count * 24 * 8];
+        burst.mesh = new BurstMesh();
+        burst.mesh.meshFile = "hd-burst";
+        burst.mesh.textureFile = texture;
+        burst.mesh.own = mesh;
+        burst.mesh.loadedMesh = mesh;
+        bursts.add(burst);
+        int about = 0;
+        for (int i = bursts.size() - 1; i >= 0; i--) {
+            Burst older = bursts.get(i);
+            if (older.age >= older.stay) continue;
+            about += older.blocks.size();
+            if (about > MOST_ABOUT && older != burst) older.age = older.stay;
         }
     }
 
@@ -200,13 +240,14 @@ final class CubeBursts {
                     move(b, passed);
                     allDown &= b.resting;
                 }
-                float shrink = burst.age < STAY + 1.5f ? 1f : 1f - (burst.age - STAY - 1.5f) / FADE;
+                float shrink = burst.age < burst.stay ? 1f : 1f - (burst.age - burst.stay) / FADE;
                 if (shrink <= 0f) {
                     burst.mesh.own.dispose();
                     each.remove();
                     continue;
                 }
-                fill(burst, shrink);
+                if (!burst.still || shrink < 1f) fill(burst, shrink);
+                burst.still = allDown;
                 burst.mesh.x = burst.x;
                 burst.mesh.y = burst.y;
                 burst.mesh.z = burst.height;
@@ -225,17 +266,22 @@ final class CubeBursts {
         b.vh -= GRAVITY * passed;
         float nx = b.x + b.vx * passed, ny = b.y + b.vy * passed;
         // Walls turn a block back.
-        if (wall(nx, b.y)) {
+        if (wall(nx, b.y) || ledge(b, nx, b.y)) {
             b.vx = -b.vx * 0.4f;
             nx = b.x;
         }
-        if (wall(b.x, ny)) {
+        if (wall(b.x, ny) || ledge(b, b.x, ny)) {
             b.vy = -b.vy * 0.4f;
             ny = b.y;
         }
         b.x = nx;
         b.y = ny;
         b.h += b.vh * passed;
+        Tile over = level.getTileOrNull((int) Math.floor(b.x), (int) Math.floor(b.y));
+        if (over != null && b.vh > 0f && !over.skyCeiling() && b.h > over.getCeilHeight(b.x, b.y) - b.size * 0.5f) {
+            b.h = over.getCeilHeight(b.x, b.y) - b.size * 0.5f;
+            b.vh = -b.vh * 0.3f;
+        }
         float floor = floorAt(b.x, b.y, b.h) + b.size * 0.5f;
         if (b.h <= floor) {
             b.h = floor;
@@ -265,6 +311,14 @@ final class CubeBursts {
     private boolean wall(float x, float y) {
         Tile tile = level.getTileOrNull((int) Math.floor(x), (int) Math.floor(y));
         return tile == null || tile.blockMotion;
+    }
+
+    /** Whether the tile a block would move into stands higher than the block, or hangs lower. */
+    private boolean ledge(Block b, float x, float y) {
+        int tx = (int) Math.floor(x), ty = (int) Math.floor(y);
+        if (tx == (int) Math.floor(b.x) && ty == (int) Math.floor(b.y)) return false;
+        Tile tile = level.getTileOrNull(tx, ty);
+        return tile != null && (tile.getFloorHeight(x, y) > b.h || !tile.skyCeiling() && tile.getCeilHeight(x, y) < b.h);
     }
 
     private float floorAt(float x, float y, float otherwise) {
