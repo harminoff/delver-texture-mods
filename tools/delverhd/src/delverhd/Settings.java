@@ -354,32 +354,57 @@ final class Settings {
         if (!chosen.isEmpty()) apply(game, chosen);
     }
 
-    /** The presets the app comes with, in the order it shows them. */
-    static final String[] PRESETS = {"Off", "Performance", "Balanced", "Full", "Natural", "Cinematic", "Moody", "Subtle", "Steady"};
-
+    /** The presets the app comes with, in the order it shows them: name, what it says of it, and what it changes. */
     private static final String[][] CHANGES = {
-        // Every effect at the value that switches it off, to compare with the game's own look. Moving lights
-        // are still lit pixel by pixel and water still ripples smoothly: no setting reaches those.
-        {"Off", "c_pieces=0 c_burst=0 c_soot=0 c_worn=0 c_drips=0 c_damp=0 c_waterLight=0 c_place=0 c_night=0 c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_ooze=0 c_glint=0 c_side=0 c_backlight=0 c_cel=0 c_paper=0 c_standee=0 c_pop=0 c_halftone=0 c_wallChips=0 c_solidMonsters=0 c_cubeBurst=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaLight=0 c_falls=0 c_churn=0 c_fireMirror=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0 c_torchGlint=0 c_shore=0 c_offScreen=0 c_flame=0 c_highlights=0 c_hdr=0 c_hdrGlow=0 c_hdrBright=1 c_flameGlow=0 c_spread=0 c_mapShade=0 c_mapMirror=0 c_taa=0 c_upscale=0 c_solidTorches=0 c_torchFlames=0 c_solidItems=0 c_solidHeld=0 c_gridShadows=0 c_gridModels=0 c_contact=0 c_texelLight=0 c_horizonAO=0 c_temporal=0 c_projectiles=0 c_solidPots=0 c_fireFlames=0 c_solidPlants=0 c_puffs=0"},
-        // Only what costs little: no shadows, reflections, bounce, depth or corner shading.
-        {"Performance", "c_canvas=1 c_bounce=0 c_shadows=0 c_wet=0 c_shafts=0 c_mirror=0 c_occlusion=0 c_dust=0 c_embers=0 c_focus=0 c_depthMap=0 c_mist=0"},
-        // Everything but the two costliest effects.
-        {"Balanced", "c_bounce=0 c_depthMap=0"},
-        // The mod as it comes.
-        {"Full", ""},
-        // Closer to Minecraft's shader packs with a converted pack: near-white light with deeper shade, stone
-        // in plain colour, less glow, darker shadows between stones, where surfaces meet and from torches.
-        {"Natural", "c_colour=0.85 c_film=0.8 c_glow=0.5 c_clarity=0.2 c_depthShadow=0.85 c_occlusion=4 c_lightColour=0.35 c_lightContrast=1.3 c_shadows=0.8 c_torchFacing=1"},
-        // A film look: soft distance, thick air, dark corners, a little streaking.
-        {"Cinematic", "c_focus=0.9 c_film=0.85 c_corners=0.45 c_haze=0.03 c_mist=0.2 c_glow=1.1 c_motion=0.4 c_dust=2.2 c_shafts=1"},
-        // Darker and heavier: deep shadows and corners, low mist, restless torchlight.
-        {"Moody", "c_place=0.9 c_night=0.8 c_shadows=0.95 c_occlusion=4.5 c_corners=0.5 c_colour=1 c_mist=0.25 c_torchFacing=1 c_glow=0.7 c_flicker=0.3 c_bounce=0.8"},
-        // Close to the game's own look, with better light: no mist, dust or soft distance, little gloss.
-        // The full look with what moves of its own accord held still, for those it tires or sickens: no
-        // wavering air or light, no streaking or soft distance, calmer reflections.
-        {"Steady", "c_shimmer=0 c_flicker=0 c_motion=0 c_focus=0 c_waves=0.008 c_drips=0 c_embers=0.5 c_dust=0.8"},
-        {"Subtle", "c_place=0.25 c_night=0.25 c_mist=0 c_dust=0 c_wet=0.15 c_damp=0.6 c_waterLight=0.6 c_focus=0 c_haze=0.01 c_shimmer=0.5 c_embers=0.5 c_bounce=0.8 c_film=0.4 c_corners=0.15 c_depthMap=0.06 c_flames=0.6 c_flicker=0.1 c_torchRelief=1.6 c_clarity=0.15"},
+        // Every effect at the value that switches it off. Moving lights are still lit pixel by pixel and water still
+        // ripples smoothly: no setting reaches those.
+        {"Off", "Every effect off, to compare with the game's own look.",
+            "c_pieces=0 c_burst=0 c_soot=0 c_worn=0 c_drips=0 c_damp=0 c_waterLight=0 c_place=0 c_night=0 c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_ooze=0 c_glint=0 c_side=0 c_backlight=0 c_cel=0 c_paper=0 c_standee=0 c_pop=0 c_halftone=0 c_wallChips=0 c_solidMonsters=0 c_cubeBurst=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaLight=0 c_falls=0 c_churn=0 c_fireMirror=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0 c_torchGlint=0 c_shore=0 c_offScreen=0 c_flame=0 c_highlights=0 c_hdr=0 c_hdrGlow=0 c_hdrBright=1 c_flameGlow=0 c_spread=0 c_mapShade=0 c_mapMirror=0 c_taa=0 c_upscale=0 c_solidTorches=0 c_torchFlames=0 c_solidItems=0 c_solidHeld=0 c_gridShadows=0 c_gridModels=0 c_contact=0 c_texelLight=0 c_horizonAO=0 c_temporal=0 c_projectiles=0 c_solidPots=0 c_fireFlames=0 c_solidPlants=0 c_puffs=0 c_gameHalos=1"},
+        // Three quarters of the window each way, for FSR to draw up. Frames are still blended: FSR needs clean edges.
+        {"Handheld", "The lightest HD look: a smaller picture drawn up to the screen with FSR, for a handheld or an old laptop.",
+            "c_canvas=0.75 c_upscale=1 c_upSharp=1 c_bounce=0 c_shadows=0 c_wet=0 c_shafts=0 c_mirror=0 c_occlusion=0 c_dust=0 c_embers=0 c_focus=0 c_depthMap=0 c_mist=0 c_hdr=0"},
+        // No shadows, reflections, bounce, depth or corner shading.
+        {"Performance", "Only what costs little: no shadows, reflections or shade in corners.",
+            "c_canvas=1 c_bounce=0 c_shadows=0 c_wet=0 c_shafts=0 c_mirror=0 c_occlusion=0 c_dust=0 c_embers=0 c_focus=0 c_depthMap=0 c_mist=0"},
+        // The game's own picture has about twice the window's pixels, and that costs more than any effect.
+        {"Balanced", "The full look drawn at the window's own size: much quicker, and hard to tell from Full.",
+            "c_canvas=1"},
+        // The shaders' own values.
+        {"Full", "Delver HD as it comes.",
+            ""},
+        // Near Minecraft's shader packs with a converted pack.
+        {"Natural", "Near-white light, plainer stone and deeper shade, with less glow. Good with converted Minecraft packs.",
+            "c_colour=0.85 c_film=0.8 c_glow=0.5 c_clarity=0.2 c_depthShadow=0.85 c_occlusion=4 c_lightColour=0.35 c_lightContrast=1.3 c_shadows=0.8 c_torchFacing=1 c_place=0.2 c_night=0.2 c_hdrGlow=0.6 c_mapShade=0.65"},
+        {"Cinematic", "A film look: soft distance, thick air, dark corners and a little streaking.",
+            "c_focus=0.9 c_film=0.85 c_corners=0.45 c_haze=0.03 c_mist=0.2 c_glow=1.1 c_motion=0.4 c_dust=2.2 c_shafts=1"},
+        {"Moody", "Darker and heavier: deep shadows, black corridors, low mist and restless torchlight.",
+            "c_place=0.9 c_night=0.8 c_shadows=0.95 c_occlusion=4.5 c_corners=0.5 c_colour=1 c_mist=0.25 c_torchFacing=1 c_glow=0.7 c_flicker=0.3 c_bounce=0.8 c_mapShade=0.85 c_backlight=0.3"},
+        {"Subtle", "Close to the game's own look, with better light: no mist or dust, little gloss, less glow.",
+            "c_place=0.25 c_night=0.25 c_mist=0 c_dust=0 c_wet=0.15 c_damp=0.6 c_waterLight=0.6 c_focus=0 c_haze=0.01 c_shimmer=0.5 c_embers=0.5 c_bounce=0.8 c_film=0.4 c_corners=0.15 c_depthMap=0.06 c_flames=0.6 c_flicker=0.1 c_torchRelief=1.6 c_clarity=0.15 c_hdrGlow=0.5 c_hdrBright=1.5 c_mapShade=0.3 c_soot=0.6 c_worn=0.5 c_wallChips=0.5 c_fireMirror=0.7"},
+        {"Steady", "The full look with the air, light and picture held still, for anyone that movement tires or sickens.",
+            "c_shimmer=0 c_flicker=0 c_motion=0 c_focus=0 c_waves=0.008 c_drips=0 c_embers=0.5 c_dust=0.8"},
+        {"Solid", "Monsters are solid, sway as they step and burst into blocks; shots knock more off the walls.",
+            "c_solidMonsters=1 c_monsterTurn=12 c_monsterWobble=14 c_swaySteps=1 c_cubeBurst=1 c_wallChips=2 c_pop=0.35 c_rim=1"},
+        // Ink lines and dots are drawn round flat pictures only, so items lie flat here.
+        {"Comic", "Monsters and items in ink lines, flat shade and printed dots, in strong colour.",
+            "c_cel=1 c_halftone=0.6 c_pop=0.9 c_colour=1.35 c_film=0.35 c_clarity=0.45 c_focus=0 c_dust=0 c_mist=0 c_haze=0.01 c_night=0 c_solidItems=0 c_corners=0.15 c_wallChips=2"},
+        // The paper's margin is drawn round flat pictures only, too.
+        {"Papercraft", "Monsters, items and plants are paper cut-outs standing on card.",
+            "c_standee=1 c_pop=0.4 c_solidItems=0 c_solidPlants=0 c_solidPots=0 c_focus=1 c_film=0.5 c_lightColour=0.7 c_mist=0 c_dust=0.6 c_corners=0.4 c_night=0.1 c_place=0.2 c_relief=0.09"},
+        {"Noir", "Nearly black and white: hard shadows, with figures edged in light.",
+            "c_backlight=1.1 c_colour=0.5 c_lightColour=0.15 c_lightContrast=1.5 c_shadows=1 c_occlusion=4.5 c_mapShade=0.9 c_spread=0.1 c_corners=0.6 c_film=1 c_place=0 c_night=0 c_mist=0.22 c_haze=0.03 c_shafts=1 c_torchFacing=1 c_glow=1"},
+        {"Flooded", "Water at its best: bright reflections of fire and magic, wet stone, drips, rings and spray.",
+            "c_mirror=1.3 c_fireMirror=1.7 c_wet=0.75 c_damp=1 c_waves=0.014 c_bedLight=0.8 c_waterLight=1.7 c_rings=1.6 c_drips=2 c_torchGlint=1.6 c_churn=1.5 c_spray=1.6 c_shore=1.3 c_glint=0.8 c_ice=1.4 c_mist=0.2 c_colour=1.1"},
+        // Less glow from the flames themselves: with light this bright, more turns a big fire into a ball.
+        {"Infernal", "Fire and lava at their fiercest: more glow, embers, soot and heat in the air.",
+            "c_hdrBright=2.6 c_hdrGlow=1.3 c_flameGlow=0.7 c_glow=1 c_lavaLight=1.45 c_lavaRelief=1.5 c_bubbles=1.7 c_embers=2.4 c_shimmer=1.8 c_flicker=0.32 c_soot=1.5 c_torchFlames=1.3 c_spread=0.45 c_haze=0.035 c_fireMirror=1.4 c_lightContrast=1.25 c_mapShade=0.75"},
     };
+
+    /** What the app says of one of its own presets. */
+    static String says(String name) {
+        for (String[] each : CHANGES) if (each[0].equalsIgnoreCase(name)) return each[1];
+        return "";
+    }
 
     /** Every setting's value under a preset the app comes with (low, medium and high are older names). */
     static Map<String, Double> preset(String name) throws IOException {
@@ -389,7 +414,7 @@ final class Settings {
             if (!each[0].equalsIgnoreCase(wanted)) continue;
             Map<String, Double> values = new LinkedHashMap<String, Double>();
             for (Setting setting : ALL) values.put(setting.name, shipped(setting));
-            values.putAll(fromText(each[1]));
+            values.putAll(fromText(each[2]));
             return values;
         }
         throw new IOException("there is no preset called " + name);
@@ -463,7 +488,7 @@ final class Settings {
 
     /** A setup by name: one of the app's own, or one saved from it. */
     static Map<String, Double> setup(String name) throws IOException {
-        for (String own : PRESETS) if (own.equalsIgnoreCase(name)) return preset(own);
+        if (builtIn(name)) return preset(name);
         File file = savedFile(name);
         if (!file.isFile()) throw new IOException("there is no setup called " + name);
         Map<String, Double> values = new LinkedHashMap<String, Double>();
@@ -472,8 +497,17 @@ final class Settings {
         return values;
     }
 
+    /** Every setup there is to choose: the app's own, then those saved from it. */
+    static List<String> setupNames() {
+        List<String> names = new ArrayList<String>();
+        for (String[] own : CHANGES) if (builtIn(own[0])) names.add(own[0]);
+        names.addAll(savedNames());
+        return names;
+    }
+
+    /** Whether a name means one of the app's own setups. One saved before the app had that name keeps it. */
     static boolean builtIn(String name) {
-        for (String own : PRESETS) if (own.equalsIgnoreCase(name)) return true;
+        for (String[] own : CHANGES) if (own[0].equalsIgnoreCase(name)) return !savedFile(own[0]).isFile();
         return false;
     }
 

@@ -62,7 +62,7 @@ import javax.swing.plaf.basic.BasicSliderUI;
  *   DelverHD [--game <folder>] status   (and what Play would put right)
  *   DelverHD play                    (puts right what it can, then starts the game)
  *   DelverHD install | install-loader | remove-loader | install-mod | remove-mod
- *   DelverHD preset Off|Performance|Balanced|Full|Natural|Cinematic|Moody|Subtle|<file>
+ *   DelverHD preset <name>|<file>   (one of the app's own, such as Balanced or Noir, or a saved one's file)
  *   DelverHD save-preset <name>      (what is set now, into the user's "DelverHD presets" folder)
  *   DelverHD share                   (what is set now, as one line to paste to someone)
  *   DelverHD set c_mist=0.2 c_wet=0
@@ -245,7 +245,7 @@ public final class App {
                 return mcpack2delver.Main.run(arguments.toArray(new String[0]));
             } else {
                 System.err.println("Commands: status, play, install, install-loader, remove-loader, install-mod, remove-mod,");
-                System.err.println("          preset low|medium|high, set name=value ..., convert <pack> [<fallback>] [--name N] [--size N],");
+                System.err.println("          preset <name>|<file>, set name=value ..., convert <pack> [<fallback>] [--name N] [--size N],");
                 System.err.println("          makemaps [<mod folder>]");
                 return 2;
             }
@@ -1073,9 +1073,9 @@ public final class App {
         // The HD config that comes with these textures, if any.
         final String lookKey = look == null ? LOOK_OWN : look.key;
         final JComboBox<String> config = styled(new JComboBox<String>());
+        config.setMaximumRowCount(20);
         config.addItem(KEEP_CONFIG);
-        for (String own : Settings.PRESETS) config.addItem(own);
-        for (String saved : Settings.savedNames()) config.addItem(saved);
+        for (String name : Settings.setupNames()) config.addItem(name);
         String tied = REMEMBERED.get(lookPreference(lookKey), null);
         config.setSelectedItem(tied != null ? tied : KEEP_CONFIG);
         if (config.getSelectedItem() == null) config.setSelectedIndex(0);
@@ -1627,6 +1627,7 @@ public final class App {
     private static final String LOOK_OWN = "own";
     private JComboBox<String> setupBox;
     private boolean choosingSetup;
+    private JLabel setupSays;
     private Flat saveSetup, deleteSetup, simpleButton, expertButton;
     private Switch effectsSwitch;
     private String lookKey = LOOK_OWN, lookName = "Delver's own textures";
@@ -1639,6 +1640,7 @@ public final class App {
         // The setup.
         setupBox = styled(new JComboBox<String>());
         setupBox.setPreferredSize(new Dimension(230, 32));
+        setupBox.setMaximumRowCount(20);
         setupBox.addActionListener(e -> {
             if (choosingSetup || setupBox.getSelectedItem() == null) return;
             chooseSetup((String) setupBox.getSelectedItem());
@@ -1655,6 +1657,9 @@ public final class App {
         setupRow.add(saveNew);
         setupRow.add(deleteSetup);
         setupRow.add(share);
+        setupSays = label(" ", DIM, Font.PLAIN, 12.5f);
+        JPanel saysRow = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        saysRow.add(setupSays);
 
         // Delver HD's effects, on or off: the mod stays installed either way.
         effectsSwitch = new Switch();
@@ -1686,7 +1691,7 @@ public final class App {
         noteRow.add(updateHere, BorderLayout.EAST);
         JPanel rows = clear(null);
         rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
-        for (JPanel row : new JPanel[] {effectsRow, setupRow}) {
+        for (JPanel row : new JPanel[] {effectsRow, setupRow, saysRow}) {
             row.setAlignmentX(Component.LEFT_ALIGNMENT);
             rows.add(row);
             rows.add(Box.createVerticalStrut(8));
@@ -1833,8 +1838,7 @@ public final class App {
         choosingSetup = true;
         try {
             setupBox.removeAllItems();
-            for (String own : Settings.PRESETS) setupBox.addItem(own);
-            for (String saved : Settings.savedNames()) setupBox.addItem(saved);
+            for (String name : Settings.setupNames()) setupBox.addItem(name);
             setupBox.setSelectedItem(chosen);
             if (setupBox.getSelectedItem() == null || !chosen.equals(setupBox.getSelectedItem())) setupBox.setSelectedItem("Full");
         } finally {
@@ -1846,6 +1850,7 @@ public final class App {
     private void setupButtons() {
         String setup = (String) setupBox.getSelectedItem();
         boolean ours = setup != null && !Settings.builtIn(setup);
+        setupSays.setText(setup == null || ours ? "A config of yours." : Settings.says(setup));
         saveSetup.setEnabled(ours);
         deleteSetup.setEnabled(ours);
         saveSetup.setToolTipText(ours ? "Keep what the sliders say now as " + setup : "The app's own configs can't be changed: Save as new keeps them as yours");

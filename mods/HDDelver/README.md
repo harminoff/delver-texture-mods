@@ -48,7 +48,7 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   0.67, edges came out as crisp as at full size; the sharpen makes them a touch crisper still.
   In a dungeon room at that window size, drawing the world took the graphics card about 3.0 ms a frame at the
   game's size, 1.4 ms at 1 and 1.0 ms at 0.75 (an RTX 3080; the filter's own time does not change). Needs the
-  code half. The app's Performance config uses 1.
+  code half. The app's Balanced and Performance configs use 1, Handheld 0.75.
 - **Light brighter than full.** The game draws each frame into a picture of eight bits a colour, so any
   light brighter than full white is cut off there: a torch's flame, lava and stone right beside a torch all
   end up the same white or yellow, and the glow round them can't tell them apart. With the code half and the
