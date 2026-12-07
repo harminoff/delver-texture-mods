@@ -104,8 +104,15 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   `c_fireFlames`), an explosion only as a ball of fire (`c_blasts`), and magic only if it is drawn by the filter
   (`c_projectiles`).
 - **Torch-lit monsters and items.** With the code half, a figure beside a torch is brighter on the side
-  towards it and darker on the side away, and a torch behind a figure gives it a rim of light. Figures also
-  cast the torch shadows described below.
+  towards it and darker on the side away, and a torch behind a figure gives it a rim of light. Monsters made
+  solid (`c_solidMonsters`) are shaped block by block in the same way. Figures also cast the torch shadows
+  described below.
+- **Looks for enemies.** All off as the mod comes, and on enemies only, flat or solid; items and everything else
+  keep their own look. Backlight (`c_backlight`), cel shading with an ink line (`c_cel`), comic dots
+  (`c_halftone`), richer colour (`c_pop`), a paper cut-out (`c_paper`) and a card standee (`c_standee`). On a solid
+  monster the paper is a thin sheet it stands out of, and the card a real piece of card that turns with it. Needs
+  the code half, which draws enemies with shaders of their own (`hd-figure` and `hd-monster` in
+  `data/shaders.dat`) so that nothing else is touched.
 - **Light passed on between surfaces.** A surface picks up a little light and colour from lit ones beside it:
   the floor under a blue-lit wall turns bluish, a corner by lava glows red, and the foot of a wall is lifted by
   a bright floor. Part of the HD filter; needs the code half.
@@ -435,7 +442,7 @@ Every strength is a named number at the top of its file:
 | `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_flameSize`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. In `main.frag` alone: `c_spread`, `c_mapShade` (both also in `sprite.frag`; keep them the same), `c_damp`, `c_waterLight`, `c_soot`, `c_worn`. |
 | `shaders/sprite-fullbrite.frag` | `c_flames`, `c_hdrBright` (also in `main.frag`, `main-transparent.frag`, `water.frag` and `post_filter_hd.frag`; keep them the same) |
 | `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |
-| `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_spriteSmooth`, `c_highlights`, `c_spread`, `c_mapShade`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
+| `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_backlight`, `c_cel`, `c_paper`, `c_standee`, `c_pop`, `c_halftone` (enemies only, need the code half, which also hands them, `c_side` and `c_rim` to solid monsters); `c_spriteSmooth`, `c_highlights`, `c_spread`, `c_mapShade`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
 | `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_ooze`, `c_lava`, `c_lavaScale`, `c_lavaFlow`, `c_lavaRelief`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_fireMirror`, `c_torchFlames` (keep it the same as in `post_filter_hd.frag`), `c_offScreen`, `c_mapMirror`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
 
 After a change, run `tools\check-shaders.ps1` from the repo: a shader with a mistake in it makes the game draw

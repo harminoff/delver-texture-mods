@@ -42,6 +42,9 @@ final class MonsterModels {
         Voxels.Picture picture;
         /** How thick the figure is at each pixel, in pixels. */
         float[] thick;
+        /** The size of the game's own picture, in pixels (with paper round it, the model's is bigger), and the thickest the figure is. */
+        int pixels;
+        float thickest;
     }
 
     private static final class Swap {
@@ -68,6 +71,12 @@ final class MonsterModels {
     private Level level;
     private int storeSeen = -1, age;
     private float depthMade = -1f;
+    private int cardMade;
+    private final FigureLooks looks;
+
+    MonsterModels(FigureLooks looks) {
+        this.looks = looks;
+    }
     private boolean failed, announced;
     private float clock;
     /** How fast figures sway at a speed of 1: about once each way in four seconds. */
@@ -81,16 +90,18 @@ final class MonsterModels {
             if (bursting) burstTheDead(now);
             int store = Voxels.storeGeneration();
             // Switched off, the depth says nothing (F8 has every setting read 0), so the models are kept.
-            boolean newDepth = on && depth != depthMade;
-            if (now != level || store != storeSeen || newDepth) {
-                // Only a new depth leaves the old models to be freed here; a new store has freed them already.
-                if (store == storeSeen && newDepth) {
+            boolean newShape = on && (depth != depthMade || looks.card != cardMade);
+            if (now != level || store != storeSeen || newShape) {
+                // Only a new depth, or paper or card, leaves the old models to be freed here; a new store has
+                // freed them already.
+                if (store == storeSeen && newShape) {
                     for (Made old : made.values()) if (old != null) Voxels.forget(old.name, old.mesh);
                 }
                 if (store != storeSeen) cubes.clear();   // their textures went with the store
                 storeSeen = store;
                 level = now;
                 depthMade = depth;
+                cardMade = looks.card;
                 made.clear();
                 about.clear();
                 age = 0;
@@ -116,7 +127,7 @@ final class MonsterModels {
         if (list == null) return;
         for (int i = 0; i < list.size; i++) {
             Entity entity = list.get(i);
-            if (!(entity instanceof Monster) && !(TEST_ROOM && isFigure(entity))) continue;
+            if (!(entity instanceof Monster) && !standsIn(entity)) continue;
             Entity monster = entity;
             repair(monster);
             seen.add(monster);
@@ -189,8 +200,8 @@ final class MonsterModels {
     /** In the mod's test room (which has no monsters, its level standing still) its figures stand in for them. */
     private static final boolean TEST_ROOM = System.getenv("HDDELVER_ROOM") != null;
 
-    private static boolean isFigure(Entity entity) {
-        return entity instanceof com.interrupt.dungeoneer.entities.Sprite && entity.spriteAtlas != null && entity.spriteAtlas.startsWith("entities");
+    static boolean standsIn(Entity entity) {
+        return TEST_ROOM && entity instanceof com.interrupt.dungeoneer.entities.Sprite && entity.spriteAtlas != null && entity.spriteAtlas.startsWith("entities");
     }
 
     /** Should a save ever have caught a monster with its model in, it is given its picture back. */
@@ -242,6 +253,14 @@ final class MonsterModels {
                 swap.mesh.textureFile = model.texture;
                 swap.mesh.loadedMesh = model.mesh;
                 swap.mesh.bbox = model.mesh.calculateBoundingBox();
+                float pixel = sprite.atlas.scale * monster.scale / model.pixels;
+                swap.mesh.looks = looks;
+                swap.mesh.across = model.picture.size;
+                swap.mesh.unit = Math.max(model.pixels / 16f, 1f);
+                swap.mesh.perTile = model.pixels / swap.mesh.unit / sprite.atlas.scale;
+                swap.mesh.line = 0.4f * swap.mesh.unit * pixel;
+                // Past the steps its rounded body is made of, or they would be inked too.
+                swap.mesh.behind = 0.5f * model.thickest * pixel + 0.02f;
                 swap.tex = monster.tex;
 
                 // Turned to the eye, as the picture stands, a little late; leaning the way it walks.
@@ -286,7 +305,7 @@ final class MonsterModels {
                 swap.lastX = monster.x;
                 swap.lastY = monster.y;
                 swap.lastHeight = monster.z + sprite.drawOffset.z - sprite.atlas.y_offset;
-                swap.lastPixel = sprite.atlas.scale * monster.scale / model.picture.size;
+                swap.lastPixel = pixel;
                 swap.mesh.update();
             }
             if (!announced && !about.isEmpty()) {
@@ -357,24 +376,43 @@ final class MonsterModels {
         try {
             Voxels.Picture picture = Voxels.read(sheet, atlas.columns, tex);
             if (picture != null) {
+                int pixels = picture.size;
+                // Thickness in pixels of a 32-pixel picture, scaled to the picture's own: 1.5 at the outline,
+                // growing by 1 a pixel inward, to 5.5 in the middle; all times the chosen depth.
+                float per = pixels / 32f * depthMade;
+                float[] thick = Voxels.thickness(picture, 1.5f * per, 1f * per, 5);
                 String textureName = "hd-monster/" + key;
+                if (cardMade != FigureLooks.BARE) {
+                    // On paper its body stands out of a thin sheet; on card it is printed, all one thickness.
+                    boolean card = cardMade == FigureLooks.CARD;
+                    Voxels.Picture figure = picture;
+                    picture = Voxels.onPaper(figure, Math.max(pixels / 16f, 1f), card);
+                    float[] body = thick;
+                    thick = new float[picture.size * picture.size];
+                    int room = (picture.size - pixels) / 2;
+                    for (int i = 0; i < thick.length; i++) {
+                        if (!picture.solid[i]) continue;
+                        if (card) thick[i] = 2.2f * per;
+                        else if (picture.paper[i]) thick[i] = 0.6f * pixels / 32f;
+                        else thick[i] = body[(i / picture.size - room) * pixels + i % picture.size - room];
+                    }
+                    textureName += card ? "/card" : "/paper";
+                }
                 Voxels.ensureTextureWithSides(picture, textureName, 0.5f);
                 // The game stands the middle of the picture's cell at the monster's height less the sheet's
                 // offset; a model's origin is half a tile below the monster's height (as for items lying about).
-                float unit = atlas.scale;
+                float unit = atlas.scale * picture.size / pixels;
                 float middleUp = 0.5f - atlas.y_offset;
-                // Thickness in pixels of a 32-pixel picture, scaled to the picture's own: 1.5 at the outline,
-                // growing by 1 a pixel inward, to 5.5 in the middle; all times the chosen depth.
-                float per = picture.size / 32f * depthMade;
-                Mesh mesh = Voxels.meshRounded(picture, unit, picture.size * 0.5f, picture.size * 0.5f + middleUp * picture.size / unit,
-                        1.5f * per, 1f * per, 5);
+                Mesh mesh = Voxels.meshRounded(picture, unit, picture.size * 0.5f, picture.size * 0.5f + middleUp * picture.size / unit, thick);
                 if (mesh != null) {
                     model = new Made();
                     model.mesh = mesh;
-                    model.name = "hd-monster/" + key;
+                    model.name = textureName;
                     model.texture = textureName;
                     model.picture = picture;
-                    model.thick = Voxels.thickness(picture, 1.5f * per, 1f * per, 5);
+                    model.thick = thick;
+                    model.pixels = pixels;
+                    for (float each : thick) model.thickest = Math.max(model.thickest, each);
                     Voxels.remember(model.name, mesh);
                 }
             }

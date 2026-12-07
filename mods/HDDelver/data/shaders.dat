@@ -5,6 +5,16 @@
 		"fragment": "post_filter_hd.frag"
 	},
 	{
+		"name": "hd-figure",
+		"vertex": "sprite.vert",
+		"fragment": "sprite.frag"
+	},
+	{
+		"name": "hd-monster",
+		"vertex": "main-dynamic.vert",
+		"fragment": "main.frag"
+	},
+	{
 		"name": "hd-magic-item",
 		"vertex": "main-dynamic.vert",
 		"fragment": "main.frag",

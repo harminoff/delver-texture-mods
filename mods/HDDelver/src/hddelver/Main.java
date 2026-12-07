@@ -184,6 +184,7 @@ public final class Main implements Runnable {
             smokePuffs.drawEnds();
             pieces.drawEnds();
             monsterModels.drawEnds();
+            figureLooks.drawEnds();
             Prof.mark(where + "drawEnds");
         } catch (Throwable problem) {
             System.out.println("[Delver HD] putting drawings back: " + problem);
@@ -274,6 +275,7 @@ public final class Main implements Runnable {
                 Prof.mark("smokePuffs.tick");
                 pieces.tick(GameManager.renderer.loadedLevel, tuned("c_pieces", 1f) > 0.5f, tuned("c_burst", 1f) > 0.5f);
                 Prof.mark("pieces.tick");
+                readLooks();
                 monsterModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidMonsters", 0f) > 0.5f, Math.max(0.25f, tuned("c_monsterDepth", 1.5f)), tuned("c_cubeBurst", 1f) > 0.5f);
                 Prof.mark("monsterModels.tick");
                 wallChips.tick(GameManager.renderer.loadedLevel, tuned("c_wallChips", 1f));
@@ -656,31 +658,51 @@ public final class Main implements Runnable {
         return null;
     }
 
-    private String tunedFrom;
-    private final java.util.Map<String, Float> tunedValues = new java.util.HashMap<String, Float>();
+    /** The strengths read from each of the files, and the text of it they were read from. */
+    private final java.util.Map<String, String> tunedFrom = new java.util.HashMap<String, String>();
+    private final java.util.Map<String, java.util.Map<String, Float>> tunedValues = new java.util.HashMap<String, java.util.Map<String, Float>>();
+
+    /** The looks chosen for enemies, which are kept in the shader of flat pictures. */
+    private void readLooks() {
+        String file = "sprite.frag";
+        figureLooks.backlight = tuned(file, "c_backlight", 0f);
+        figureLooks.cel = tuned(file, "c_cel", 0f);
+        figureLooks.pop = tuned(file, "c_pop", 0f);
+        figureLooks.dots = tuned(file, "c_halftone", 0f);
+        figureLooks.side = tuned(file, "c_side", 0.9f);
+        figureLooks.rim = tuned(file, "c_rim", 0.7f);
+        figureLooks.card = tuned(file, "c_standee", 0f) > 0f ? FigureLooks.CARD : tuned(file, "c_paper", 0f) > 0f ? FigureLooks.PAPER : FigureLooks.BARE;
+    }
 
     /**
      * A strength the code half itself uses, kept with the others at the top of the filter's file so
      * that the DelverHD app can set it and a change shows at once.
      */
     private float tuned(String name, float otherwise) {
+        return tuned("post_filter_hd.frag", name, otherwise);
+    }
+
+    /** The same, of a strength kept in another of the mod's shader files. */
+    private float tuned(String file, String name, float otherwise) {
         // The game's own look (F8): every effect of the code half off, and the game's halos round lights shown.
         if (vanilla.on()) return "c_gameHalos".equals(name) ? 1f : 0f;
-        String text = shaderTexts.get("post_filter_hd.frag");
+        String text = shaderTexts.get(file);
         if (text == null) return otherwise;
-        if (text != tunedFrom) {
-            tunedFrom = text;
-            tunedValues.clear();
+        java.util.Map<String, Float> values = tunedValues.get(file);
+        if (values == null || text != tunedFrom.get(file)) {
+            tunedFrom.put(file, text);
+            values = new java.util.HashMap<String, Float>();
+            tunedValues.put(file, values);
             java.util.regex.Matcher line = java.util.regex.Pattern.compile("const\\s+float\\s+(c_\\w+)\\s*=\\s*([0-9.]+)").matcher(text);
             while (line.find()) {
                 try {
-                    tunedValues.put(line.group(1), Float.valueOf(line.group(2)));
+                    values.put(line.group(1), Float.valueOf(line.group(2)));
                 } catch (NumberFormatException skipped) {
                     // Written as something other than a plain number; the usual value stands.
                 }
             }
         }
-        Float value = tunedValues.get(name);
+        Float value = values.get(name);
         return value == null ? otherwise : value;
     }
 
@@ -796,6 +818,7 @@ public final class Main implements Runnable {
             pieces.drawStarts(tuned("c_pieces", 1f) > 0.5f);
             Prof.mark("world:pieces.drawStarts");
             monsterModels.drawStarts(tuned("c_solidMonsters", 0f) > 0.5f, tuned("c_monsterTurn", 30f), tuned("c_monsterRight", 0f) > 0.5f, tuned("c_monsterWobble", 0f), Math.max(0.1f, tuned("c_swaySpeed", 2f)), tuned("c_swaySteps", 1f) > 0.5f);
+            figureLooks.drawStarts(GameManager.renderer.loadedLevel);
             Prof.mark("world:monsterModels.drawStarts");
             wallChips.drawStarts(GameManager.renderer.loadedLevel);
             Prof.mark("world:wallChips.drawStarts");
@@ -2193,6 +2216,13 @@ public final class Main implements Runnable {
             watchSprites(sprites);
             tellFixedLights(sprites.shader);
         }
+        // Enemies have copies of that and of the models' shader to themselves (see FigureLooks), once any are drawn.
+        ShaderInfo flatEnemies = FigureLooks.inUse(FigureLooks.FLAT), solidEnemies = FigureLooks.inUse(FigureLooks.SOLID);
+        if (flatEnemies != null) {
+            watchSprites(flatEnemies);
+            tellFixedLights(flatEnemies.shader);
+        }
+        if (solidEnemies != null) tellFixedLights(solidEnemies.shader);
         // Torches, fires and Doom's lamps: Doom's are left still (see sprite-fullbrite.frag).
         ShaderInfo bright = ShaderManager.getShaderManager().getCompiledShader("sprite-fullbrite");
         if (bright != null) tellStillSheets(bright.shader);
@@ -2572,7 +2602,8 @@ public final class Main implements Runnable {
     private final GrassModels grassModels = new GrassModels();
     private final SmokePuffs smokePuffs = new SmokePuffs();
     private final Pieces pieces = new Pieces();
-    private final MonsterModels monsterModels = new MonsterModels();
+    private final FigureLooks figureLooks = new FigureLooks();
+    private final MonsterModels monsterModels = new MonsterModels(figureLooks);
     final WallChips wallChips = new WallChips();
 
     {
@@ -3243,6 +3274,8 @@ public final class Main implements Runnable {
     /** Called as the game starts drawing monsters, items, smoke and the like. */
     void spritesStart(ShaderProgram shader) {
         lightSpread.give(shader);
+        ShaderInfo enemies = FigureLooks.inUse(FigureLooks.FLAT);
+        shader.setUniformf("u_figure", enemies != null && enemies.shader == shader ? 1f : 0f);
         boolean on = false;
         if (softFailures < 3 && !"0".equals(System.getenv("HDDELVER_SOFT"))) {
             try {

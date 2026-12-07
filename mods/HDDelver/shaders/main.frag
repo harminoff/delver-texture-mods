@@ -47,6 +47,18 @@ uniform vec3 u_spreadOrigin;
 // The level's ambient light, which the game adds to every corner's light (the vertex shader's own uniform).
 uniform vec4 u_AmbientColor;
 
+// From the code half, for an enemy made solid (it is drawn with a copy of this shader of its own, hd-monster);
+// all 0 for everything else. u_figure: 1 the enemy, 2 the ink line round it. u_figurePlace: from the model to
+// the level. The looks are chosen in sprite.frag, with those of flat enemies, and handed on: backlight, cel
+// shading, pop, comic dots; then light from the side, rim light, and 1 when it is on paper or card.
+// u_figureSize: how many pixels across its picture is, how many of them make one of a 16-pixel picture's, and
+// how many of those make a tile of the model.
+uniform float u_figure;
+uniform mat4 u_figurePlace;
+uniform vec4 u_figureLook;
+uniform vec3 u_figureLight;
+uniform vec3 u_figureSize;
+
 varying vec4 v_color;
 varying vec2 v_texCoords;
 varying float v_fogFactor;
@@ -232,9 +244,29 @@ float glintOf(vec3 normal, vec3 halfway, float wide) {
     return towards > 0.0 ? pow(towards, max(2.0 / (wide * wide) - 2.0, 0.0)) : 0.0;
 }
 
+// Whether a solid enemy's picture is solid at a pixel of it (from its top left). The picture is the upper
+// half of its texture; the paper or card round it, marked by an alpha just short of full, doesn't count.
+float figureAt(vec2 pixel) {
+    if (pixel.x < 0.0 || pixel.y < 0.0 || pixel.x >= u_figureSize.x || pixel.y >= u_figureSize.x) return 0.0;
+    return step(0.998, texture2D(u_texture, (floor(pixel) + 0.5) / vec2(u_figureSize.x, u_figureSize.x * 2.0)).a);
+}
+
 void main() {
     vec4 tex_Color = sheetAt(v_texCoords);
     if (tex_Color.a < c_epsilon) discard;
+    if (u_figure > 1.5) {
+        gl_FragColor = mix(u_FogColor, vec4(0.035, 0.025, 0.02, 1.0), v_fogFactor);
+        return;
+    }
+    if (u_figure > 0.5) {
+        if (u_figureLook.z > 0.0) {
+            float grey = dot(tex_Color.rgb, vec3(0.299, 0.587, 0.114));
+            vec3 rich = mix(vec3(grey), tex_Color.rgb, 1.0 + 0.45 * u_figureLook.z);
+            tex_Color.rgb = clamp((rich - 0.45) * (1.0 + 0.2 * u_figureLook.z) + 0.45, 0.0, 1.0);
+        }
+        // Paper has a grain.
+        if (u_figureLight.z > 0.5) tex_Color.rgb *= 0.96 + 0.08 * fract(sin(dot(floor(v_place.xy * u_figureSize.z * 3.0), vec2(127.1, 311.7))) * 43758.5453);
+    }
 
     // The camera's matrix by rows. The game gives light positions multiplied by it (without the divide),
     // and the eye is the one place it sends to the middle of the screen at no distance.
@@ -591,9 +623,99 @@ void main() {
         }
     }
 
+    // An enemy made solid: shaped by the torches, and given the looks chosen, as sprite.frag does for flat ones
+    // (which says more of each). Its blocks are lit one by one, as a lump that curves away at its outline.
+    vec3 evenLight = light;
+    vec3 edged = vec3(0.0);
+    float shade = 1.0;
+    if (u_figure > 0.5) {
+        vec2 at = v_texCoords * vec2(u_figureSize.x, u_figureSize.x * 2.0);
+        if (at.y >= u_figureSize.x) at.y -= u_figureSize.x;
+        vec2 lump = vec2(0.0), edge = vec2(0.0);
+        for (int k = 1; k <= 3; k++) {
+            float r = float(k) * u_figureSize.y;
+            vec2 d = vec2(figureAt(at + vec2(r, 0.0)) - figureAt(at - vec2(r, 0.0)), figureAt(at - vec2(0.0, r)) - figureAt(at + vec2(0.0, r)));
+            lump += d / 3.0;
+            if (k == 1) edge = d;
+        }
+        // Directions from here on are as the eye sees them: to its right, up, and towards it. Its picture's
+        // right is the eye's, near enough, however it stands turned, unless it is seen from behind.
+        if (eye.z < 0.0) {
+            lump.x = -lump.x;
+            edge.x = -edge.x;
+        }
+        vec3 near_ = normalize(vec3(eye.x, 0.0, eye.z) + vec3(0.0, 0.0, 0.00001));
+        vec3 right = vec3(near_.z, 0.0, -near_.x);
+        vec3 rounded = normalize(vec3(-lump * 1.3, 0.0) + mix(vec3(0.0, 0.0, 1.0), vec3(dot(face, right), face.y, dot(face, near_)), 0.6));
+        // Its outline, but not its feet, nor the paper beside it.
+        float outline = figureAt(at) * clamp(length(edge) * 1.5, 0.0, 1.0) * smoothstep(-0.9, -0.2, -edge.y / max(length(edge), 0.0001));
+        vec2 outward = normalize(-edge + vec2(0.0001));
+
+        vec3 there = (u_figurePlace * vec4(place, 1.0)).xyz;
+        mat3 turned = mat3(u_figurePlace[0].xyz, u_figurePlace[1].xyz, u_figurePlace[2].xyz);
+        float total = 0.0, shaped = 0.0;
+        vec3 key = vec3(0.0), tint = vec3(0.0), rim = vec3(0.0);
+        vec2 back = vec2(0.0);
+        for (int i = 0; i < 8; i++) {
+            if (float(i) < u_FixedCount) {
+                vec3 toTorch = u_FixedAt[i] - there;
+                float span = length(toTorch);
+                vec3 inModel = normalize(toTorch * turned + vec3(0.0, 0.00001, 0.0));
+                vec3 direction = vec3(dot(inModel, right), inModel.y, dot(inModel, near_));
+                float near = max(1.0 - span / u_FixedColour[i].a, 0.0);
+                float share = near * near * dot(u_FixedColour[i].rgb, vec3(0.3333));
+                total += share;
+                key += direction * share;
+                back += direction.xy * share * (direction.z < 0.0 ? 1.0 : -1.0);
+                tint += min(u_FixedColour[i].rgb, vec3(1.0)) * share;
+                shaped += share * (max(dot(rounded, direction), 0.0) - max(direction.z, 0.0));
+                float aside = length(direction.xy);
+                float towards = mix(1.0, max(dot(outward, direction.xy / max(aside, 0.0001)), 0.0), smoothstep(0.15, 0.7, aside));
+                rim += min(u_FixedColour[i].rgb, vec3(1.0)) * share * smoothstep(0.25, -0.35, direction.z) * towards * outline;
+            }
+        }
+        // With no light known, from the upper left, a little in front.
+        vec3 from = total > 0.001 ? key / total : vec3(-0.6, 0.5, 0.62);
+        from = normalize(vec3(from.xy, max(from.z, 0.35 * length(from))) + vec3(0.0, 0.0, 0.0001));
+        float catches = dot(rounded, from);
+        tint = total > 0.001 ? tint / total : vec3(1.0, 0.8, 0.55);
+        float lit = min(dot(evenLight, vec3(0.3333)) * 2.5, 1.0);
+
+        vec3 sideLight = vec3(max(1.0 + u_figureLight.x * clamp(total * 6.0, 0.0, 1.0) * shaped / max(total, 0.02), 0.45));
+        shade = min(sideLight.r, mix(0.6, 1.1, smoothstep(-0.15, 0.75, catches)));
+        if (u_figureLook.y > 0.0) {
+            vec3 band = mix(vec3(0.5, 0.55, 0.72), vec3(0.95), step(0.35, catches));
+            band = mix(band, vec3(1.25), step(0.72, catches));
+            sideLight = mix(sideLight, band, min(u_figureLook.y, 1.0));
+        }
+        light *= sideLight;
+        if (u_figureLook.x > 0.0) {
+            vec2 away = length(back) > 0.001 ? normalize(back) : vec2(0.8, 0.6);
+            float facingAway = smoothstep(0.05, 0.6, dot(outward, away));
+            if (u_figureLook.y > 0.0) facingAway = step(0.35, facingAway);
+            light *= 1.0 - 0.4 * min(u_figureLook.x, 1.0);
+            edged += mix(tex_Color.rgb, vec3(1.0), 0.6) * tint * outline * facingAway * u_figureLook.x * 1.2 * max(lit, 0.35);
+        }
+        edged += mix(tex_Color.rgb, vec3(1.0), 0.5) * min(rim / max(total, 0.25), vec3(1.0)) * u_figureLight.y * lit;
+    }
+
     // Alpha channel drives emissive/fullbrite
     vec4 fullbrite = tex_Color / (tex_Color.a);
     vec4 color = mix(fullbrite, tex_Color * vec4(light, 1.0), tex_Color.a);
+
+    if (u_figure > 0.5) {
+        if (u_figureLook.w > 0.0) {
+            // Comic dots, two to a pixel of a 16-pixel picture, lying on whichever face of the block this is.
+            vec2 grid = (abs(face.z) > 0.5 ? v_place.xy : abs(face.x) > 0.5 ? v_place.zy : v_place.xz) * u_figureSize.z * 2.0;
+            grid = vec2(grid.x + grid.y, grid.x - grid.y) * 0.7071;
+            float d = length(fract(grid) - 0.5);
+            float r = sqrt(clamp((1.05 - shade) / 0.6, 0.0, 1.0) / 3.14159);
+            float soft = max(length(vec2(dFdx(grid.x), dFdy(grid.x))), 0.01);
+            float dotHere = 1.0 - smoothstep(r - soft, r + soft, d);
+            color.rgb = mix(color.rgb, tex_Color.rgb * evenLight * mix(1.0, 0.3, dotHere), min(u_figureLook.w, 1.0));
+        }
+        color.rgb += edged;
+    }
 
     // Bright and colourful surfaces (gold, wet stone, metal) shine most, in something of their own colour.
     float lum = dot(tex_Color.rgb, vec3(0.299, 0.587, 0.114));

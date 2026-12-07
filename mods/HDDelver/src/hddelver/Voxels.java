@@ -25,6 +25,54 @@ final class Voxels {
         int[] rgba;
         /** Pixels that glow by themselves (a lamp's light), or null: the world's shader is told so by the texture. */
         boolean[] glow;
+        /** Pixels of the paper or card a figure stands on, round the figure itself, or null (see onPaper). */
+        boolean[] paper;
+        /** The colour of the paper's or card's own sides. */
+        int paperSide;
+    }
+
+    /**
+     * A figure's picture with a margin of paper round it, cut by hand: a little wider or narrower in short
+     * straight runs. The picture grows on every side to make room, so its middle stays its middle. unit is how
+     * many of its pixels make one of a 16-pixel picture's. With card, the sides are card's brown.
+     */
+    static Picture onPaper(Picture figure, float unit, boolean card) {
+        int room = (int) Math.ceil(2f * unit) + 1, size = figure.size + room * 2;
+        Picture picture = new Picture();
+        picture.size = size;
+        picture.solid = new boolean[size * size];
+        picture.rgba = new int[size * size];
+        picture.paper = new boolean[size * size];
+        picture.paperSide = card ? 0x8f7d63ff : 0xbdb5a2ff;
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                int at = y * size + x, fx = x - room, fy = y - room;
+                if (solid(figure, fx, fy)) {
+                    picture.solid[at] = true;
+                    picture.rgba[at] = figure.rgba[fy * figure.size + fx];
+                    continue;
+                }
+                float reach = (1.2f + 0.8f * scatter((int) (x / (2f * unit)), (int) (y / (2f * unit)))) * unit + 0.5f;
+                int span = (int) Math.ceil(reach);
+                boolean near = false;
+                for (int dy = -span; dy <= span && !near; dy++) {
+                    for (int dx = -span; dx <= span && !near; dx++) {
+                        near = dx * dx + dy * dy <= reach * reach && solid(figure, fx + dx, fy + dy);
+                    }
+                }
+                if (!near) continue;
+                float grain = 0.95f + 0.08f * scatter(x + 31, y + 17);
+                picture.solid[at] = picture.paper[at] = true;
+                picture.rgba[at] = (int) (237 * grain) << 24 | (int) (227 * grain) << 16 | (int) (204 * grain) << 8 | 255;
+            }
+        }
+        return picture;
+    }
+
+    /** A number from 0 to 1 for a place, the same each time. */
+    private static float scatter(int x, int y) {
+        double many = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+        return (float) (many - Math.floor(many));
     }
 
     /** A picture's cell of a sheet of the given number of columns, numbered row by row; null if outside it. */
@@ -86,7 +134,8 @@ final class Voxels {
 
     /**
      * For meshRounded: the picture, and below it the same picture darker (by shade), for the sides of its
-     * blocks. Kept and replaced as ensureTexture does.
+     * blocks. Kept and replaced as ensureTexture does. Paper round a figure has an alpha just short of full, by
+     * which the shader tells it from the figure, and its own colour for its sides.
      */
     static void ensureTextureWithSides(Picture picture, String name, float shade) {
         Texture there = Art.cachedTextures.get(name);
@@ -98,8 +147,11 @@ final class Voxels {
             for (int x = 0; x < size; x++) {
                 int at = y * size + x;
                 int pixel = picture.solid[at] ? (picture.rgba[at] | 255) : 0;
-                own.drawPixel(x, y, pixel);
-                if (pixel != 0) {
+                boolean paper = picture.paper != null && picture.paper[at];
+                own.drawPixel(x, y, paper ? pixel & ~1 : pixel);
+                if (paper) {
+                    pixel = picture.paperSide;
+                } else if (pixel != 0) {
                     pixel = ((int) ((pixel >>> 24) * shade) << 24) | ((int) ((pixel >> 16 & 255) * shade) << 16)
                             | ((int) ((pixel >> 8 & 255) * shade) << 8) | 255;
                 }
@@ -241,13 +293,12 @@ final class Voxels {
 
     /**
      * A picture made solid and rounded, as a figure is: each pixel runs back and forth from the picture's
-     * plane the further the deeper it lies inside the shape, so the outline is thin (edge pixels deep) and
-     * the middle full (edge + grow for each pixel further in, up to steps of them). Seen from in front it is
-     * the picture; turned, it has a body. Sizes and origin as in mesh.
+     * plane the further the deeper it lies inside the shape, so the outline is thin and the middle full (thick
+     * is how deep each pixel is, in pixels; see thickness). Seen from in front it is the picture; turned, it
+     * has a body. Sizes and origin as in mesh.
      */
-    static Mesh meshRounded(Picture picture, float unit, float originX, float originY, float edge, float grow, int steps) {
+    static Mesh meshRounded(Picture picture, float unit, float originX, float originY, float[] thick) {
         int size = picture.size;
-        float[] thick = thickness(picture, edge, grow, steps);
         float[] half = new float[size * size];
         float pixel = unit / size;
         for (int i = 0; i < half.length; i++) half[i] = pixel * 0.5f * thick[i];
@@ -266,10 +317,10 @@ final class Voxels {
                 TorchModels.quad(vertices, indices, 0, new float[] {a1, y0, d0, a0, y0, d0, a0, y1, d0, a1, y1, d0}, 0, 0, -1, u, v);
                 // A side shows where the picture ends, or where the pixel beside it is thinner. Only the
                 // outline's sides are dark: a step inside the figure, where it rounds, keeps its colour.
-                if (thinner(picture, half, x - 1, y, h)) TorchModels.quad(vertices, indices, 0, new float[] {a0, y0, d0, a0, y0, d1, a0, y1, d1, a0, y1, d0}, -1, 0, 0, u, solid(picture, x - 1, y) ? v : side);
-                if (thinner(picture, half, x + 1, y, h)) TorchModels.quad(vertices, indices, 0, new float[] {a1, y0, d1, a1, y0, d0, a1, y1, d0, a1, y1, d1}, 1, 0, 0, u, solid(picture, x + 1, y) ? v : side);
-                if (thinner(picture, half, x, y - 1, h)) TorchModels.quad(vertices, indices, 0, new float[] {a0, y1, d1, a1, y1, d1, a1, y1, d0, a0, y1, d0}, 0, 1, 0, u, solid(picture, x, y - 1) ? v : side);
-                if (thinner(picture, half, x, y + 1, h)) TorchModels.quad(vertices, indices, 0, new float[] {a0, y0, d0, a1, y0, d0, a1, y0, d1, a0, y0, d1}, 0, -1, 0, u, solid(picture, x, y + 1) ? v : side);
+                if (thinner(picture, half, x - 1, y, h)) TorchModels.quad(vertices, indices, 0, new float[] {a0, y0, d0, a0, y0, d1, a0, y1, d1, a0, y1, d0}, -1, 0, 0, u, inside(picture, x, y, x - 1, y) ? v : side);
+                if (thinner(picture, half, x + 1, y, h)) TorchModels.quad(vertices, indices, 0, new float[] {a1, y0, d1, a1, y0, d0, a1, y1, d0, a1, y1, d1}, 1, 0, 0, u, inside(picture, x, y, x + 1, y) ? v : side);
+                if (thinner(picture, half, x, y - 1, h)) TorchModels.quad(vertices, indices, 0, new float[] {a0, y1, d1, a1, y1, d1, a1, y1, d0, a0, y1, d0}, 0, 1, 0, u, inside(picture, x, y, x, y - 1) ? v : side);
+                if (thinner(picture, half, x, y + 1, h)) TorchModels.quad(vertices, indices, 0, new float[] {a0, y0, d0, a1, y0, d0, a1, y0, d1, a0, y0, d1}, 0, -1, 0, u, inside(picture, x, y, x, y + 1) ? v : side);
             }
         }
         if (vertices.size == 0 || vertices.size / 8 > 32000) return null;
@@ -278,6 +329,12 @@ final class Voxels {
         mesh.setVertices(vertices.toArray());
         mesh.setIndices(indices.toArray());
         return mesh;
+    }
+
+    /** Whether the shape goes on from a pixel to the one beside it: a figure ends where the paper round it starts. */
+    private static boolean inside(Picture picture, int x, int y, int besideX, int besideY) {
+        if (!solid(picture, besideX, besideY)) return false;
+        return picture.paper == null || picture.paper[y * picture.size + x] == picture.paper[besideY * picture.size + besideX];
     }
 
     private static boolean thinner(Picture picture, float[] half, int x, int y, float than) {
