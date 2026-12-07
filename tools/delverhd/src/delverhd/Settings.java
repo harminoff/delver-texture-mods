@@ -152,7 +152,8 @@ final class Settings {
 
         add("Monsters and items", "Smooth monsters and items", "c_spriteSmooth", 0, 1, false, "Stepped outlines become clean slants and pixels meet smoothly; 0 is hard pixels.", SPRITE);
         add("Monsters and items", "Solid plants", "c_solidPlants", 0, 1, true, "Grass, weeds and hanging plants near you are two crossed solid layers of their picture, the same from every side.", FILTER);
-        add("Monsters and items", "Living fires", "c_fireFlames", 0, 1, true, "Fires burning on the floor get the living flames torches have, in place of their flat picture.", FILTER);
+        add("Monsters and items", "Living fires", "c_fireFlames", 0, 1, true, "Burning monsters, fires, doors and crates alight, braziers, camp fires and you yourself when on fire get living flames, in place of the game's flat puffs. Hits with an enchanted weapon flare in its colour.", FILTER);
+        add("Monsters and items", "Explosions are balls of fire", "c_blasts", 0, 1, true, "Bombs and fire wands go off in a ball of fire that flashes, swells, cools and turns to soot, round from every side; 0 is the game's flat picture.", FILTER);
         add("Monsters and items", "Round pots", "c_solidPots", 0, 1, true, "Pots, urns and spider eggs are round solid shapes wrapped in their own picture, not flat pictures.", FILTER);
         add("Monsters and items", "Solid arrows and glowing bolts", "c_projectiles", 0, 1, true, "Arrows and thrown things are solid and fly point first; bolts of magic are glowing cores with a streak behind them, not flat pictures.", FILTER);
         add("Monsters and items", "Solid items", "c_solidItems", 0, 1, true, "Items lying about are small solid models made from their picture, turning slowly where they lie; 0 is flat pictures.", FILTER);
@@ -192,7 +193,7 @@ final class Settings {
     private static final String[] LAYOUT = {
         "*c_torchFlames *c_looseFlames *c_flameGlow *c_torchGlow *c_shadows *c_occlusion *c_lightContrast *c_gridShadows *c_bounce *c_spread *c_mapShade *c_gameHalos c_lightColour c_torchFacing c_flicker"
             + " c_highlights c_keepsLit c_flame c_contact c_gridModels c_horizonAO c_temporal c_texelLight",
-        "*c_solidTorches *c_solidItems *c_solidHeld *c_solidPlants *c_solidPots *c_projectiles *c_fireFlames *c_puffs c_pieces c_burst c_spriteSmooth"
+        "*c_solidTorches *c_solidItems *c_solidHeld *c_solidPlants *c_solidPots *c_projectiles *c_fireFlames *c_blasts *c_puffs c_pieces c_burst c_spriteSmooth"
             + " c_side c_rim c_soft c_flames *c_backlight *c_cel *c_paper *c_standee *c_pop *c_halftone *c_wallChips *c_solidMonsters *c_cubeBurst c_monsterTurn c_monsterRight c_monsterWobble c_swaySteps c_swaySpeed c_monsterDepth",
         "*c_mirror *c_fireMirror *c_lava *c_falls *c_lavaLight *c_ooze c_lavaScale c_lavaFlow c_lavaRelief c_bubbles c_rings c_drips c_shore c_lavaRim c_churn"
             + " c_spray c_bedLight c_waterLight c_torchGlint c_waves c_offScreen c_mapMirror c_glint",
@@ -203,7 +204,7 @@ final class Settings {
     };
 
     /** The settings the mod only switches on or off (at their highest, on; at their lowest, off). */
-    private static final String TOGGLES = "c_solidPlants c_fireFlames c_solidPots c_projectiles c_puffs c_pieces c_burst c_gameHalos c_solidItems c_solidHeld"
+    private static final String TOGGLES = "c_solidPlants c_fireFlames c_blasts c_solidPots c_projectiles c_puffs c_pieces c_burst c_gameHalos c_solidItems c_solidHeld"
             + " c_solidTorches c_gridShadows c_gridModels c_contact c_horizonAO c_temporal c_hdr c_taa c_upscale"
             // These two blend the new look with the game's half and half in between: no use but on or off.
             + " c_lava c_falls c_cel c_paper c_standee c_solidMonsters c_monsterRight c_swaySteps c_cubeBurst";
@@ -360,7 +361,7 @@ final class Settings {
         // Every effect at the value that switches it off. Moving lights are still lit pixel by pixel and water still
         // ripples smoothly: no setting reaches those.
         {"Off", "Every effect off, to compare with the game's own look.",
-            "c_pieces=0 c_burst=0 c_soot=0 c_worn=0 c_drips=0 c_damp=0 c_waterLight=0 c_place=0 c_night=0 c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_ooze=0 c_glint=0 c_side=0 c_backlight=0 c_cel=0 c_paper=0 c_standee=0 c_pop=0 c_halftone=0 c_wallChips=0 c_solidMonsters=0 c_cubeBurst=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaLight=0 c_falls=0 c_churn=0 c_fireMirror=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0 c_torchGlint=0 c_shore=0 c_offScreen=0 c_flame=0 c_highlights=0 c_hdr=0 c_hdrGlow=0 c_hdrBright=1 c_flameGlow=0 c_spread=0 c_mapShade=0 c_mapMirror=0 c_taa=0 c_upscale=0 c_solidTorches=0 c_torchFlames=0 c_solidItems=0 c_solidHeld=0 c_gridShadows=0 c_gridModels=0 c_contact=0 c_texelLight=0 c_horizonAO=0 c_temporal=0 c_projectiles=0 c_solidPots=0 c_fireFlames=0 c_solidPlants=0 c_puffs=0 c_gameHalos=1"},
+            "c_pieces=0 c_burst=0 c_soot=0 c_worn=0 c_drips=0 c_damp=0 c_waterLight=0 c_place=0 c_night=0 c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_ooze=0 c_glint=0 c_side=0 c_backlight=0 c_cel=0 c_paper=0 c_standee=0 c_pop=0 c_halftone=0 c_wallChips=0 c_solidMonsters=0 c_cubeBurst=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaLight=0 c_falls=0 c_churn=0 c_fireMirror=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0 c_torchGlint=0 c_shore=0 c_offScreen=0 c_flame=0 c_highlights=0 c_hdr=0 c_hdrGlow=0 c_hdrBright=1 c_flameGlow=0 c_spread=0 c_mapShade=0 c_mapMirror=0 c_taa=0 c_upscale=0 c_solidTorches=0 c_torchFlames=0 c_solidItems=0 c_solidHeld=0 c_gridShadows=0 c_gridModels=0 c_contact=0 c_texelLight=0 c_horizonAO=0 c_temporal=0 c_projectiles=0 c_solidPots=0 c_fireFlames=0 c_blasts=0 c_solidPlants=0 c_puffs=0 c_gameHalos=1"},
         // Three quarters of the window each way, for FSR to draw up. Frames are still blended: FSR needs clean edges.
         {"Handheld", "The lightest HD look: a smaller picture drawn up to the screen with FSR, for a handheld or an old laptop.",
             "c_canvas=0.75 c_upscale=1 c_upSharp=1 c_bounce=0 c_shadows=0 c_wet=0 c_shafts=0 c_mirror=0 c_occlusion=0 c_dust=0 c_embers=0 c_focus=0 c_depthMap=0 c_mist=0 c_hdr=0"},
