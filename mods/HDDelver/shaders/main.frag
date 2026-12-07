@@ -156,7 +156,7 @@ float sheetRows() {
 }
 
 vec4 sheetAt(vec2 at) {
-    if (u_sheetSize.x <= 0.0 || c_texSmooth <= 0.0) return texture2D(u_texture, at);
+    if (u_sheetSize.x <= 0.0) return texture2D(u_texture, at);
     vec2 texel = at * u_sheetSize.xy;
     vec2 seam = floor(texel + 0.5);
     vec2 across = max(fwidth(texel) * c_texSmooth, vec2(0.0001));
