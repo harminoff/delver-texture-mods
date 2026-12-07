@@ -174,7 +174,7 @@ final class Settings {
         add("Monsters and items", "Card standee", "c_standee", 0, 1, true, "A look to try, on enemies only: a paper cut-out on card, the card's thickness showing to one side. A solid monster becomes a real piece of card, as thick as Solid monster depth says.", SPRITE);
         add("Monsters and items", "Pop", "c_pop", 0, 1.5, true, "A look to try, on enemies only: richer colour and more contrast, so they stand out from the stone. 0 is off.", SPRITE);
         add("Monsters and items", "Comic dots", "c_halftone", 0, 1, true, "A look to try, on enemies only: the shade on them drawn as printed dots, as in a comic; the dots show on the side away from a torch. Good with cel shading. 0 is off.", SPRITE);
-        add("Monsters and items", "Solid monsters", "c_solidMonsters", 0, 1, true, "A look to try: monsters are solid figures built from their own pictures, as the held weapon is, rounded (thin at the outline, full in the middle). They turn to face you a little late and lean as they walk, so their sides show, and torches light them as solid things. 0 is the game's flat pictures.", FILTER);
+        add("Monsters and items", "Solid monsters", "c_solidMonsters", 0, 1, true, "Monsters are solid figures built from their own pictures, as the held weapon is, rounded (thin at the outline, full in the middle). They turn to face you a little late and lean as they walk, so their sides show, and torches light them as solid things. 0 is the game's flat pictures.", FILTER);
         add("Monsters and items", "Solid monster turn", "c_monsterTurn", 0, 45, true, "How far solid monsters stand turned from facing you, in degrees, so one side of them always shows; 0 faces them straight at you.", FILTER);
         add("Monsters and items", "Solid monsters: right side ahead", "c_monsterRight", 0, 1, true, "Solid monsters stand turned with their right side towards you; off, their left side (in most pictures the weapon arm).", FILTER);
         add("Monsters and items", "Solid monster sway", "c_monsterWobble", 0, 30, true, "Solid monsters sway to either side and back, in degrees, so each of their edges shows in turn. Set the turn to 0 to have them face you and sway about that. 0 is still.", FILTER);
@@ -385,14 +385,14 @@ final class Settings {
             "c_place=0.25 c_night=0.25 c_mist=0 c_dust=0 c_wet=0.15 c_damp=0.6 c_waterLight=0.6 c_focus=0 c_haze=0.01 c_shimmer=0.5 c_embers=0.5 c_bounce=0.8 c_film=0.4 c_corners=0.15 c_depthMap=0.06 c_flames=0.6 c_flicker=0.1 c_torchRelief=1.6 c_clarity=0.15 c_hdrGlow=0.5 c_hdrBright=1.5 c_mapShade=0.3 c_soot=0.6 c_worn=0.5 c_wallChips=0.5 c_fireMirror=0.7"},
         {"Steady", "The full look with the air, light and picture held still, for anyone that movement tires or sickens.",
             "c_shimmer=0 c_flicker=0 c_motion=0 c_focus=0 c_waves=0.008 c_drips=0 c_embers=0.5 c_dust=0.8"},
-        {"Solid", "Monsters are solid, sway as they step and burst into blocks; shots knock more off the walls.",
+        {"Solid", "Solid monsters that sway as they step, in richer colour; shots knock more off the walls.",
             "c_solidMonsters=1 c_monsterTurn=12 c_monsterWobble=14 c_swaySteps=1 c_cubeBurst=1 c_wallChips=2 c_pop=0.35 c_rim=1"},
         {"Comic", "Monsters in ink lines, flat shade and printed dots, in strong colour.",
             "c_cel=1 c_halftone=0.6 c_pop=0.9 c_colour=1.35 c_film=0.35 c_clarity=0.45 c_focus=0 c_dust=0 c_mist=0 c_haze=0.01 c_night=0 c_corners=0.15 c_wallChips=2"},
         {"Papercraft", "Monsters are paper cut-outs standing on card.",
             "c_standee=1 c_pop=0.4 c_focus=1 c_film=0.5 c_lightColour=0.7 c_mist=0 c_dust=0.6 c_corners=0.4 c_night=0.1 c_place=0.2 c_relief=0.09"},
         {"Noir", "Nearly black and white: hard shadows, with figures edged in light.",
-            "c_backlight=1.1 c_colour=0.5 c_lightColour=0.15 c_lightContrast=1.5 c_shadows=1 c_occlusion=4.5 c_mapShade=0.9 c_spread=0.1 c_corners=0.6 c_film=1 c_place=0 c_night=0 c_mist=0.22 c_haze=0.03 c_shafts=1 c_torchFacing=1 c_glow=1"},
+            "c_backlight=0.5 c_colour=0.5 c_lightColour=0.15 c_lightContrast=1.5 c_shadows=1 c_occlusion=4.5 c_mapShade=0.9 c_spread=0.1 c_corners=0.6 c_film=1 c_place=0 c_night=0 c_mist=0.22 c_haze=0.03 c_shafts=1 c_torchFacing=1 c_glow=1"},
         {"Flooded", "Water at its best: bright reflections of fire and magic, wet stone, drips, rings and spray.",
             "c_mirror=1.3 c_fireMirror=1.7 c_wet=0.75 c_damp=1 c_waves=0.014 c_bedLight=0.8 c_waterLight=1.7 c_rings=1.6 c_drips=2 c_torchGlint=1.6 c_churn=1.5 c_spray=1.6 c_shore=1.3 c_glint=0.8 c_ice=1.4 c_mist=0.2 c_colour=1.1"},
         {"Infernal", "Fire and lava at their fiercest: more glow, embers, soot and heat in the air.",

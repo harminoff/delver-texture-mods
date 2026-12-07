@@ -278,7 +278,7 @@ public final class Main implements Runnable {
                 pieces.tick(GameManager.renderer.loadedLevel, tuned("c_pieces", 1f) > 0.5f, tuned("c_burst", 1f) > 0.5f);
                 Prof.mark("pieces.tick");
                 readLooks();
-                monsterModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidMonsters", 0f) > 0.5f, Math.max(0.25f, tuned("c_monsterDepth", 1.5f)), tuned("c_cubeBurst", 1f) > 0.5f);
+                monsterModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidMonsters", 1f) > 0.5f, Math.max(0.25f, tuned("c_monsterDepth", 1.5f)), tuned("c_cubeBurst", 1f) > 0.5f);
                 Prof.mark("monsterModels.tick");
                 wallChips.tick(GameManager.renderer.loadedLevel, tuned("c_wallChips", 1f));
                 Prof.mark("wallChips.tick");
@@ -819,7 +819,7 @@ public final class Main implements Runnable {
             Prof.mark("world:smokePuffs.drawStarts");
             pieces.drawStarts(tuned("c_pieces", 1f) > 0.5f);
             Prof.mark("world:pieces.drawStarts");
-            monsterModels.drawStarts(tuned("c_solidMonsters", 0f) > 0.5f, tuned("c_monsterTurn", 30f), tuned("c_monsterRight", 0f) > 0.5f, tuned("c_monsterWobble", 0f), Math.max(0.1f, tuned("c_swaySpeed", 2f)), tuned("c_swaySteps", 1f) > 0.5f);
+            monsterModels.drawStarts(tuned("c_solidMonsters", 1f) > 0.5f, tuned("c_monsterTurn", 30f), tuned("c_monsterRight", 0f) > 0.5f, tuned("c_monsterWobble", 0f), Math.max(0.1f, tuned("c_swaySpeed", 2f)), tuned("c_swaySteps", 1f) > 0.5f);
             figureLooks.drawStarts(GameManager.renderer.loadedLevel);
             Prof.mark("world:monsterModels.drawStarts");
             wallChips.drawStarts(GameManager.renderer.loadedLevel);

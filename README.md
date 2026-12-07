@@ -162,7 +162,7 @@ packs, and the game found and set up on Setup.
   the **config**: a named set of every strength, with a line under it saying what the chosen one is for. The app
   comes with sixteen. By how much they ask of the graphics card: Off (every effect the sliders reach switched off, to
   compare with the game's own look), Handheld, Performance, Balanced and Full (the mod as it comes). Kinds of light:
-  Natural, Cinematic, Moody, Subtle and Steady. Looks that show one thing off: Solid (solid monsters), Comic,
+  Natural, Cinematic, Moody, Subtle and Steady. Looks that show one thing off: Solid (monsters that sway), Comic,
   Papercraft, Noir, Flooded (water) and Infernal (fire and lava). Change the sliders and **Save as new...** keeps
   them as a config of yours, by name, in the app; **Save** keeps further changes in it, **Delete** removes it.
   **Share...** copies a config as one line to paste to someone (or pastes one), and exports or imports a file.
