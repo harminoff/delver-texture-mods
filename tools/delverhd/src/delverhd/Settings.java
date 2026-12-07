@@ -71,7 +71,7 @@ final class Settings {
         add("Picture", "Light brighter than full", "c_hdr", 0, 1, true, "Flames, lava and bright light are kept brighter than a lit wall in the picture the game draws, and toned down to the screen at the end, so they glow by how bright they really are. Off cuts light off at full, as the game does.", FILTER);
         add("Picture", "Glow from very bright light", "c_hdrGlow", 0, 2, false, "With light brighter than full on: how much more the brightest things glow. 0 glows no more than a full white.", FILTER);
         add("Picture", "Brightness of glowing things", "c_hdrBright", 1, 4, true, "With light brighter than full on: how many times brighter than their pictures lava, flames and other things giving light are drawn, so they outshine the stone they light. 1 leaves them as bright as their pictures.", GLOWING);
-        add("Picture", "Glow from torch flames", "c_flameGlow", 0, 3, true, "With light brighter than full on: how much the living flames on torches and fires add to the glow. 1 is as if they had been in the picture; more gives small flames a wider halo, but a big fire turns into a ball of light.", FILTER);
+        add("Picture", "Glow round torches and fires", "c_flameGlow", 0, 3, true, "The soft light spilling into the air round each flame. Turn it down if torches dazzle; 0 leaves the bare flame. Needs Light brighter than full (in Picture) on, and grows and shrinks with Glow round bright things.", FILTER);
         add("Picture", "Tone of the place", "c_place", 0, 1.5, true, "Each place's shade leans to the colour of its own fog: red in the dungeon, green in the caves, violet among the undead.", FILTER);
         add("Picture", "Eyes in the dark", "c_night", 0, 1, false, "Where there is little light about you, the darkest parts of the picture lose their colour and lean blue.", FILTER);
         add("Picture", "Depth of field", "c_focus", 0, 1, true, "Things well beyond what you look at go soft.", FILTER);
@@ -161,7 +161,7 @@ final class Settings {
         add("Monsters and items", "Vanishing monsters burst", "c_burst", 0, 1, true, "A monster the game gives no death, which would only vanish, bursts into chunks of its own picture; a ghost goes up in a drift of glowing motes. 0 leaves them vanishing.", FILTER);
         add("Monsters and items", "Solid held weapon", "c_solidHeld", 0, 1, true, "What you hold is a solid model posed as the game poses its picture, swings included; 0 is the flat picture.", FILTER);
         add("Monsters and items", "Solid torches", "c_solidTorches", 0, 1, true, "Torches are small solid models made from their picture, leaning out from the wall, instead of flat cards; 0 is the game's flat ones.", FILTER);
-        add("Monsters and items", "Living flames", "c_torchFlames", 0, 1.5, true, "Solid torches burn with a licking, flickering flame, white-hot at its heart; 0 keeps the picture's few flame pixels.", FILTER);
+        add("Monsters and items", "Brightness of torch flames", "c_torchFlames", 0, 1.5, true, "How bright the living flames on torches and fires burn. Lower is dimmer and a deeper orange, higher is white-hot; 0 goes back to the few flame pixels in the game's picture. Torches need Solid torches (in Things) on.", new String[] {FILTER, WATER});
         add("Monsters and items", "Light from the side", "c_side", 0, 1.5, true, "Brighter towards a torch, darker away from it.", SPRITE);
         add("Monsters and items", "Soft smoke and dust", "c_soft", 0, 0.5, true, "See-through pictures fade where they meet walls and floors.", SPRITE);
         add("Monsters and items", "Swaying flame pictures", "c_flames", 0, 2, false, "Flames still drawn as pictures (fires where Living fires is off, burning monsters) sway and lick upward.", "shaders/sprite-fullbrite.frag");
@@ -189,16 +189,16 @@ final class Settings {
      */
     static final String[] TABS = {"Lighting and shadows", "Things", "Water and lava", "Surfaces", "Air", "Picture"};
     private static final String[] LAYOUT = {
-        "*c_shadows *c_occlusion *c_lightContrast *c_gridShadows *c_bounce *c_spread *c_mapShade *c_gameHalos c_lightColour c_torchFacing c_torchGlow c_flicker"
+        "*c_torchFlames *c_flameGlow *c_torchGlow *c_shadows *c_occlusion *c_lightContrast *c_gridShadows *c_bounce *c_spread *c_mapShade *c_gameHalos c_lightColour c_torchFacing c_flicker"
             + " c_highlights c_keepsLit c_flame c_contact c_gridModels c_horizonAO c_temporal c_texelLight",
-        "*c_solidTorches *c_torchFlames *c_solidItems *c_solidHeld *c_solidPlants *c_solidPots *c_projectiles *c_fireFlames *c_puffs c_pieces c_burst c_spriteSmooth"
+        "*c_solidTorches *c_solidItems *c_solidHeld *c_solidPlants *c_solidPots *c_projectiles *c_fireFlames *c_puffs c_pieces c_burst c_spriteSmooth"
             + " c_side c_rim c_soft c_flames *c_backlight *c_cel *c_paper *c_standee *c_pop *c_halftone *c_wallChips *c_solidMonsters *c_cubeBurst c_monsterTurn c_monsterRight c_monsterWobble c_swaySteps c_swaySpeed c_monsterDepth",
         "*c_mirror *c_fireMirror *c_lava *c_falls *c_lavaLight *c_ooze c_lavaScale c_lavaFlow c_lavaRelief c_bubbles c_rings c_drips c_shore c_lavaRim c_churn"
             + " c_spray c_bedLight c_waterLight c_torchGlint c_waves c_offScreen c_mapMirror c_glint",
         "*c_depthMap *c_torchRelief *c_wet *c_damp *c_soot c_worn c_mapRelief c_depthShadow c_relief c_texSmooth c_upLight c_torchShine c_shine c_mapGlow"
             + " c_ice c_frost c_slide",
         "*c_haze *c_dust *c_mist c_shafts c_shimmer c_embers",
-        "*c_glow *c_film *c_colour *c_focus *c_place *c_canvas c_upscale c_upSharp *c_hdr *c_taa c_hdrGlow c_hdrBright c_flameGlow c_night c_lift c_colourAid c_clarity c_corners c_motion c_smooth",
+        "*c_glow *c_film *c_colour *c_focus *c_place *c_canvas c_upscale c_upSharp *c_hdr *c_taa c_hdrGlow c_hdrBright c_night c_lift c_colourAid c_clarity c_corners c_motion c_smooth",
     };
 
     /** The settings the mod only switches on or off (at their highest, on; at their lowest, off). */
@@ -395,9 +395,8 @@ final class Settings {
             "c_backlight=1.1 c_colour=0.5 c_lightColour=0.15 c_lightContrast=1.5 c_shadows=1 c_occlusion=4.5 c_mapShade=0.9 c_spread=0.1 c_corners=0.6 c_film=1 c_place=0 c_night=0 c_mist=0.22 c_haze=0.03 c_shafts=1 c_torchFacing=1 c_glow=1"},
         {"Flooded", "Water at its best: bright reflections of fire and magic, wet stone, drips, rings and spray.",
             "c_mirror=1.3 c_fireMirror=1.7 c_wet=0.75 c_damp=1 c_waves=0.014 c_bedLight=0.8 c_waterLight=1.7 c_rings=1.6 c_drips=2 c_torchGlint=1.6 c_churn=1.5 c_spray=1.6 c_shore=1.3 c_glint=0.8 c_ice=1.4 c_mist=0.2 c_colour=1.1"},
-        // Less glow from the flames themselves: with light this bright, more turns a big fire into a ball.
         {"Infernal", "Fire and lava at their fiercest: more glow, embers, soot and heat in the air.",
-            "c_hdrBright=2.6 c_hdrGlow=1.3 c_flameGlow=0.7 c_glow=1 c_lavaLight=1.45 c_lavaRelief=1.5 c_bubbles=1.7 c_embers=2.4 c_shimmer=1.8 c_flicker=0.32 c_soot=1.5 c_torchFlames=1.3 c_spread=0.45 c_haze=0.035 c_fireMirror=1.4 c_lightContrast=1.25 c_mapShade=0.75"},
+            "c_hdrBright=2.6 c_hdrGlow=1.3 c_flameGlow=1.8 c_glow=1 c_lavaLight=1.45 c_lavaRelief=1.5 c_bubbles=1.7 c_embers=2.4 c_shimmer=1.8 c_flicker=0.32 c_soot=1.5 c_torchFlames=1.3 c_spread=0.45 c_haze=0.035 c_fireMirror=1.4 c_lightContrast=1.25 c_mapShade=0.75"},
     };
 
     /** What the app says of one of its own presets. */
