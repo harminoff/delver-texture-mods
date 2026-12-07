@@ -135,7 +135,7 @@ final class TestRoom {
             System.out.println("[Delver HD] the test room is up");
         }
         if (wader != null) {
-            double t = System.nanoTime() / 1e9;
+            double t = Float.isNaN(Main.still) ? System.nanoTime() / 1e9 : Main.still;
             wader.x = 8.5f + 0.75f * (float) Math.sin(t * 0.7);
             wader.y = 7.2f + 0.5f * (float) Math.sin(t * 1.1);
         }

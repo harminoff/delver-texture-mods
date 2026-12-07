@@ -216,7 +216,11 @@ public final class Main implements Runnable {
         }
     }
 
+    /** For the dev tools: the time everything that moves is held at, so that two pictures differ only by a setting; NaN lets it run. */
+    static float still = Float.NaN;
+
     private void everyFrameWork() {
+        if (!Float.isNaN(still)) GlRenderer.time = still;
         Prof.frame();
         Prof.on = devTools != null;
         Prof.start();
@@ -1300,6 +1304,7 @@ public final class Main implements Runnable {
     private boolean ripplesAnnounced;
 
     private float rippleClock() {
+        if (!Float.isNaN(still)) return still % 1000f;
         return ((System.nanoTime() - rippleStart) / 1e9f) % 1000f;
     }
 

@@ -246,6 +246,8 @@ final class DevTools {
                 if (frame == 0) {
                     viewWas = tools.main.filterView;
                     if (has("debug")) tools.main.filterView = Main.filterViewFor(ask.get("debug"));
+                    // In the test room, where there is no player: from the eye (x, y, h) towards (lx, ly, lh).
+                    if (tools.main.testRoom != null && has("h")) tools.main.testRoom.lookFrom(f("x", 0), f("y", 0), f("h", 0), f("lx", 0), f("ly", 0), f("lh", 0));
                 }
                 boolean moved = tools.place(this);
                 int settle = (int) f("frames", moved ? 4 : 2);
@@ -255,6 +257,14 @@ final class DevTools {
                 tools.main.filterView = viewWas;
                 body = png;
                 type = "image/png";
+                return true;
+            }
+        };
+        if (path.equals("/still")) return new Job(ask) {
+            // Holds the clock at t, so that two pictures differ only by what was changed between them; without t it runs on.
+            boolean step(DevTools tools) {
+                Main.still = f("t", Float.NaN);
+                json("{\"still\":" + (has("t") ? num(Main.still) : "null") + "}");
                 return true;
             }
         };
