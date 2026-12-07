@@ -95,6 +95,14 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   under the surface, so a bed is imagined a little way down, with rippling light on it that slides behind the
   surface as you move. Monsters and items are drawn after the water and are not mirrored; waterfalls and lava
   are left as they were.
+- **Fire in reflections.** Torch flames, fires, and bolts, bursts and beams of magic show in water, in ice, and in
+  the wet floor beside water (`c_fireMirror`, in `water.frag` and `post_filter_hd.frag`; needs the code half). Dry
+  stone shows them faintly, if at all. They are drawn after everything else, so a reflection worked out from the
+  picture can't have them. Instead each mirrored line is held against the flames themselves, so one off the screen is
+  mirrored too. Walls hide them, by the level's map, and so do monsters that are on the screen. Water breaks a flame
+  up with its ripples; a rough floor blurs it. A torch or fire shows only if it has a living flame (`c_torchFlames`,
+  `c_fireFlames`), and magic only if it is drawn by the filter (`c_projectiles`). A bomb's explosion is the game's own
+  picture, and is mirrored with the rest of the room.
 - **Torch-lit monsters and items.** With the code half, a figure beside a torch is brighter on the side
   towards it and darker on the side away, and a torch behind a figure gives it a rim of light. Figures also
   cast the torch shadows described below.
@@ -405,12 +413,12 @@ Every strength is a named number at the top of its file:
 
 | File | Numbers |
 |---|---|
-| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs`, `c_pieces`, `c_burst`, `c_wallChips`, `c_drips`, `c_canvas`, `c_hdr` (both read by the code half), `c_upscale`, `c_upSharp`, `c_hdrGlow`, `c_hdrBright`, `c_flameGlow`, `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_place`, `c_night`, `c_lift`, `c_colourAid`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_taa` (read by the code half), `c_taaBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_mapMirror` (also in `water.frag`; keep them the same), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
+| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs`, `c_pieces`, `c_burst`, `c_wallChips`, `c_fireMirror` (also in `water.frag`; keep them the same), `c_drips`, `c_canvas`, `c_hdr` (both read by the code half), `c_upscale`, `c_upSharp`, `c_hdrGlow`, `c_hdrBright`, `c_flameGlow`, `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_place`, `c_night`, `c_lift`, `c_colourAid`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_taa` (read by the code half), `c_taaBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_mapMirror` (also in `water.frag`; keep them the same), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
 | `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_flameSize`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. In `main.frag` alone: `c_spread`, `c_mapShade` (both also in `sprite.frag`; keep them the same), `c_damp`, `c_waterLight`, `c_soot`, `c_worn`. |
 | `shaders/sprite-fullbrite.frag` | `c_flames`, `c_hdrBright` (also in `main.frag`, `main-transparent.frag`, `water.frag` and `post_filter_hd.frag`; keep them the same) |
 | `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |
 | `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_spriteSmooth`, `c_highlights`, `c_spread`, `c_mapShade`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
-| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_ooze`, `c_lava`, `c_lavaScale`, `c_lavaFlow`, `c_lavaRelief`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_offScreen`, `c_mapMirror`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
+| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_ooze`, `c_lava`, `c_lavaScale`, `c_lavaFlow`, `c_lavaRelief`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_fireMirror`, `c_offScreen`, `c_mapMirror`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
 
 After a change, run `tools\check-shaders.ps1` from the repo: a shader with a mistake in it makes the game draw
 plain magenta, and the check finds the mistake first.

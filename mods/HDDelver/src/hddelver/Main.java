@@ -2613,9 +2613,9 @@ public final class Main implements Runnable {
             shader.setUniform3fv("u_BoltColour", boltColour, 0, ProjectileModels.BOLTS * 3);
         }
         shader.setUniformf("u_BoltCount", (float) count);
-        if (!shader.hasUniform("u_SparkCount")) return;
         boolean on = tuned("c_projectiles", 1f) > 0.5f;
-        int sparks = on ? projectileModels.sparks(sparkWorld, sparkWay, sparkColour) : 0;
+        boolean takesSparks = shader.hasUniform("u_SparkCount");   // the water doesn't mirror them
+        int sparks = on && takesSparks ? projectileModels.sparks(sparkWorld, sparkWay, sparkColour) : 0;
         for (int i = 0; i < sparks; i++) {
             figureWork.set(sparkWorld[i * 4], sparkWorld[i * 4 + 1], sparkWorld[i * 4 + 2]).sub(camera.position);
             sparkSeen[i * 4] = figureWork.dot(across);
@@ -2632,7 +2632,8 @@ public final class Main implements Runnable {
             shader.setUniform3fv("u_SparkWay", sparkWaySeen, 0, ProjectileModels.SPARKS * 3);
             shader.setUniform3fv("u_SparkColour", sparkColour, 0, ProjectileModels.SPARKS * 3);
         }
-        shader.setUniformf("u_SparkCount", (float) sparks);
+        if (takesSparks) shader.setUniformf("u_SparkCount", (float) sparks);
+        if (!shader.hasUniform("u_BurstCount")) return;
         int bursts = on ? projectileModels.bursts(burstWorld, burstColour) : 0;
         for (int i = 0; i < bursts; i++) {
             figureWork.set(burstWorld[i * 4], burstWorld[i * 4 + 1], burstWorld[i * 4 + 2]).sub(camera.position);
@@ -3213,11 +3214,32 @@ public final class Main implements Runnable {
         shader.setUniformf("u_softOn", on ? 1f : 0f);
     }
 
+    private long fireFrame = -1;
+    private ShaderProgram fireShader;
+
+    /**
+     * The flames, bolts, bursts and beams the filter will draw over this frame, for the water to mirror: they
+     * aren't in its copy of the room. Once a frame is enough; a shader keeps what it was given.
+     */
+    private void shareFire(ShaderProgram shader, PerspectiveCamera camera) {
+        if (!shader.hasUniform("u_FlameCount")) return;
+        long frame = Gdx.graphics.getFrameId();
+        if (frame == fireFrame && shader == fireShader) return;
+        fireFrame = frame;
+        fireShader = shader;
+        across.set(camera.direction).crs(upOf(camera)).nor();
+        shareFlames(shader, camera);
+        if (tuned("c_torchFlames", 1f) <= 0f) shader.setUniformf("u_FlameCount", 0f);
+        shareBolts(shader, camera);
+        shader.setUniformf("u_clock", GlRenderer.time % 3600f + 1f);
+    }
+
     private boolean shareScene(ShaderProgram shader) throws Exception {
         if (!sceneReady()) return false;
         GlRenderer renderer = GameManager.renderer;
 
         PerspectiveCamera camera = renderer.camera;
+        shareFire(shader, camera);
         float tanY = (float) Math.tan(Math.toRadians(camera.fieldOfView * 0.5));
         float tanX = tanY * camera.viewportWidth / Math.max(camera.viewportHeight, 1f);
         // Turns a direction in the level into one seen from the eye: across, up, away.

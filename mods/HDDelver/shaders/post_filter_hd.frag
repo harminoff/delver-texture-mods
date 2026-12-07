@@ -161,6 +161,7 @@ const float c_shadows = 0.5;      // how dark the shadows are that things cast i
 const float c_wet = 0.18;         // how strongly floors mirror the room (needs the code half); 0 switches it off
 const float c_mapMirror = 1.0;   // how much a reflection that leaves the screen is drawn from the level's map instead, in the colour of the wall or ceiling it meets (needs the code half); 0 lets it fade out
 const float c_wetReach = 7.0;     // how far away, in tiles, something can be and still show in a floor
+const float c_fireMirror = 1.0;   // how brightly flames, bolts and beams of magic show in wet floors and ice (and, in water.frag, in water; keep the two the same); needs the code half; 0 leaves them out
 const float c_damp = 1.0;         // 1 makes the floor beside water wet, mirroring the room clearly (main.frag darkens it and makes it shine); 0 leaves it dry
 const float c_bounce = 1.0;       // how much light and colour a surface picks up from lit ones beside it; 0 switches it off
 const float c_bounceReach = 1.8;  // how far, in tiles, that light carries
@@ -826,6 +827,34 @@ void flameBlurs(vec2 at, out vec3 wide, out vec3 mid, out vec3 narrow) {
     }
 }
 
+// The light of a living flame where a line passes it: x aside and y up from its foot, as parts of its size.
+// soft is 0 for the flame itself; more blurs it, as a rippled or rough surface shows it.
+vec3 flameLight(float x, float y, vec2 beats, float kind, float soft) {
+    float clock = u_clock + beats.y;
+    float beat = beats.x;
+    float sway = (sin(y * 6.0 - clock * 7.0) * 0.6 + sin(y * 11.0 - clock * 11.3 + 1.7) * 0.4)
+               * 0.09 * clamp(y, 0.0, 1.2);
+    float across = abs(x - sway);
+    // It rises and sinks with the halo the game swells round it, so flame, ring and light keep time.
+    float tall = 1.0 + 0.45 * beat + 0.04 * sin(clock * 15.7 + 2.0);
+    float h = y / tall;
+    float width = 0.3 * pow(clamp(1.0 - h, 0.0, 1.0), 0.75) * smoothstep(-0.25, 0.12, h);
+    float body = (1.0 - smoothstep(width * 0.55 * (1.0 - 0.8 * soft), width + 0.02 + 0.2 * soft, across)) * smoothstep(-0.25, -0.1 + 0.2 * soft, h)
+               * (1.0 - smoothstep(0.85 - 0.5 * soft, 1.0 + 0.2 * soft, h));
+    float heart = (1.0 - smoothstep(0.0, width * 0.6 + 0.001, across)) * (1.0 - smoothstep(0.1, 0.6, h))
+                * smoothstep(-0.2, 0.05, h) * max(1.0 - 2.2 * soft, 0.0);
+    vec3 fire = mix(vec3(1.0, 0.62, 0.16), vec3(0.9, 0.22, 0.03), smoothstep(0.2, 0.75, h));
+    fire = mix(fire, vec3(1.0, 0.93, 0.72), heart);
+    float halo = exp(-(x * x * 3.0 + (y - 0.35) * (y - 0.35) * 2.0)) * 0.22 * (1.0 + 0.4 * beat);
+    vec3 glow = vec3(1.0, 0.45, 0.12);
+    // Blue and green flames: the same flame with its colours turned round, white at the heart.
+    if (kind > 0.5) {
+        fire = kind < 1.5 ? fire.bgr * vec3(0.55, 0.85, 1.1) : vec3(fire.g * 0.45, fire.r, fire.b * 0.5 + fire.g * 0.2);
+        glow = kind < 1.5 ? vec3(0.2, 0.45, 1.0) : vec3(0.3, 1.0, 0.25);
+    }
+    return fire * body * 1.3 + glow * halo;
+}
+
 vec3 torchFlames(vec2 at, float behind) {
     vec3 ray = normalize(vec3((at * 2.0 - 1.0) * u_lens.zw, 1.0));
     vec3 up = levelUp();
@@ -842,30 +871,7 @@ vec3 torchFlames(vec2 at, float behind) {
                 float x = dot(off, side) / size, y = dot(off, rise) / size;
                 if (abs(x) < 1.5 && y > -0.8 && y < 1.8) {
                     float seen = 1.0 - smoothstep(-0.03, 0.06, t * ray.z - behind);
-                    float clock = u_clock + u_FlameBeat[i].y;
-                    float beat = u_FlameBeat[i].x;
-                    float sway = (sin(y * 6.0 - clock * 7.0) * 0.6 + sin(y * 11.0 - clock * 11.3 + 1.7) * 0.4)
-                               * 0.09 * clamp(y, 0.0, 1.2);
-                    float across = abs(x - sway);
-                    // It rises and sinks with the halo the game swells round it, so flame, ring and light keep time.
-                    float tall = 1.0 + 0.45 * beat + 0.04 * sin(clock * 15.7 + 2.0);
-                    float h = y / tall;
-                    float width = 0.3 * pow(clamp(1.0 - h, 0.0, 1.0), 0.75) * smoothstep(-0.25, 0.12, h);
-                    float body = (1.0 - smoothstep(width * 0.55, width + 0.02, across)) * smoothstep(-0.25, -0.1, h)
-                               * (1.0 - smoothstep(0.85, 1.0, h));
-                    float heart = (1.0 - smoothstep(0.0, width * 0.6 + 0.001, across)) * (1.0 - smoothstep(0.1, 0.6, h))
-                                * smoothstep(-0.2, 0.05, h);
-                    vec3 fire = mix(vec3(1.0, 0.62, 0.16), vec3(0.9, 0.22, 0.03), smoothstep(0.2, 0.75, h));
-                    fire = mix(fire, vec3(1.0, 0.93, 0.72), heart);
-                    float halo = exp(-(x * x * 3.0 + (y - 0.35) * (y - 0.35) * 2.0)) * 0.22 * (1.0 + 0.4 * beat);
-                    vec3 glow = vec3(1.0, 0.45, 0.12);
-                    // Blue and green flames: the same flame with its colours turned round, white at the heart.
-                    float kind = u_FlameKind[i];
-                    if (kind > 0.5) {
-                        fire = kind < 1.5 ? fire.bgr * vec3(0.55, 0.85, 1.1) : vec3(fire.g * 0.45, fire.r, fire.b * 0.5 + fire.g * 0.2);
-                        glow = kind < 1.5 ? vec3(0.2, 0.45, 1.0) : vec3(0.3, 1.0, 0.25);
-                    }
-                    sum += (fire * body * 1.3 + glow * halo) * seen;
+                    sum += flameLight(x, y, u_FlameBeat[i], u_FlameKind[i], 0.0) * seen;
                 }
             }
         }
@@ -1472,6 +1478,149 @@ vec4 mapMirrored(vec3 from, vec3 along, float reach) {
     return vec4(0.0);
 }
 
+// A direction as the eye sees it as one in the level.
+vec3 toLevel(vec3 v) {
+    return u_toWorld * v;
+}
+
+// ---- Fire in reflections ----
+// From here to the end of fireMirrored is the same in water.frag (as are flameLight and lightningAside); keep it the same.
+
+// Whether a mirrored line gets as far as a light: past what was met on the screen (reach away), and past the
+// walls, floors and ceilings of the level's map, which also knows what is off the screen. It stops a little
+// short: a torch hangs close to its wall.
+float lineOpen(vec3 from, vec3 way, float far, float reach) {
+    float seen = 1.0 - smoothstep(0.15, 0.35, far - reach);
+    if (seen <= 0.0 || u_gridOrigin.z < 0.5) return seen;
+    vec3 start = u_eyeAt + toLevel(from), along = toLevel(way);
+    float end = far - 0.25;
+    vec2 p = start.xz * GRID_SUB, d = along.xz * GRID_SUB;
+    vec2 cell = floor(p);
+    vec2 turn = vec2(d.x >= 0.0 ? 1.0 : -1.0, d.y >= 0.0 ? 1.0 : -1.0);
+    vec2 across = 1.0 / max(abs(d), vec2(0.00001));
+    vec2 next = (turn * (cell - p) + max(turn, 0.0)) * across;
+    float t0 = 0.0;
+    for (int i = 0; i < 80; i++) {
+        if (t0 >= end) break;
+        float t1 = min(min(next.x, next.y), end);
+        vec2 h = gridHeights(cell);
+        float y0 = start.y + along.y * t0, y1 = start.y + along.y * t1;
+        if (i > 0 && (h.x > h.y || max(y0, y1) > h.y + 0.03 || min(y0, y1) < h.x - 0.03)) return 0.0;
+        t0 = t1;
+        if (next.x < next.y) { cell.x += turn.x; next.x += across.x; }
+        else { cell.y += turn.y; next.y += across.y; }
+    }
+    return seen;
+}
+
+// Where a mirrored line passes nearest to a streak (from its head back along its tail): how far it misses it by,
+// how far off that is along the line, and how far back along the streak.
+vec3 passes(vec3 head, vec3 tail, vec3 way) {
+    float long_ = length(tail);
+    vec3 along = long_ > 0.0001 ? tail / long_ : vec3(0.0, 0.0, 1.0);
+    float facing = dot(way, along);
+    float square = 1.0 - facing * facing;
+    float s = long_ > 0.0001 && square > 0.0001 ? clamp((facing * dot(head, way) - dot(head, along)) / square, 0.0, long_) : 0.0;
+    vec3 point = head + along * s;
+    float t = dot(point, way);
+    return vec3(length(way * t - point), t, s);
+}
+
+// What gives light of its own, met by a mirrored line: living flames, and bolts, bursts and beams of magic. They
+// are drawn last of all, so no reflection worked out from the picture can have them; the line is held against
+// each of them instead. from and way are as the eye sees them, up is the level's up; soft is how blurred the
+// surface shows them (0 a still mirror); reach is how far off the line met something on the screen.
+vec3 fireMirrored(vec3 from, vec3 way, vec3 up, float soft, float reach) {
+    vec3 sum = vec3(0.0);
+    if (u_FlameCount > 0.5) {
+        vec3 rise = normalize(up - way * dot(up, way) + vec3(0.0, 0.0001, 0.0));
+        vec3 side = normalize(cross(rise, way));
+        for (int i = 0; i < 16; i++) {
+            if (float(i) < u_FlameCount) {
+                vec3 base = u_FlameAt[i].xyz - from;
+                float size = u_FlameAt[i].w;
+                float t = dot(base + up * size * 0.45, way);
+                vec3 off = way * t - base;
+                float x = dot(off, side) / size, y = dot(off, rise) / size;
+                // Drawn out towards the eye and away from it, as ripples and rough stone do.
+                y = 0.35 + (y - 0.35) / (1.0 + soft);
+                if (t > 0.05 && abs(x) < 1.5 && y > -0.8 && y < 1.8) {
+                    vec3 light = flameLight(x, y, u_FlameBeat[i], u_FlameKind[i], soft);
+                    if (light.r + light.g + light.b > 0.02) sum += light * lineOpen(from, way, t, reach);
+                }
+            }
+        }
+        // A fire is many flames, one behind another: they stay orange rather than adding up to white.
+        sum /= max(1.0, max(sum.r, max(sum.g, sum.b)) / 1.8);
+    }
+    if (u_BoltCount > 0.5) {
+        for (int i = 0; i < 8; i++) {
+            if (float(i) < u_BoltCount) {
+                vec3 tail = -u_BoltWay[i];
+                vec3 pass = passes(u_BoltAt[i].xyz - from, tail, way);
+                float fade = 1.0 - pass.z / max(length(tail), 0.0001);
+                float width = u_BoltAt[i].w * mix(0.35, 1.0, fade) * (1.0 + 0.5 * soft);
+                if (pass.y > 0.05 && pass.x < width * 8.0) {
+                    float core = exp(-pow(pass.x / (width * 0.45), 2.0)) * fade * fade;
+                    float glow = exp(-pass.x / (width * 1.6)) * (0.35 + 0.65 * fade);
+                    vec3 tint = max(u_BoltColour[i], vec3(0.05));
+                    sum += (mix(tint, vec3(1.0), 0.55) * core * 1.5 + tint * glow * 0.55) * lineOpen(from, way, pass.y, reach);
+                }
+            }
+        }
+    }
+    if (u_BurstCount > 0.5) {
+        for (int i = 0; i < 4; i++) {
+            if (float(i) < u_BurstCount) {
+                vec3 middle = u_BurstAt[i].xyz - from;
+                float age = u_BurstAt[i].w;
+                float t = dot(middle, way);
+                float miss = length(way * t - middle);
+                float flashSize = 0.12 + 0.25 * sqrt(age), radius = 0.08 + 0.55 * age, width = (0.03 + 0.06 * age) * (1.0 + soft);
+                if (t > 0.05 && miss < max(flashSize * 2.5, radius + width * 2.0)) {
+                    vec3 tint = max(u_BurstColour[i], vec3(0.05));
+                    float left = (1.0 - age) * (1.0 - age);
+                    float shell = exp(-pow((radius - miss) / width, 2.0)) + (miss < radius ? 0.12 : 0.0);
+                    sum += (mix(tint, vec3(1.0), 0.6) * exp(-pow(miss / flashSize, 2.0)) * 2.2 + tint * shell * (1.0 - age) * 0.8)
+                         * left * lineOpen(from, way, t, reach);
+                }
+            }
+        }
+    }
+    if (u_BeamCount > 0.5) {
+        float jump = floor(u_clock * 18.0);
+        for (int i = 0; i < 6; i++) {
+            if (float(i) < u_BeamCount) {
+                vec3 head = u_BeamAt[i].xyz - from, tail = u_BeamTail[i].xyz - u_BeamAt[i].xyz;
+                float fade = u_BeamTail[i].w;
+                vec3 pass = passes(head, tail, way);
+                float width = u_BeamAt[i].w * mix(0.45, 1.0, fade) * (1.0 + 0.5 * soft);
+                if (pass.y > 0.05 && pass.x < width * 8.0 + 0.2) {
+                    float lightning = mod(u_BeamColour[i].w, 2.0) > 0.5 ? 1.0 : 0.0;
+                    float seed = floor(u_BeamColour[i].w * 0.5);
+                    float long_ = length(tail);
+                    vec3 along = tail / max(long_, 0.0001);
+                    float held = smoothstep(0.0, 0.35, pass.z) * smoothstep(0.0, 0.35, long_ - pass.z);
+                    float push = lightning > 0.5 ? lightningAside(pass.z, seed, jump, 0.0) * 0.07 * held
+                               : (sin(pass.z * 7.0 - u_clock * 18.0 + seed) * 0.6 + sin(pass.z * 13.0 + u_clock * 11.0) * 0.4) * 0.02 * held;
+                    vec3 aside = cross(along, way);
+                    aside /= max(length(aside), 0.0001);
+                    float miss = length(way * pass.y - (head + along * pass.z) - aside * push);
+                    vec3 tint = max(u_BeamColour[i].rgb, vec3(0.05));
+                    float white = smoothstep(0.75, 0.95, min(tint.r, min(tint.g, tint.b)));
+                    tint = mix(tint, vec3(0.55, 0.7, 1.0), white * lightning);
+                    float core = exp(-pow(miss / (width * 0.4), 2.0)), glow = exp(-miss / (width * 1.8));
+                    sum += (mix(tint, vec3(1.0), 0.6) * core * 1.6 + tint * glow * 0.5) * pow(fade, 1.5) * lineOpen(from, way, pass.y, reach);
+                }
+            }
+        }
+    }
+    return sum;
+}
+
+// How far off the last line mirroredInFloor followed met something; very far when it met nothing.
+float floorReach = 1000.0;
+
 // What a floor mirrors at a point: a line is sent off the floor, as a mirror would send it, and
 // followed across the picture until it passes behind something. rgb is what it found there, a how far
 // to trust it. Only what is on screen can be found.
@@ -1480,6 +1629,7 @@ vec4 mirroredInFloor(vec2 at, vec3 here, vec3 look) {
     vec3 place = here + u_up * (0.02 + 0.01 * here.z);
     float stride = 0.07 * (0.6 + 0.8 * grain(at + 0.19));
     float gone = 0.0;
+    floorReach = 1000.0;
     vec2 on = at;
     bool found = false;
     bool left = false;   // whether the line went off the screen, or past the eye, before meeting anything
@@ -1506,6 +1656,7 @@ vec4 mirroredInFloor(vec2 at, vec3 here, vec3 look) {
                     place -= along * back * sign(place.z - distanceAt(screenOf(place)));
                 }
                 on = screenOf(place);
+                floorReach = length(place - here);
             }
             break;
         }
@@ -1782,6 +1933,7 @@ void main() {
         float shadow = 0.0;
         vec4 mirror = vec4(0.0);
         vec3 passedOn = vec3(0.0);
+        vec3 fire = vec3(0.0);   // flames and the like, mirrored in the floor
         // What is held in the hand gets none of these, and they come in gradually over the next tile: a
         // sudden start shows as a square drawn round the view in a tunnel.
         if (!sky && fade > 0.0) {
@@ -1796,6 +1948,9 @@ void main() {
                 shadow = worked.y;
             }
             if (c_bounce > 0.0) passedOn = bounced(v_texCoords, here, normal) * fade;
+            float fireShown = 0.0, fireSoft = 1.0;
+            bool onWater = false;
+            vec3 fireTint = vec3(1.0);
             // Floors: the surfaces that face up. They mirror the room a little, more at a low
             // angle, and less in the dark lines of a texture (cracks, mortar) than on its faces.
             if (c_wet > 0.0 && dot(u_up, u_up) > 0.5 && dot(normal, u_up) > 0.92) {
@@ -1808,16 +1963,20 @@ void main() {
                 float smooth_ = clamp(0.65 + (own - round_) * 5.0, 0.2, 1.0);
                 // Beside water the floor is wet (see main.frag): it mirrors clearly, cracks and all, whatever it is made of.
                 float damp = 0.0;
-                if (c_damp > 0.0 && u_fieldOrigin.z > 0.5) {
+                if (u_fieldOrigin.z > 0.5) {
                     vec3 world = u_eyeAt + u_toWorld * here;
                     vec2 onMap = (world.xz - u_fieldOrigin.xy) / 64.0;
                     if (onMap.x > 0.0 && onMap.y > 0.0 && onMap.x < 1.0 && onMap.y < 1.0) {
                         vec4 field = texture2D(u_fieldMap, onMap);
                         float above = world.y - (field.g * 16.0 - 8.0);
-                        damp = smoothstep(0.66, 0.9, field.r) * (1.0 - smoothstep(0.1, 0.5, above)) * min(c_damp, 1.0);
+                        damp = smoothstep(0.66, 0.9, field.r) * (1.0 - smoothstep(0.1, 0.5, above)) * clamp(c_damp, 0.0, 1.0);
+                        // The middle of a tile says whether that tile is water itself.
+                        onWater = abs(above) < 0.15 && texture2D(u_fieldMap, (floor(world.xz - u_fieldOrigin.xy) + 0.5) / 64.0).r > 0.95;
                     }
                 }
-                mirror.a *= glance * mix(smooth_, 1.0, damp) * mix(c_wet * (1.0 - u_roughFloors), max(c_wet, 0.42), damp) * fade;
+                fireShown = glance * mix(smooth_, 1.0, damp) * mix(c_wet * (1.0 - u_roughFloors), max(c_wet, 0.42), damp) * fade;
+                fireSoft = mix(1.0, 0.6, damp);
+                mirror.a *= fireShown;
             }
             // Ice and frost, where the code half's map of the tiles round the eye says.
             if (u_iceOrigin.z > 0.5 && (c_ice > 0.0 || c_frost > 0.0)) {
@@ -1837,6 +1996,12 @@ void main() {
                     float glance = 0.4 + 0.6 * square * square * square;
                     float clear = 1.0 - smoothstep(0.5, 0.75, own);
                     float ice = min(seen.a * glance * clear * c_ice * fade, 0.9);
+                    float iceShown = min(glance * clear * c_ice * fade, 0.9);
+                    if (iceShown > fireShown) {
+                        fireShown = iceShown;
+                        fireSoft = 0.25;
+                        fireTint = vec3(0.82, 0.92, 1.05);
+                    }
                     if (ice > mirror.a) mirror = vec4(seen.rgb * vec3(0.82, 0.92, 1.05), ice);
                 }
                 // Frost on walls in cold places: rime gathered at their foot and in corners, broken
@@ -1852,6 +2017,14 @@ void main() {
                     float glint = step(0.985, fract(speck * 7.0 + dot(look, vec3(3.1, 1.7, 2.3)) * 3.0));
                     colour += vec3(0.9, 0.95, 1.0) * glint * min(rime, 1.0) * (own * 2.0 + 0.05);
                 }
+            }
+            // Flames and magic are drawn over the finished picture, further down, so a floor can't find them in it.
+            if (fireShown > 0.004 && c_fireMirror > 0.0 && u_FlameCount + u_BoltCount + u_BurstCount + u_BeamCount > 0.5) {
+                fire = fireMirrored(here + u_up * 0.02, reflect(normalize(here), u_up), u_up, fireSoft, floorReach) * c_fireMirror;
+                // A flame hides what is mirrored behind it, or a bright wall there would wash it out.
+                mirror.a *= 1.0 - 0.85 * min(max(fire.r, max(fire.g, fire.b)), 1.0);
+                // Water has mirrored it already, in its ripples (water.frag).
+                fire *= onWater ? vec3(0.0) : fireTint * fireShown;
             }
         }
         if (u_TorchCount > 0.5 && c_haze > 0.0) {
@@ -1885,7 +2058,7 @@ void main() {
         }
         if (u_depthOn > 1.5) {   // the code half's way of showing one part alone, for checking
             vec3 part = u_depthOn < 2.5 ? vec3(open) : (u_depthOn < 3.5 ? vec3(1.0 - shadow)
-                      : (u_depthOn < 4.5 ? air : (u_depthOn < 5.5 ? mirror.rgb * mirror.a : (u_depthOn < 6.5 ? passedOn * 3.0 : (u_depthOn < 7.5 ? vec3(veil) : (u_depthOn < 8.5 ? motes : vec3(soft)))))));
+                      : (u_depthOn < 4.5 ? air : (u_depthOn < 5.5 ? mirror.rgb * mirror.a + fire : (u_depthOn < 6.5 ? passedOn * 3.0 : (u_depthOn < 7.5 ? vec3(veil) : (u_depthOn < 8.5 ? motes : vec3(soft)))))));
             gl_FragColor = vec4(part, 1.0);
             return;
         }
@@ -1896,7 +2069,7 @@ void main() {
         vec3 own = mix(vec3(1.0), colour / max(max(colour.r, max(colour.g, colour.b)), 0.04), 0.6);
         colour += passedOn * own * c_bounce * (1.0 - smoothstep(0.5, 0.9, lit));
         // A wet floor keeps most of its own colour under what it mirrors.
-        colour = colour * (1.0 - 0.45 * mirror.a) + mirror.rgb * mirror.a;
+        colour = colour * (1.0 - 0.45 * mirror.a) + mirror.rgb * mirror.a + fire;
     }
     vec3 wide = texture2D(u_texture1, v_texCoords).rgb;
     vec3 mid = texture2D(u_texture2, v_texCoords).rgb;
