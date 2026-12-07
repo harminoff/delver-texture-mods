@@ -285,7 +285,9 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   an arrow snaps or a door is broken down, are small pictures turned to the eye. With the code half each is
   solid, made from its own picture: it tumbles end over end as it flies and flops flat where it lands. They
   are still the game's own bits (it moves them and takes them away); only how they are drawn changes, and
-  only while a frame is drawn, so nothing of it is saved (`c_pieces`; 0 leaves them flat).
+  only while a frame is drawn, so nothing of it is saved (`c_pieces`; 0 leaves them flat). The few plain bits
+  the game throws up where a sword or an arrow strikes, all one pale grey whatever was struck, are blocks in
+  the colours of the ground, wall, door, barrel or monster they came off.
 
 - **Vanishing monsters burst.** Most monsters fall as the game shows them and leave a body. One the game
   gives no death only vanishes, as does any monster hit so hard that no body is left. Such a monster comes
@@ -297,7 +299,7 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   ceiling or fixed prop it hits, in that surface's own colours at that place: a few for an arrow, a handful for
   a gun, a shower from every side near a bomb. They bounce, lie some seconds and shrink away. The wall is not
   changed and the chips are no part of the level, so nothing is saved (`c_wallChips`, how many; needs the code
-  half; 0 none). Water, and swords, throw none.
+  half; 0 none). Water throws none, and a sword only the game's own few bits, in the same colours (`c_pieces`).
 
 - **Solid items.** With the code half, items lying about are small solid models made from their own picture,
   every solid pixel a little block, lit as the room is, each turning slowly where it lies as dropped things do

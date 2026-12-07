@@ -30,7 +30,8 @@ import java.util.Map;
  * down: small pictures turned to the eye, spinning as they fly. Here each is made solid from its own picture,
  * every pixel a little block: it tumbles end over end while it flies and flops flat where it lands. They are
  * the game's own bits still (it moves them, bounces them and takes them away); only how each is drawn
- * changes, and only while a frame is drawn, so nothing of it is ever saved.
+ * changes, and only while a frame is drawn, so nothing of it is ever saved. The plain pale ones thrown up where
+ * a sword or an arrow strikes take the colours of what was struck (see BitColours).
  *
  * A monster the game gives a death (most of them) falls as the game shows it. One with none just vanishes
  * where it stood, as does one hit so hard that the game leaves no body. Such a monster bursts: its picture
@@ -85,8 +86,13 @@ final class Pieces {
     private boolean failed, burstFailed, announced, burstAnnounced;
     /** Monsters another part of the mod bursts (solid ones into their blocks): left to it. */
     java.util.function.Predicate<Monster> leaveTo;
+    private final BitColours colours;
     private static java.lang.reflect.Field dieAnimation;
     private static boolean dieUnreadable;
+
+    Pieces(Surfaces surfaces) {
+        colours = new BitColours(surfaces);
+    }
 
     /** Called once a frame with the game's own drawings back in place. */
     void tick(Level now, boolean on, boolean bursts) {
@@ -101,11 +107,13 @@ final class Pieces {
             pieces.clear();
             chunks.clear();
             alive.clear();
+            colours.forget();
             // Nothing bursts for what died before this level was seen.
             watch(now, false);
             return;
         }
         if (!on || failed) pieces.clear();
+        else colours.look(now);
         watch(now, bursts && !burstFailed);
     }
 
@@ -154,7 +162,7 @@ final class Pieces {
         return monster.blendMode == Entity.BlendMode.ADD || "fog".equals(monster.shader);
     }
 
-    private static TextureAtlas atlasOf(Entity entity) {
+    static TextureAtlas atlasOf(Entity entity) {
         if (entity.drawable instanceof DrawableSprite && ((DrawableSprite) entity.drawable).atlas != null) return ((DrawableSprite) entity.drawable).atlas;
         TextureAtlas atlas = entity.spriteAtlas != null ? TextureAtlas.getCachedRegion(entity.spriteAtlas) : null;
         if (atlas == null && entity.artType != null) atlas = TextureAtlas.getCachedRegion(entity.artType.toString());
@@ -322,13 +330,16 @@ final class Pieces {
         return new int[] {left, top, right, bottom};
     }
 
-    /** Whether a thing is one of the game's bits that tumble as they fly (splinters, shards, halves of an arrow). */
-    private static boolean isPiece(Entity entity) {
-        if (!(entity instanceof Particle) || !entity.isActive || entity.hidden || entity.fullbrite || entity.floating) return false;
-        Particle p = (Particle) entity;
-        if (p.movementRotateAmount == 0f || !p.checkCollision || p.scale <= 0f) return false;
+    /** Whether a thing is one of the game's bits that fall and lie about. Those that tumble (splinters, shards, halves of an arrow) are made solid. */
+    private static boolean falls(Particle p) {
+        if (!p.isActive || p.hidden || p.fullbrite || p.floating || !p.checkCollision || p.scale <= 0f) return false;
         if (p.blendMode != Entity.BlendMode.OPAQUE) return false;
         return p.shader == null || p.shader.isEmpty();
+    }
+
+    /** Whether a bit has only just been thrown up (its life is counted in sixtieths of a second). */
+    private static boolean fresh(Particle p) {
+        return !p.initialized || p.starttime - p.lifetime < 10f;
     }
 
     private void take(Array<Entity> list) {
@@ -340,7 +351,14 @@ final class Pieces {
             Swap swap = pieces.get(p);
             // A model of ours on it that is not in: one a save caught. It is given its own picture back.
             if (p.drawable instanceof PieceMesh && (swap == null || !swap.in)) repair(p);
-            if (!isPiece(p)) continue;
+            if (!falls(p)) continue;
+            int colour = 0;
+            if (p.movementRotateAmount == 0f && (swap == null || p.lifetime > swap.lastLife + 0.5f)) {
+                // Blood and the like, left flat, but for what is struck off a door or a thing that breaks.
+                if (!BitColours.plain(p) || !fresh(p)) continue;
+                colour = colours.of(level, p);
+                if (colour == 0) continue;
+            }
             about.put(p, Boolean.TRUE);
             Chunk chunk = chunks.get(p);
             // The game keeps its particles and uses them again: one that has more life left than it had is another.
@@ -358,7 +376,16 @@ final class Pieces {
                 continue;
             }
             if (!(p.drawable instanceof DrawableSprite)) continue;
-            Made model = chunk != null ? chunk.made : modelFor(atlasOf(p), p.tex);
+            Made model;
+            if (chunk != null) {
+                model = chunk.made;
+            } else if (BitColours.plain(p)) {
+                if (colour == 0 && fresh(p)) colour = colours.of(level, p);
+                if (colour == 0) colour = com.badlogic.gdx.graphics.Color.rgba8888(p.color);
+                model = plainBit(atlasOf(p), colour);
+            } else {
+                model = modelFor(atlasOf(p), p.tex);
+            }
             if (model == null) continue;
             swap = new Swap();
             swap.made = model;
@@ -498,8 +525,40 @@ final class Pieces {
         return model;
     }
 
-    /** For the dev tools: how many bits have a model, and how many of them are a monster's chunks. */
+    /** The game's plain bit, a block, in a colour (near enough: 32 steps of each of red, green and blue). */
+    private Made plainBit(TextureAtlas atlas, int rgba) {
+        int near = rgba & 0xf8f8f800 | 0x040404ff;
+        String texture = "hd-item/bit/plain/" + Integer.toHexString(near);
+        if (made.containsKey(texture)) return made.get(texture);
+        Made white = modelFor(atlas, 0), model = null;
+        if (white != null) {
+            Voxels.Picture picture = new Voxels.Picture();
+            picture.size = 4;
+            picture.solid = new boolean[16];
+            picture.rgba = new int[16];
+            java.util.Arrays.fill(picture.solid, true);
+            java.util.Arrays.fill(picture.rgba, near);
+            Voxels.ensureTexture(picture, texture);
+            model = new Made();
+            model.mesh = white.mesh;
+            model.name = white.name;
+            model.texture = texture;
+            model.halfLong = white.halfLong;
+            model.halfThick = white.halfThick;
+        }
+        made.put(texture, model);
+        return model;
+    }
+
+    /** For the dev tools: how many bits have a model, how many of them are a monster's chunks, and the plain bits' colours with what each came off. */
     String report() {
-        return "{\"pieces\":" + pieces.size() + ",\"chunks\":" + chunks.size() + ",\"watched\":" + alive.size() + ",\"failed\":" + (failed || burstFailed) + "}";
+        StringBuilder plain = new StringBuilder();
+        for (Map.Entry<Particle, Swap> each : pieces.entrySet()) {
+            String texture = each.getValue().made.texture;
+            if (!texture.startsWith("hd-item/bit/plain/")) continue;
+            plain.append(plain.length() > 0 ? "," : "").append(DevTools.quote(texture.substring(18, texture.length() - 2) + (each.getKey().movementRotateAmount == 0f ? " off a thing" : "")));
+        }
+        return "{\"pieces\":" + pieces.size() + ",\"chunks\":" + chunks.size() + ",\"watched\":" + alive.size() + ",\"failed\":" + (failed || burstFailed)
+                + ",\"plain\":[" + plain + "],\"lastStruck\":" + DevTools.quote(colours.last) + "}";
     }
 }

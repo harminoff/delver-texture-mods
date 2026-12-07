@@ -273,6 +273,7 @@ public final class Main implements Runnable {
                 smokePuffs.tick(GameManager.renderer.loadedLevel, tuned("c_puffs", 1f) > 0.5f);
                 haloSwitch.everyFrame(tuned("c_gameHalos", 0f) > 0.5f);
                 Prof.mark("smokePuffs.tick");
+                if (tuned("c_pieces", 1f) > 0.5f || tuned("c_wallChips", 1f) > 0f) surfaces.ready(GameManager.renderer.loadedLevel);
                 pieces.tick(GameManager.renderer.loadedLevel, tuned("c_pieces", 1f) > 0.5f, tuned("c_burst", 1f) > 0.5f);
                 Prof.mark("pieces.tick");
                 readLooks();
@@ -2601,10 +2602,12 @@ public final class Main implements Runnable {
     }
     private final GrassModels grassModels = new GrassModels();
     private final SmokePuffs smokePuffs = new SmokePuffs();
-    private final Pieces pieces = new Pieces();
+    /** What blows strike, for the chips and bits that fly off it. */
+    private final Surfaces surfaces = new Surfaces();
+    private final Pieces pieces = new Pieces(surfaces);
     private final FigureLooks figureLooks = new FigureLooks();
     private final MonsterModels monsterModels = new MonsterModels(figureLooks);
-    final WallChips wallChips = new WallChips();
+    final WallChips wallChips = new WallChips(surfaces);
 
     {
         pieces.leaveTo = monster -> monsterModels.bursts(monster);
