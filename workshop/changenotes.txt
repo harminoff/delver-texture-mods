@@ -1,15 +1,52 @@
-[b]Light behaves more like light: bright things glow by how bright they are, light carries round corners, closed-in places are darker, and reflections no longer smear at the screen's edge. Edges are smoothed over frames, and a smaller picture is drawn up to the window with AMD's FSR 1.[/b]
+[b]Enemies are solid. Everything that burns has living flames, explosions are balls of fire, and shots knock chips off the walls. Water mirrors fire, magic and what you hold. Seven new configs, and a settings page that says how much each setting does.[/b]
 
-[b]Light[/b] (each has a setting in the Delver HD app; the Off config switches them off)
+[b]Enemies[/b]
 [list]
-[*]Light brighter than full: flames, lava and lit stone are no longer cut off at the same white, and the glow round them grows with how bright they really are.
-[*]Light carried across the level: lit stone throws light a few tiles round corners and down passages, never through walls. Lava reddens the walls round it.
-[*]Shade in closed-in places: corridors, alcoves, small rooms and low roofs are darker than open halls. Torches still light their corridors.
-[*]Reflections from the map: water and wet floors show the wall or ceiling a reflection meets even when it is off the screen, instead of a smear.
+[*]Solid enemies, built from their own pictures and turned a little so a side always shows. They burst into their blocks as they die.
+[*]Looks for enemies, all off at first: backlight, cel shading, comic dots, richer colour, paper cut-outs and card standees. They can also sway in time with their steps.
+[/list]
+
+[b]Fire and hits[/b]
+[list]
+[*]Living flames on burning enemies, doors, crates, braziers and camp fires, each in its fire's own colour.
+[*]Bombs and fire wands go off in a ball of fire.
+[*]Torch flames are the right size, without the flat red puffs beside them. Their brightness and glow have settings.
+[*]Shots, bolts, bombs and arrows knock chips off walls, floors and ceilings. Your level and save are not changed.
+[*]Bits knocked off by a weapon are in the colour of what it struck.
+[/list]
+
+[b]Water[/b]
+[list]
+[*]Flames, bolts, beams and explosions show in water, wet floors and ice. Water also mirrors what you hold, torches and pots.
+[*]Reflections show the wall or ceiling they meet even when it is off the screen, instead of a smear.
+[*]No more lines between tiles of water.
+[/list]
+
+[b]Light and walls[/b]
+[list]
+[*]Flames, lava and lit stone are no longer cut off at the same white, and glow by how bright they really are.
+[*]Lit stone throws light a few tiles round corners and down passages, never through walls.
+[*]Corridors, alcoves and low roofs are darker than open halls.
+[*]Raised stone has solid sides in place of thin stripes.
 [/list]
 
 [b]Smoothness and speed[/b]
 [list]
-[*]Smooth edges over frames: each frame is drawn a fraction of a pixel aside and blended with the last ones, so edges and far floors stop stepping and crawling. Textures are a little softer. Needs OpenGL 4.1.
-[*]FSR upscale: with the picture size set below 1, the smaller picture is drawn up to the window with AMD FidelityFX Super Resolution 1 instead of a plain stretch.
+[*]Edges are smoothed over frames, so far floors stop crawling. Textures are a little softer. Needs OpenGL 4.1.
+[*]With the picture size below 1, the picture is drawn up to the window with AMD FSR 1.
 [/list]
+
+[b]App and keys[/b]
+[list]
+[*]Settings are in eleven tabs, with bars that show how much each one changes the picture.
+[*]New configs: Solid, Comic, Papercraft, Noir, Flooded, Infernal, and Handheld for weak PCs. Balanced has the full look and is much quicker than Full.
+[*]F8 in the game switches Delver HD off and on, to compare.
+[/list]
+
+[b]Fixes[/b]
+[list]
+[*]With "Smooth texture pixels" at 0, and in the Off config, stone is no longer blurred with red seams.
+[*]Settings changed in a running game reach see-through surfaces at once.
+[/list]
+
+Your settings and saved configs are kept. Every new effect can be switched off in the Delver HD app.

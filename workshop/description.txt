@@ -5,10 +5,10 @@ Light, shadow, water, lava and solid things for Delver, and your favourite Minec
 [h2]What you get[/h2]
 [list]
 [*][b]Torchlight with real shadows.[/b] Walls, floors and ceilings cast torch shadows from the level itself, tile by tile; things and monsters cast theirs too. Shade where surfaces meet, light passed from a lit wall to the floor beside it, flickering flames.
-[*][b]Water[/b] that mirrors the room, ripples where things move through it and falls in rushing sheets.
+[*][b]Water[/b] that mirrors the room, the fire and what you hold, ripples where things move through it and falls in rushing sheets.
 [*][b]Molten lava[/b] glowing under drifting plates of dark crust, pouring down its falls and lighting the walls around it.
-[*][b]Solid things in place of flat pictures:[/b] torches, the item in your hand, items lying about, pots and urns, grass and weeds, arrows and bolts. Each is built from the game's own picture, so it keeps Delver's look from every side.
-[*][b]Spells that look like spells:[/b] lightning arcs and spell beams, glowing bolts, soft dust and smoke.
+[*][b]Solid things in place of flat pictures:[/b] enemies, torches, the item in your hand, items lying about, pots and urns, grass and weeds, arrows and bolts. Each is built from the game's own picture, so it keeps Delver's look from every side.
+[*][b]Living fire and magic:[/b] flames on all that burns, explosions, lightning arcs, beams and glowing bolts. Shots knock chips off walls.
 [*][b]Air and picture:[/b] haze, drifting dust, mist over water, glow round bright things and film-like colour.
 [*][b]Every effect adjustable[/b] in a settings app, Simple or Expert, with sixteen ready-made configs, from light ones for weak PCs to whole looks (Solid, Comic, Papercraft, Noir, Flooded, Infernal), and your own to save and share.
 [/list]
@@ -71,7 +71,7 @@ The settings app turns a [b]Minecraft Java Edition resource pack[/b] into a Delv
 [h2]The settings app[/h2]
 [list]
 [*][b]Play:[/b] whether all is ready, the textures and their config, and your other mods in the order the game loads them, with whether each gets along with Delver HD.
-[*][b]HD settings:[/b] Delver HD on or off, your config, and every effect in tabs (Lighting and shadows, Things, Water and lava, Surfaces, Air, Picture), Simple or Expert. With the game windowed beside it, move a slider and watch the game change within a second.
+[*][b]HD settings:[/b] Delver HD on or off, your config, and every effect in eleven tabs, marked by how much it changes the picture, Simple or Expert. With the game windowed beside it, move a slider and watch the game change within a second.
 [*][b]Texture packs:[/b] the converter, the maps for Delver's own textures, and your converted packs.
 [*][b]Setup:[/b] what is in place, and buttons to install, update or remove everything.
 [/list]
@@ -86,6 +86,7 @@ To undo it: [b]Delver HD[/b] in the Start menu > Setup > Remove the loader, and 
 
 [h2]Notes[/h2]
 [list]
+[*]F8 in the game switches Delver HD off and on, to compare.
 [*]Windows. The setup line uses the Java that comes with Delver on Windows.
 [*]Works with other mods. Texture mods and Delver HD get along; the Play page lists your mods and says so for each.
 [*]If you also have Delver HD in Delver's own mods folder, the setup switches that copy off so only one runs.
