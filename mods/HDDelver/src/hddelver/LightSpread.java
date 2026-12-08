@@ -18,8 +18,9 @@ import com.interrupt.dungeoneer.tiles.Tile;
  * The game bakes only the light that comes straight from each lamp; this is what bounces. Made from the
  * game's own light at each tile (less the level's ambient, which is everywhere alike), and lava's glow,
  * which the game gives no light of its own. One texel a tile round the eye, read smoothly between tile
- * middles, in half the light's strength so that twice full fits. Made again as the eye moves on, and now
- * and then.
+ * middles, in half the light's strength so that twice full fits. Made again as the eye moves on, and every
+ * few seconds; a map made while the eye stays put fades in over the last, since the game's light it is
+ * made from flickers with every torch, and switched at once it would flash in water's reflections.
  *
  * Its fourth channel says how open each tile is: how far one can see from it along the eight ways, up to a
  * few tiles, less under a low ceiling. The world's shaders darken closed-in places by it (corridors,
@@ -43,14 +44,23 @@ final class LightSpread {
     private static final int[] WAYS = {1, 0, -1, 0, 0, 1, 0, -1, 1, 1, 1, -1, -1, 1, -1, -1};
     /** Lava's own glow, as light at its tile. */
     private static final float LAVA_R = 1.0f, LAVA_G = 0.38f, LAVA_B = 0.08f;
+    /** Seconds between makings of the map while the eye stays put. */
+    private static final float EVERY = 2.5f;
+    /** Seconds a new map takes to fade in over the last, near enough (an easing, quick at first). */
+    private static final float FADE = 0.35f;
     /** False on a graphics card that cannot read this many textures at once; set as the game starts. */
     static boolean fits = true;
 
     private Texture map;
     private Pixmap pixels;
-    private int cornerX = Integer.MIN_VALUE, cornerY, age;
+    private Pixmap shownPixels;
+    private int cornerX = Integer.MIN_VALUE, cornerY;
+    private float since;
     private Level made;
-    private boolean any, failed, announced;
+    private boolean any, failed, announced, easing;
+    /** The map just made, and the one the shaders see, fading towards it: four bytes a texel, 0 to 255. */
+    private final float[] target = new float[SIZE * SIZE * 2 * 4];
+    private final float[] shown = new float[SIZE * SIZE * 2 * 4];
 
     private final boolean[] open = new boolean[SIZE * SIZE];
     private final float[] openness = new float[SIZE * SIZE];
@@ -75,16 +85,27 @@ final class LightSpread {
         if (failed || !fits || level == null || eye == null) return;
         try {
             int x = (int) Math.floor(eye.x) - SIZE / 2, y = (int) Math.floor(eye.z) - SIZE / 2;
-            if (level == made && ++age <= 150 && Math.abs(x - cornerX) <= 10 && Math.abs(y - cornerY) <= 10) return;
-            made = level;
-            age = 0;
-            cornerX = x;
-            cornerY = y;
+            // Seconds, not frames, so a quick graphics card doesn't make it more often.
+            since += Math.min(Gdx.graphics.getDeltaTime(), 0.25f);
+            boolean moved = Math.abs(x - cornerX) > 10 || Math.abs(y - cornerY) > 10;
+            boolean due = level != made || moved || since >= EVERY;
+            if (!due && !easing) return;
             // Made on the map's own texture unit: making or filling a texture binds it where the active
             // unit is, and the game keeps count of what it has bound on unit 0.
             Gdx.gl20.glActiveTexture(GL20.GL_TEXTURE0 + UNIT);
             try {
-                make(level);
+                if (due) {
+                    // A new place, or the map moved under the eye: shown at once, as nothing old lines up.
+                    boolean fresh = level != made || moved;
+                    made = level;
+                    since = 0f;
+                    cornerX = x;
+                    cornerY = y;
+                    make(level);
+                    take(fresh);
+                } else {
+                    ease();
+                }
             } finally {
                 Gdx.gl20.glActiveTexture(GL20.GL_TEXTURE0);
             }
@@ -223,17 +244,57 @@ final class LightSpread {
             }
         }
         paintLooks(level, n);
-        if (map == null) {
-            map = new Texture(pixels);
-            map.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
-            map.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.ClampToEdge);
-        } else {
-            map.draw(pixels, 0, 0);
-        }
         if (!announced) {
             announced = true;
             System.out.println("[Delver HD] light is passed on across the level (" + lit + " lit tiles near by, made in "
                     + (System.nanoTime() - began) / 100000 / 10f + " ms)");
+        }
+    }
+
+    /** Takes the map just made as the one to fade to; fresh shows it at once. */
+    private void take(boolean fresh) {
+        java.nio.ByteBuffer drawn = pixels.getPixels();
+        for (int i = 0; i < target.length; i++) target[i] = drawn.get(i) & 0xff;
+        if (fresh || shownPixels == null) {
+            System.arraycopy(target, 0, shown, 0, shown.length);
+            easing = false;
+            show();
+        } else {
+            easing = true;
+            ease();
+        }
+    }
+
+    /** Moves the map the shaders see a step towards the one just made, for the time this frame took. */
+    private void ease() {
+        float k = 1f - (float) Math.exp(-Math.min(Gdx.graphics.getDeltaTime(), 0.25f) / FADE);
+        float most = 0f;
+        for (int i = 0; i < shown.length; i++) {
+            float gap = target[i] - shown[i];
+            shown[i] += gap * k;
+            most = Math.max(most, Math.abs(gap));
+        }
+        if (most < 1f) {
+            System.arraycopy(target, 0, shown, 0, shown.length);
+            easing = false;
+        }
+        show();
+    }
+
+    /** Hands the map the shaders see to the graphics card. */
+    private void show() {
+        if (shownPixels == null) {
+            shownPixels = new Pixmap(SIZE, SIZE * 2, Pixmap.Format.RGBA8888);
+            shownPixels.setBlending(Pixmap.Blending.None);
+        }
+        java.nio.ByteBuffer out = shownPixels.getPixels();
+        for (int i = 0; i < shown.length; i++) out.put(i, (byte) (int) (shown[i] + 0.5f));
+        if (map == null) {
+            map = new Texture(shownPixels);
+            map.setFilter(Texture.TextureFilter.Linear, Texture.TextureFilter.Linear);
+            map.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.ClampToEdge);
+        } else {
+            map.draw(shownPixels, 0, 0);
         }
     }
 

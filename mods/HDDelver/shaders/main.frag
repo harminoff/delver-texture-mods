@@ -47,6 +47,18 @@ uniform vec3 u_spreadOrigin;
 // The level's ambient light, which the game adds to every corner's light (the vertex shader's own uniform).
 uniform vec4 u_AmbientColor;
 
+// From the code half, for an enemy made solid (it is drawn with a copy of this shader of its own, hd-monster);
+// all 0 for everything else. u_figure: 1 the enemy, 2 the ink line round it. u_figurePlace: from the model to
+// the level. The looks are chosen in sprite.frag, with those of flat enemies, and handed on: backlight, cel
+// shading, pop, comic dots; then light from the side, rim light, and 1 when it is on paper or card.
+// u_figureSize: how many pixels across its picture is, how many of them make one of a 16-pixel picture's, and
+// how many of those make a tile of the model.
+uniform float u_figure;
+uniform mat4 u_figurePlace;
+uniform vec4 u_figureLook;
+uniform vec3 u_figureLight;
+uniform vec3 u_figureSize;
+
 varying vec4 v_color;
 varying vec2 v_texCoords;
 varying float v_fogFactor;
@@ -156,10 +168,12 @@ float sheetRows() {
 }
 
 vec4 sheetAt(vec2 at) {
-    if (u_sheetSize.x <= 0.0 || c_texSmooth <= 0.0) return texture2D(u_texture, at);
+    if (u_sheetSize.x <= 0.0) return texture2D(u_texture, at);
     vec2 texel = at * u_sheetSize.xy;
     vec2 seam = floor(texel + 0.5);
-    vec2 across = max(fwidth(texel) * c_texSmooth, vec2(0.0001));
+    // How much of the texture a screen pixel covers is taken from the surface, not from at: where it is drawn
+    // with depth, at jumps from one pixel of the texture to another at every edge.
+    vec2 across = max(fwidth(v_texCoords * u_sheetSize.xy) * c_texSmooth, vec2(0.0001));
     vec2 inside = seam + clamp((texel - seam) / across, -0.5, 0.5);
     float first = floor(texel.x / u_sheetSize.z) * u_sheetSize.z;
     inside.x = clamp(inside.x, first + 0.5, first + u_sheetSize.z - 0.5);
@@ -205,26 +219,60 @@ vec2 inCell(vec2 at, float cells, float cell) {
     return at;
 }
 
+// How deep one pixel of the sheet lies, by its maps: 0 at the surface, 1 at the bottom of the depth scale.
+float layOf(vec2 texel, float cells, float cell) {
+    return 1.0 - texture2D(u_shineMap, inCell((texel + 0.5) / u_sheetSize.xy, cells, cell)).a;
+}
+
 // How far, across the screen, the middle of the texture pixel being drawn is from here: anything that
 // runs smoothly over the surface, moved by that much, is as it is at that middle. Nothing where the
-// texture's pixels are smaller than a couple of the screen's, where it would only shimmer. at is where
-// the texture is read (moved, where it is drawn with depth, from where the surface is).
-vec2 toTexelMiddle(vec2 at) {
+// texture's pixels are smaller than a couple of the screen's, where it would only shimmer. away is how
+// far off that middle is in the sheet's pixels (where the texture is drawn with depth, of the pixel met).
+vec2 toTexelMiddle(vec2 away) {
     if (c_texelLight <= 0.0 || u_sheetSize.x <= 0.0) return vec2(0.0);
-    vec2 texel = at * u_sheetSize.xy;
     vec2 tx = dFdx(v_texCoords * u_sheetSize.xy), ty = dFdy(v_texCoords * u_sheetSize.xy);
     float det = tx.x * ty.y - tx.y * ty.x;
     if (abs(det) < 1e-8) return vec2(0.0);
     float onScreen = 1.0 / max(length(tx), length(ty));   // screen pixels to a texture pixel
     float amount = c_texelLight * smoothstep(1.5, 3.0, onScreen);
-    vec2 apart = (floor(texel) + 0.5 - texel) * amount;
+    vec2 apart = away * amount;
     // The screen step that moves the texture by that much: the inverse of [tx ty].
     return vec2(ty.y * apart.x - ty.x * apart.y, -tx.y * apart.x + tx.x * apart.y) / det;
+}
+
+// A highlight's strength, from the way halfway between the light and the eye: as a point of light looks on
+// a surface wide or tight (wide 0 to 1). Kept clear of pow(0, 0), which is NaN on graphics cards: a light
+// right against a surface makes wide 1 (the power 0), and a surface turned from it makes the base 0. One
+// NaN pixel was spread by the game's glow blur into a black rectangle once the picture kept half floats.
+float glintOf(vec3 normal, vec3 halfway, float wide) {
+    float long_ = length(halfway);
+    float towards = long_ > 0.0001 ? max(dot(normal, halfway / long_), 0.0) : 0.0;
+    return towards > 0.0 ? pow(towards, max(2.0 / (wide * wide) - 2.0, 0.0)) : 0.0;
+}
+
+// Whether a solid enemy's picture is solid at a pixel of it (from its top left). The picture is the upper
+// half of its texture; the paper or card round it, marked by an alpha just short of full, doesn't count.
+float figureAt(vec2 pixel) {
+    if (pixel.x < 0.0 || pixel.y < 0.0 || pixel.x >= u_figureSize.x || pixel.y >= u_figureSize.x) return 0.0;
+    return step(0.998, texture2D(u_texture, (floor(pixel) + 0.5) / vec2(u_figureSize.x, u_figureSize.x * 2.0)).a);
 }
 
 void main() {
     vec4 tex_Color = sheetAt(v_texCoords);
     if (tex_Color.a < c_epsilon) discard;
+    if (u_figure > 1.5) {
+        gl_FragColor = mix(u_FogColor, vec4(0.035, 0.025, 0.02, 1.0), v_fogFactor);
+        return;
+    }
+    if (u_figure > 0.5) {
+        if (u_figureLook.z > 0.0) {
+            float grey = dot(tex_Color.rgb, vec3(0.299, 0.587, 0.114));
+            vec3 rich = mix(vec3(grey), tex_Color.rgb, 1.0 + 0.45 * u_figureLook.z);
+            tex_Color.rgb = clamp((rich - 0.45) * (1.0 + 0.2 * u_figureLook.z) + 0.45, 0.0, 1.0);
+        }
+        // Paper has a grain.
+        if (u_figureLight.z > 0.5) tex_Color.rgb *= 0.96 + 0.08 * fract(sin(dot(floor(v_place.xy * u_figureSize.z * 3.0), vec2(127.1, 311.7))) * 43758.5453);
+    }
 
     // The camera's matrix by rows. The game gives light positions multiplied by it (without the divide),
     // and the eye is the one place it sends to the middle of the screen at no distance.
@@ -261,14 +309,21 @@ void main() {
     // Depth. A texture whose maps say how deep each texel lies (the shine map's alpha: 255 at the
     // surface, less further in) is drawn as if it had that depth: the line of sight is followed down
     // into the surface until it meets it, and the texture is read there. Bricks then stand proud of
-    // their mortar, and slide over it a little as the eye moves.
+    // their mortar, and slide over it a little as the eye moves. Each pixel of the texture is a square post
+    // with a flat top: the line goes from one to the next and meets a top or a side exactly, so a side is one
+    // solid face however near the eye is. (Going down in even steps instead left a side in thin layers.)
     vec2 uv = v_texCoords;
+    vec2 toMiddle = floor(v_texCoords * u_sheetSize.xy) + 0.5 - v_texCoords * u_sheetSize.xy;
     float sunk = 0.0;
     // Kept for the shadows cast inside the surface, further down.
     float depthOn = 0.0;
     vec3 gradU = vec3(0.0), gradV = vec3(0.0);
     float cells = 0.0, cell = 0.0, depthFade = 0.0;
-    if (u_pbrOn > 0.5 && c_depthMap > 0.0 && v_hasUp > 0.5 && abs(det) > 1e-12 && pixel < 0.05
+    vec2 met = vec2(0.0), post = vec2(0.0), open = vec2(0.0);   // in the sheet's pixels: where it was met, the post met, the one the line came from
+    float onSide = 0.0;     // 1 on the side of a post that stands clear of the one before it
+    float foot = 0.0;       // and how far down that side: 0 at its top, 1 at its foot
+    vec3 sideFace = face;   // which way that side faces
+    if (u_pbrOn > 0.5 && c_depthMap > 0.0 && v_hasUp > 0.5 && abs(det) > 1e-12 && pixel < 0.05 && u_sheetSize.x > 0.0
             && texture2D(u_normalMap, v_texCoords).a > 0.5) {
         vec2 ddx = dFdx(v_texCoords);
         vec2 ddy = dFdy(v_texCoords);
@@ -283,34 +338,51 @@ void main() {
         float straight = max(dot(toEye, face), 0.4);
         vec3 aside = (face * dot(toEye, face) - toEye) / straight * c_depthMap * depthFade;
         vec2 whole = vec2(dot(gradU, aside), dot(gradV, aside));
-        // Packs seldom use the whole depth scale, so the steps start at the texture's top and are
-        // small enough near it; most of a texture lies within the first quarter of the scale.
-        vec2 at = v_texCoords;
-        float down = 0.0, lay = 0.0, lastDown = 0.0, lastLay = 0.0;
-        float stride = 1.0 / 48.0;
-        for (int i = 0; i < 48; i++) {
-            lay = 1.0 - texture2D(u_shineMap, at).a;
-            if (down >= lay) break;
-            lastDown = down;
+        vec2 from = v_texCoords * u_sheetSize.xy;
+        vec2 run = whole * u_sheetSize.xy;                          // how far along the line has gone by the bottom of the scale
+        vec2 way = vec2(run.x < 0.0 ? -1.0 : 1.0, run.y < 0.0 ? -1.0 : 1.0);
+        vec2 each = 1.0 / max(abs(run), vec2(0.00001));             // how far down it goes from one post to the next, each way
+        post = floor(from);
+        vec2 next = (way * (post - from) + max(way, 0.0)) * each;   // how far down it is when it leaves this one, each way
+        vec2 turn = vec2(0.0);
+        float down = 0.0, lay = layOf(post, cells, cell), lastLay = lay;
+        for (int i = 0; i < 96; i++) {
+            float leaves = min(next.x, next.y);
+            if (lay <= leaves) break;       // it meets this post: its side on the way in, or its top before it is past
+            turn = next.x < next.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+            down = leaves;
+            next += turn * each;
+            post += turn * way;
             lastLay = lay;
-            down += stride;
-            stride *= 1.04;
-            at = inCell(v_texCoords + whole * down, cells, cell);
+            lay = layOf(post, cells, cell);
         }
-        // Between the last step above the surface and the first below it, where the two lines cross.
-        float before = lastLay - lastDown, after = down - lay;
-        float meet = down - (down - lastDown) * after / max(before + after, 1e-5);
-        uv = inCell(v_texCoords + whole * meet, cells, cell);
-        sunk = meet;
+        sunk = max(down, lay);
+        open = down > lay ? post - turn * way : post;
+        met = from + run * sunk;
+        // On a side, exactly on it: a hair to either way and the side would shade itself here and there.
+        if (down > lay) met = mix(met, post + max(-way, 0.0), turn);
+        // Whether it stands clear of the post before it: where heights run smoothly from pixel to pixel (a
+        // detailed pack's) there are no sides to speak of, only a slope.
+        float clear = smoothstep(0.02, 0.08, lastLay - lay);
+        onSide = down > lay ? clear : 0.0;
+        foot = clamp((down - lay) / max(lastLay - lay, 0.001), 0.0, 1.0);
+        sideFace = turn.x > 0.5 ? -way.x * gradU / max(perU, 0.00001) : -way.y * gradV / max(length(gradV), 0.00001);
+        // Its colour. A side is all its own post's, and so is the edge where side and top meet.
+        vec2 inside = clamp(met, post + 0.001, post + 0.999);
+        vec2 middle = post + 0.5;
+        inside = mix(inside, middle + way * max(way * (inside - middle), 0.0), turn * clear);
+        uv = inCell(inside / u_sheetSize.xy, cells, cell);
         depthOn = 1.0;
         tex_Color = sheetAt(uv);
+        // Its top and its side are lit as one, as they are at the middle of its top.
+        toMiddle = middle - (from + run * lay);
     }
 
     // The game's light, the place and the way to the eye, as they are at the middle of the texture pixel
     // drawn here.
-    vec2 snap = toTexelMiddle(uv);
+    vec2 snap = toTexelMiddle(toMiddle);
     vec3 place = v_place + dFdx(v_place) * snap.x + dFdy(v_place) * snap.y;
-    vec3 baked = v_color.rgb + dFdx(v_color.rgb) * snap.x + dFdy(v_color.rgb) * snap.y;
+    vec3 baked = max(v_color.rgb + dFdx(v_color.rgb) * snap.x + dFdy(v_color.rgb) * snap.y, 0.0);
     toEye = normalize(eye - place);
 
     // Water near by. Stone beside it is wet: from the water's edge to about a tile away, and a little way
@@ -421,6 +493,8 @@ void main() {
             }
         }
     }
+    // The side of a raised pixel faces sideways, a little outwards so that it isn't lost in the dark.
+    if (onSide > 0.0) normal = normalize(mix(normal, normalize(sideFace + face * 0.5), onSide * depthFade));
 
     // Water lying on a surface is level: where it is wet, relief counts for less.
     if (damp > 0.0) normal = normalize(mix(normal, face, 0.5 * damp));
@@ -505,7 +579,7 @@ void main() {
                 float catches = max(dot(normal, direction), 0.0);
                 fromTorches += share * (catches - max(facesIt, 0.0));
                 float wide = min(spreadOut + c_flameSize * 0.5 / max(span, 0.3), 1.0);
-                float glint = pow(max(dot(normal, normalize(direction + toEye)), 0.0), 2.0 / (wide * wide) - 2.0);
+                float glint = glintOf(normal, direction + toEye, wide);
                 shine += u_FixedColour[i].rgb * share * glint * catches;
                 // The pool is two tiles across whatever the light's range, and no brighter for a brighter light.
                 float close = max(1.0 - span / min(u_FixedColour[i].a, 2.0), 0.0);
@@ -548,7 +622,7 @@ void main() {
                 float facing = max(dot(normal, direction), 0.0);
                 light += u_LightColors[i].rgb * falloff * mix(c_minFacing, 1.0, facing);
                 float wide = min(spreadOut + c_flameSize * 0.5 / max(span, 0.3), 1.0);
-                float glint = pow(max(dot(normal, normalize(direction + toEye)), 0.0), 2.0 / (wide * wide) - 2.0);
+                float glint = glintOf(normal, direction + toEye, wide);
                 shine += u_LightColors[i].rgb * falloff * glint * facing;
                 float bright = falloff * dot(u_LightColors[i].rgb, vec3(0.3333));
                 aim += direction * bright;
@@ -560,6 +634,9 @@ void main() {
     // The water's light: it gathers what light there is into bright lines, so it shows as the place is lit.
     light *= 1.0 + lapped * vec3(0.9, 1.05, 1.2) * 1.2;
 
+    // Less light gets to a side than to a top, and least to its foot: what tells the two apart whatever lights them.
+    float dimmed = onSide * depthFade * (0.18 + 0.32 * foot);
+
     // Shadows inside the surface. From where the line of sight met the surface, a line is followed
     // towards the light until it reaches the texture's top; where a raised part of the texture is in
     // the way, this texel is in its shadow.
@@ -569,21 +646,127 @@ void main() {
         if (rise > 0.02) {
             vec3 along = (towards - face * rise) / max(rise, 0.2) * c_depthMap * depthFade;
             vec2 slide = vec2(dot(gradU, along), dot(gradV, along));
-            float blocked = 0.0;
-            for (int i = 1; i <= 16; i++) {
-                float climbed = sunk * float(i) / 16.0;
-                float lay = 1.0 - texture2D(u_shineMap, inCell(uv + slide * climbed, cells, cell)).a;
-                blocked = max(blocked, clamp((sunk - climbed - lay) * 30.0, 0.0, 1.0));
+            // A side turned from the light is in its own post's shadow, and one it only skims partly so. Not as
+            // dark as a shadow cast on it: which way it faces has darkened it already.
+            float skims = dot(sideFace, towards);
+            float blocked = 0.75 * onSide * (1.0 - smoothstep(0.0, 0.15, skims));
+            bool turnedAway = onSide > 0.0 && skims <= 0.0;
+            // From post to post again, so that a shadow's edge is as clean as the sides are. One only a hair
+            // higher (0.02) casts none: a gentle slope would be all thin dark lines.
+            vec2 run = slide * sunk * u_sheetSize.xy;
+            vec2 way = vec2(run.x < 0.0 ? -1.0 : 1.0, run.y < 0.0 ? -1.0 : 1.0);
+            vec2 each = 1.0 / max(abs(run), vec2(0.00001));
+            vec2 next = max(way * (open - met) + max(way, 0.0), 0.0) * each;
+            for (int i = 0; i < 40; i++) {
+                float leaves = min(next.x, next.y);
+                if (turnedAway || leaves >= 1.0 || blocked >= 1.0) break;
+                vec2 turn = next.x < next.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0);
+                next += turn * each;
+                open += turn * way;
+                blocked = max(blocked, clamp((sunk * (1.0 - leaves) - layOf(open, cells, cell) - 0.02) * 30.0, 0.0, 1.0));
             }
             float strength = c_depthShadow * clamp(aimed * 6.0, 0.0, 1.0) * v_lightMask;
-            light *= 1.0 - blocked * strength;
+            dimmed = max(dimmed, blocked * strength);
             shine *= 1.0 - blocked;
         }
+    }
+    light *= 1.0 - dimmed;
+    // A side has next to no highlight: one that faced a light would be a bright thread across a dark wall.
+    shine *= 1.0 - 0.9 * onSide;
+
+    // An enemy made solid: shaped by the torches, and given the looks chosen, as sprite.frag does for flat ones
+    // (which says more of each). Its blocks are lit one by one, as a lump that curves away at its outline.
+    vec3 evenLight = light;
+    vec3 edged = vec3(0.0);
+    float shade = 1.0;
+    if (u_figure > 0.5) {
+        vec2 at = v_texCoords * vec2(u_figureSize.x, u_figureSize.x * 2.0);
+        if (at.y >= u_figureSize.x) at.y -= u_figureSize.x;
+        vec2 lump = vec2(0.0), edge = vec2(0.0);
+        for (int k = 1; k <= 3; k++) {
+            float r = float(k) * u_figureSize.y;
+            vec2 d = vec2(figureAt(at + vec2(r, 0.0)) - figureAt(at - vec2(r, 0.0)), figureAt(at - vec2(0.0, r)) - figureAt(at + vec2(0.0, r)));
+            lump += d / 3.0;
+            if (k == 1) edge = d;
+        }
+        // Directions from here on are as the eye sees them: to its right, up, and towards it. Its picture's
+        // right is the eye's, near enough, however it stands turned, unless it is seen from behind.
+        if (eye.z < 0.0) {
+            lump.x = -lump.x;
+            edge.x = -edge.x;
+        }
+        vec3 near_ = normalize(vec3(eye.x, 0.0, eye.z) + vec3(0.0, 0.0, 0.00001));
+        vec3 right = vec3(near_.z, 0.0, -near_.x);
+        vec3 rounded = normalize(vec3(-lump * 1.3, 0.0) + mix(vec3(0.0, 0.0, 1.0), vec3(dot(face, right), face.y, dot(face, near_)), 0.6));
+        // Its outline, but not its feet, nor the paper beside it.
+        float outline = figureAt(at) * clamp(length(edge) * 1.5, 0.0, 1.0) * smoothstep(-0.9, -0.2, -edge.y / max(length(edge), 0.0001));
+        vec2 outward = normalize(-edge + vec2(0.0001));
+
+        vec3 there = (u_figurePlace * vec4(place, 1.0)).xyz;
+        mat3 turned = mat3(u_figurePlace[0].xyz, u_figurePlace[1].xyz, u_figurePlace[2].xyz);
+        float total = 0.0, shaped = 0.0;
+        vec3 key = vec3(0.0), tint = vec3(0.0), rim = vec3(0.0);
+        vec2 back = vec2(0.0);
+        for (int i = 0; i < 8; i++) {
+            if (float(i) < u_FixedCount) {
+                vec3 toTorch = u_FixedAt[i] - there;
+                float span = length(toTorch);
+                vec3 inModel = normalize(toTorch * turned + vec3(0.0, 0.00001, 0.0));
+                vec3 direction = vec3(dot(inModel, right), inModel.y, dot(inModel, near_));
+                float near = max(1.0 - span / u_FixedColour[i].a, 0.0);
+                float share = near * near * dot(u_FixedColour[i].rgb, vec3(0.3333));
+                total += share;
+                key += direction * share;
+                back += direction.xy * share * (direction.z < 0.0 ? 1.0 : -1.0);
+                tint += min(u_FixedColour[i].rgb, vec3(1.0)) * share;
+                shaped += share * (max(dot(rounded, direction), 0.0) - max(direction.z, 0.0));
+                float aside = length(direction.xy);
+                float towards = mix(1.0, max(dot(outward, direction.xy / max(aside, 0.0001)), 0.0), smoothstep(0.15, 0.7, aside));
+                rim += min(u_FixedColour[i].rgb, vec3(1.0)) * share * smoothstep(0.25, -0.35, direction.z) * towards * outline;
+            }
+        }
+        // With no light known, from the upper left, a little in front.
+        vec3 from = total > 0.001 ? key / total : vec3(-0.6, 0.5, 0.62);
+        from = normalize(vec3(from.xy, max(from.z, 0.35 * length(from))) + vec3(0.0, 0.0, 0.0001));
+        float catches = dot(rounded, from);
+        tint = total > 0.001 ? tint / total : vec3(1.0, 0.8, 0.55);
+        float lit = min(dot(evenLight, vec3(0.3333)) * 2.5, 1.0);
+
+        vec3 sideLight = vec3(max(1.0 + u_figureLight.x * clamp(total * 6.0, 0.0, 1.0) * shaped / max(total, 0.02), 0.45));
+        shade = min(sideLight.r, mix(0.6, 1.1, smoothstep(-0.15, 0.75, catches)));
+        if (u_figureLook.y > 0.0) {
+            vec3 band = mix(vec3(0.5, 0.55, 0.72), vec3(0.95), step(0.35, catches));
+            band = mix(band, vec3(1.25), step(0.72, catches));
+            sideLight = mix(sideLight, band, min(u_figureLook.y, 1.0));
+        }
+        light *= sideLight;
+        if (u_figureLook.x > 0.0) {
+            vec2 away = length(back) > 0.001 ? normalize(back) : vec2(0.8, 0.6);
+            float facingAway = smoothstep(0.05, 0.6, dot(outward, away));
+            if (u_figureLook.y > 0.0) facingAway = step(0.35, facingAway);
+            light *= 1.0 - 0.4 * min(u_figureLook.x, 1.0);
+            edged += mix(tex_Color.rgb, vec3(1.0), 0.6) * tint * outline * facingAway * u_figureLook.x * 1.2 * max(lit, 0.35);
+        }
+        edged += mix(tex_Color.rgb, vec3(1.0), 0.5) * min(rim / max(total, 0.25), vec3(1.0)) * u_figureLight.y * lit;
     }
 
     // Alpha channel drives emissive/fullbrite
     vec4 fullbrite = tex_Color / (tex_Color.a);
     vec4 color = mix(fullbrite, tex_Color * vec4(light, 1.0), tex_Color.a);
+
+    if (u_figure > 0.5) {
+        if (u_figureLook.w > 0.0) {
+            // Comic dots, two to a pixel of a 16-pixel picture, lying on whichever face of the block this is.
+            vec2 grid = (abs(face.z) > 0.5 ? v_place.xy : abs(face.x) > 0.5 ? v_place.zy : v_place.xz) * u_figureSize.z * 2.0;
+            grid = vec2(grid.x + grid.y, grid.x - grid.y) * 0.7071;
+            float d = length(fract(grid) - 0.5);
+            float r = sqrt(clamp((1.05 - shade) / 0.6, 0.0, 1.0) / 3.14159);
+            float soft = max(length(vec2(dFdx(grid.x), dFdy(grid.x))), 0.01);
+            float dotHere = 1.0 - smoothstep(r - soft, r + soft, d);
+            color.rgb = mix(color.rgb, tex_Color.rgb * evenLight * mix(1.0, 0.3, dotHere), min(u_figureLook.w, 1.0));
+        }
+        color.rgb += edged;
+    }
 
     // Bright and colourful surfaces (gold, wet stone, metal) shine most, in something of their own colour.
     float lum = dot(tex_Color.rgb, vec3(0.299, 0.587, 0.114));

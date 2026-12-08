@@ -7,6 +7,10 @@ uniform float u_time;
 
 uniform vec4 u_AmbientColor;
 uniform vec4 u_FogColor;
+// From the code half, while the ink line round a solid enemy is drawn: how far this copy of it is moved across
+// and up the screen (before the divide), how many tiles further off it lies, and what turns that into depth.
+// 0 for everything else.
+uniform vec4 u_inkShift;
 
 attribute vec4 a_position;
 attribute vec4 a_color;
@@ -36,4 +40,9 @@ void main() {
 
   v_fogFactor = clamp((u_fogEnd - gl_Position.z) / (u_fogEnd - u_fogStart), 0.0, 1.0);
   v_eyeDistance = -gl_Position.z;
+
+  if (u_inkShift.w > 0.0) {
+    gl_Position.z += u_inkShift.w * u_inkShift.z / max(gl_Position.w + u_inkShift.z, 0.0001);
+    gl_Position.xy += u_inkShift.xy;
+  }
 }

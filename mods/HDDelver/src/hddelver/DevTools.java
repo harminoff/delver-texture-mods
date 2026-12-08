@@ -246,6 +246,8 @@ final class DevTools {
                 if (frame == 0) {
                     viewWas = tools.main.filterView;
                     if (has("debug")) tools.main.filterView = Main.filterViewFor(ask.get("debug"));
+                    // In the test room, where there is no player: from the eye (x, y, h) towards (lx, ly, lh).
+                    if (tools.main.testRoom != null && has("h")) tools.main.testRoom.lookFrom(f("x", 0), f("y", 0), f("h", 0), f("lx", 0), f("ly", 0), f("lh", 0));
                 }
                 boolean moved = tools.place(this);
                 int settle = (int) f("frames", moved ? 4 : 2);
@@ -255,6 +257,14 @@ final class DevTools {
                 tools.main.filterView = viewWas;
                 body = png;
                 type = "image/png";
+                return true;
+            }
+        };
+        if (path.equals("/still")) return new Job(ask) {
+            // Holds the clock at t, so that two pictures differ only by what was changed between them; without t it runs on.
+            boolean step(DevTools tools) {
+                Main.still = f("t", Float.NaN);
+                json("{\"still\":" + (has("t") ? num(Main.still) : "null") + "}");
                 return true;
             }
         };
@@ -306,7 +316,7 @@ final class DevTools {
         };
         if (path.equals("/give")) return new Job(ask) {
             boolean step(DevTools tools) {
-                json(tools.give(ask.get("name"), ask.get("also")));
+                json(tools.give(ask.get("name"), ask.get("also"), ask.get("off")));
                 return true;
             }
         };
@@ -461,6 +471,7 @@ final class DevTools {
         };
         if (path.equals("/spawn")) return new Job(ask) {
             // A monster of this level's kind (or one named) at a place, held still unless asked: for pictures.
+            // burn=1 sets it alight, and it lives through it; still=1 keeps it from walking.
             boolean step(DevTools tools) {
                 Level level = Game.GetLevel();
                 if (level == null) {
@@ -478,7 +489,96 @@ final class DevTools {
                 made.y = f("y", 0);
                 made.z = has("z") ? f("z", 0) : floorAt(made.x, made.y, Float.NaN) + 0.5f;
                 level.SpawnEntity(made);
+                if (has("still")) {
+                    made.speed = 0f;
+                    made.hostile = false;
+                }
+                if (has("burn")) {
+                    made.hp = made.maxHp = 9999;
+                    com.interrupt.dungeoneer.statuseffects.BurningEffect burning = new com.interrupt.dungeoneer.statuseffects.BurningEffect();
+                    burning.timer = f("life", 6000);
+                    made.addStatusEffect(burning);
+                }
                 json("{\"spawned\":" + quote(made.name) + "}");
+                return true;
+            }
+        };
+        if (path.equals("/burn")) return new Job(ask) {
+            // For testing in a copy of the game only: something that burns, at a place. what is fire, magicfire, self
+            // (the player), prefab (category, name), model (mesh, texture), torch (sheet, tex, end), hit (an enchanted sword's, r, g, b)
+            // or blast (sheet, start, end, scale). "up" raises it off the floor.
+            boolean step(DevTools tools) {
+                Level level = Game.GetLevel();
+                Player player = Game.instance != null ? Game.instance.player : null;
+                if (level == null || player == null) {
+                    json("{\"error\":\"no level\"}");
+                    return true;
+                }
+                String what = has("what") ? ask.get("what") : "fire";
+                Entity made = null;
+                if (what.equals("self")) {
+                    player.addStatusEffect(new com.interrupt.dungeoneer.statuseffects.BurningEffect());
+                    json("{\"burning\":\"player\"}");
+                    return true;
+                } else if (what.equals("fire") || what.equals("magicfire")) {
+                    com.interrupt.dungeoneer.entities.Fire fire = new com.interrupt.dungeoneer.entities.Fire();
+                    fire.lifeTime = f("life", 4000);
+                    if (what.equals("magicfire")) {
+                        fire.color = new com.badlogic.gdx.graphics.Color(com.badlogic.gdx.graphics.Color.PURPLE);
+                        fire.scaleMod = 0f;
+                        fire.particleEffect = "Magic Fire Effect";
+                    }
+                    made = fire;
+                } else if (what.equals("prefab")) {
+                    made = com.interrupt.managers.EntityManager.instance.getEntity(ask.get("category"), ask.get("name"));
+                    if (made instanceof com.interrupt.dungeoneer.entities.items.FusedBomb) ((com.interrupt.dungeoneer.entities.items.FusedBomb) made).isLit = true;
+                } else if (what.equals("model")) {
+                    com.interrupt.dungeoneer.entities.Model model = new com.interrupt.dungeoneer.entities.Model();
+                    model.meshFile = has("mesh") ? ask.get("mesh") : "meshes/campfire.obj";
+                    model.textureFile = has("texture") ? ask.get("texture") : "meshes.png";
+                    model.isDynamic = true;
+                    made = model;
+                } else if (what.equals("torch")) {
+                    com.interrupt.dungeoneer.entities.Torch torch = new com.interrupt.dungeoneer.entities.Torch();
+                    torch.spriteAtlas = ask.get("sheet");
+                    torch.texAnimStart = torch.tex = (int) f("tex", 0);
+                    torch.texAnimEnd = (int) f("end", torch.tex);
+                    made = torch;
+                } else if (what.equals("hit")) {
+                    com.interrupt.dungeoneer.entities.Particle p = com.interrupt.dungeoneer.game.CachePools.getParticle(0f, 0f, 0f, 0f, 0f, 0.01f, 4, com.badlogic.gdx.graphics.Color.WHITE, true);
+                    p.spriteAtlas = "vfx";
+                    p.shader = "fire";
+                    p.checkCollision = false;
+                    p.floating = true;
+                    p.lifetime = 30f;
+                    p.startScale = p.scale = 0.5f;
+                    p.endScale = 0.2f;
+                    p.color.set(0.3f * f("r", 1), 0.3f * f("g", 0), 0.3f * f("b", 0), 0.0325f);
+                    p.endColor = new com.badlogic.gdx.graphics.Color(f("r", 1), f("g", 0), f("b", 0), 1f);
+                    p.fullbrite = false;
+                    p.playAnimation(0, 4, 30f);
+                    made = p;
+                } else if (what.equals("blast")) {
+                    com.interrupt.dungeoneer.entities.Explosion blast = new com.interrupt.dungeoneer.entities.Explosion();
+                    blast.spriteAtlas = has("sheet") ? ask.get("sheet") : "particle_large";
+                    blast.explosionStartTex = (int) f("start", 0);
+                    blast.explosionEndTex = (int) f("end", 8);
+                    blast.explosionAnimSpeed = f("speed", 30);
+                    blast.scale = f("scale", 2);
+                    blast.impulseAmount = 0f;
+                    blast.makeDustRing = has("ring");
+                    made = blast;
+                }
+                if (made == null) {
+                    json("{\"error\":" + quote("nothing called " + what) + "}");
+                    return true;
+                }
+                made.x = f("x", 0);
+                made.y = f("y", 0);
+                made.z += floorAt(made.x, made.y, Float.NaN) + 0.5f + f("up", 0);
+                if (what.equals("hit")) level.SpawnNonCollidingEntity(made);
+                else level.SpawnEntity(made);
+                json("{\"burning\":" + quote(made.getClass().getSimpleName()) + ",\"z\":" + made.z + "}");
                 return true;
             }
         };
@@ -598,6 +698,59 @@ final class DevTools {
                 return true;
             }
         };
+        if (path.equals("/vanilla")) return new Job(ask) {
+            // As F8 does: on=1 the game's own look, on=0 Delver HD's; neither switches.
+            boolean step(DevTools tools) {
+                boolean wanted = ask.containsKey("on") ? !"0".equals(ask.get("on")) : !tools.main.vanilla.on();
+                json("{\"look\":" + quote(tools.main.vanilla.set(wanted)) + "}");
+                return true;
+            }
+        };
+        if (path.equals("/burst")) return new Job(ask) {
+            // Every solid figure bursts into its blocks: for the test room, where nothing dies.
+            boolean step(DevTools tools) {
+                tools.main.burstFigures();
+                json("{\"burst\":true}");
+                return true;
+            }
+        };
+        if (path.equals("/hitwall")) return new Job(ask) {
+            // For the test room, where nothing can be fired: from the eye (x, y, h) towards (lx, ly, lh), what a
+            // shot leaves (kind=gun, the mark Gun and Explosion make; pellets=n for several), what a bomb there
+            // leaves (kind=bomb, a mark each way), or a real arrow let fly (kind=arrow; kind=snap, one that breaks). With out=folder, a
+            // picture every "every" frames for "after" frames.
+            boolean step(DevTools tools) throws Exception {
+                if (tools.main.testRoom == null) {
+                    json("{\"error\":\"only in the test room\"}");
+                    return true;
+                }
+                Level level = GameManager.renderer.loadedLevel;
+                if (frame == 0 && has("x")) tools.main.testRoom.lookFrom(f("x", 0), f("y", 0), f("h", 0), f("lx", 0), f("ly", 0), f("lh", 0));
+                if (frame == 3) hitWall(level, ask.get("kind"), (int) f("pellets", 1));
+                int since = frame - 3, every = (int) f("every", 4);
+                if (has("out") && since >= 0 && since % every == 0) {
+                    File out = new File(ask.get("out"), ask.get("prefix") + "-" + (since < 100 ? since < 10 ? "00" : "0" : "") + since + ".png");
+                    out.getParentFile().mkdirs();
+                    Files.write(out.toPath(), tools.picture(f("scale", 0.5f)));
+                }
+                if (since < (int) f("after", 40)) return false;
+                json(tools.main.wallChips.report());
+                return true;
+            }
+        };
+        if (path.equals("/emptystore")) return new Job(ask) {
+            // Empties the game's store of textures and models as a new game does, for finding models freed
+            // twice (the answer is then the error). For the test room only: what is on screen goes with it.
+            boolean step(DevTools tools) {
+                if (System.getenv("HDDELVER_ROOM") == null) {
+                    json("{\"error\":\"only in the test room\"}");
+                    return true;
+                }
+                com.interrupt.dungeoneer.Art.KillCache();
+                json("{\"emptied\":true}");
+                return true;
+            }
+        };
         if (path.equals("/pieces")) return new Job(ask) {
             boolean step(DevTools tools) {
                 json(tools.main.piecesReport());
@@ -643,23 +796,31 @@ final class DevTools {
 
     /** The items given by /give, taken back when the next is given so the bag never fills. */
     private final Array<com.interrupt.dungeoneer.entities.Item> given = new Array<com.interrupt.dungeoneer.entities.Item>();
+    private com.interrupt.dungeoneer.entities.Item givenOff;
 
     /**
      * Makes the item of that name (as the game names it in its item lists) and puts it in the player's
      * hand, taking back what was given before; "also" is another to put in the bag with it (arrows for a bow).
      */
-    private String give(String name, String also) {
+    private String give(String name, String also, String off) {
         Player player = Game.instance != null ? Game.instance.player : null;
         if (player == null) return "{\"error\":\"no player\"}";
         if (name == null) return "{\"error\":\"give needs a name\"}";
         for (int i = 0; i < given.size; i++) player.removeFromInventory(given.get(i));
         given.clear();
+        if (givenOff != null && player.equippedItems.get("OFFHAND") == givenOff) player.equippedItems.remove("OFFHAND");
+        givenOff = null;
         player.godMode = true;   // monsters about don't end the test
         com.interrupt.dungeoneer.entities.Item item = Game.GetItemManager().FindItem(name, com.interrupt.dungeoneer.entities.Item.ItemCondition.normal);
         if (item == null) return "{\"error\":" + quote("no item called " + name) + "}";
         if (also != null && !also.isEmpty()) {
             com.interrupt.dungeoneer.entities.Item extra = Game.GetItemManager().FindItem(also, com.interrupt.dungeoneer.entities.Item.ItemCondition.normal);
             if (extra != null && player.addToInventory(extra, false)) given.add(extra);
+        }
+        // And something for the other hand, when nothing is in it.
+        if (off != null && !off.isEmpty() && player.equippedItems.get("OFFHAND") == null) {
+            givenOff = Game.GetItemManager().FindItem(off, com.interrupt.dungeoneer.entities.Item.ItemCondition.normal);
+            if (givenOff != null) player.equippedItems.put("OFFHAND", givenOff);
         }
         // The hand's own place on the bar: free it first if the bar is full.
         if (!player.hasFreeInventorySpace() && player.inventory.size >= player.inventorySize) {
@@ -914,6 +1075,62 @@ final class DevTools {
 
     static String num(float v) {
         return String.format(Locale.ROOT, "%.3f", v);
+    }
+
+    private static void hitWall(Level level, String kind, int pellets) {
+        com.badlogic.gdx.math.Vector3 eye = GameManager.renderer.camera.position, way = GameManager.renderer.camera.direction;
+        if ("arrow".equals(kind) || "snap".equals(kind)) {
+            com.interrupt.dungeoneer.entities.projectiles.Missile arrow = new com.interrupt.dungeoneer.entities.projectiles.Missile() {
+                @Override
+                public Array<Entity> lineCollidesWithEntities(com.badlogic.gdx.math.Vector3 from, com.badlogic.gdx.math.Vector3 to, com.badlogic.gdx.math.Vector3 wall) {
+                    return new Array<Entity>();   // it looks for the player, and the test room has none
+                }
+
+                // Nor is there a game for its dust and its broken halves to go into.
+                @Override
+                public void makeDustEffect() {
+                }
+
+                @Override
+                public void doHitEffect(float x, float y, float z, Level into) {
+                }
+
+                @Override
+                public void doBreak() {
+                    isActive = false;
+                }
+            };
+            arrow.breakChance = "snap".equals(kind) ? 1f : 0f;
+            arrow.x = eye.x + way.x * 0.3f;
+            arrow.y = eye.z + way.z * 0.3f;
+            arrow.z = eye.y + way.y * 0.3f + 0.45f;
+            arrow.xa = way.x * 0.3f;
+            arrow.ya = way.z * 0.3f;
+            arrow.za = way.y * 0.3f;
+            arrow.updateDrawable();
+            level.entities.add(arrow);
+            return;
+        }
+        boolean bomb = "bomb".equals(kind);
+        for (int i = 0; i < pellets; i++) {
+            com.badlogic.gdx.math.collision.Ray ray = new com.badlogic.gdx.math.collision.Ray(eye.cpy(), way.cpy());
+            if (i > 0) ray.direction.add((float) Math.random() * 0.14f - 0.07f, (float) Math.random() * 0.14f - 0.07f, (float) Math.random() * 0.14f - 0.07f).nor();
+            com.badlogic.gdx.math.Vector3 at = new com.badlogic.gdx.math.Vector3(), normal = new com.badlogic.gdx.math.Vector3();
+            if (!com.interrupt.dungeoneer.collision.Collidor.intersectRayTriangles(ray, GameManager.renderer.GetCollisionTrianglesAlong(ray, 20f), at, normal)) continue;
+            at.mulAdd(ray.direction, bomb ? -0.3f : -0.1f);
+            float[][] ways = bomb ? new float[][] {{0, 0, -1}, {1, 0, 0}, {0, 1, 0}, {-1, 0, 0}, {0, -1, 0}, {0, 0, 1}} : new float[][] {{-normal.x, -normal.z, -normal.y}};
+            for (float[] w : ways) {
+                float wide = bomb ? 1.2f : 0.5f;
+                com.interrupt.dungeoneer.entities.ProjectedDecal mark = new com.interrupt.dungeoneer.entities.ProjectedDecal(Entity.ArtType.sprite, 19, wide);
+                mark.direction = new com.badlogic.gdx.math.Vector3(w[0] + 0.0005f, w[1] + 0.0003f, w[2] + 0.0004f);
+                mark.x = at.x;
+                mark.y = at.z;
+                mark.z = at.y;
+                mark.end = wide * 0.6f;
+                mark.start = 0.01f;
+                level.entities.add(mark);
+            }
+        }
     }
 
     static String quote(String text) {

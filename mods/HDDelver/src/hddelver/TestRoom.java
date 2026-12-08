@@ -18,16 +18,17 @@ import java.lang.reflect.Field;
  *
  *   HDDELVER_ROOM=1                 make the room
  *   HDDELVER_VIEW=name              where to look from: hall (default), torch, pool, pillar, ledge, lamp, waterlight,
- *                                   figures, backlit, lava, fire, waterfall, lavafall, ice, channel, bend, missiles, pots, beams, puffs
+ *                                   figures, backlit, lava, fire, waterfall, lavafall, ice, channel, bend, missiles, pots, beams, puffs, lowtorch
  *   HDDELVER_VIEW=all               each view in turn, one to a picture (with HDDELVER_SHOT)
  *   HDDELVER_VIEW=x,y,h,x,y,h       or the eye's place and the place it looks at, in tiles (h is height)
+ *   HDDELVER_FIGURE=n               the monster by the west torch is picture n of entities_dungeon (0, a slime)
  *   HDDELVER_FOG=r,g,b              the colour of the room's fog (black without it), as a place's is
  *
  * The room is 16 tiles by 12 with a floor at -0.5 and a ceiling at 1.5:
  *   four pillars, a pool three tiles square in the middle, a ledge half a tile high along the east
  *   side, a low beam in the north-west corner, a pool of lava in the south-west corner, a fire burning
  *   on the floor to the north-east, torches on
- *   the west and north walls and a white one on the south, a blue lamp over the ledge, and a few
+ *   the west and north walls and a white one on the south, one of the dungeon's under the beam, a blue lamp over the ledge, and a few
  *   monsters and items standing about as pictures (they do nothing). North of the pool a raised pool
  *   spills into it, and north of the lava a raised channel of lava, three tiles long, runs to its lip and
  *   spills into that, an arm of it joining from the east and turning into it: a waterfall and a lava fall. A
@@ -59,8 +60,9 @@ final class TestRoom {
         {3.0f, 6.5f, 0.35f, 10.0f, 6.5f, 0.05f},     // beams: the Storm wand's lightning and a staff's beam, held still
         {12.5f, 10.6f, 0.0f, 12.5f, 7.5f, -0.35f},   // puffs: puffs of dust and smoke on the floor and in the air, held still
         {7.7f, 7.4f, 0.1f, 10.0f, 8.4f, -0.2f},      // waterlight: the wall beside the pool, lit off the water, and the wet stone under it
+        {3.0f, 3.4f, 0.0f, 2.5f, 1.15f, 0.15f},      // lowtorch: a dungeon torch under the low beam, its flame kept short by it
     };
-    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice", "channel", "bend", "missiles", "pots", "beams", "puffs", "waterlight"};
+    private static final String[] VIEW_NAMES = {"hall", "torch", "pool", "pillar", "ledge", "lamp", "figures", "backlit", "lava", "fire", "waterfall", "lavafall", "ice", "channel", "bend", "missiles", "pots", "beams", "puffs", "waterlight", "lowtorch"};
 
     private boolean built;
     /** A figure that wades round the pool, for ripples. */
@@ -113,6 +115,11 @@ final class TestRoom {
         return VIEWS[0];
     }
 
+    /** For the dev tools: looks from another place (eye x, y, height, and the place looked at). */
+    void lookFrom(float... eyeAndPlace) {
+        view = eyeAndPlace;
+    }
+
     /** Called once a frame: makes the room the first time a menu screen is up, then holds the view. */
     void everyFrame() throws Exception {
         com.badlogic.gdx.Screen screen = com.interrupt.dungeoneer.GameApplication.instance.getScreen();
@@ -128,7 +135,7 @@ final class TestRoom {
             System.out.println("[Delver HD] the test room is up");
         }
         if (wader != null) {
-            double t = System.nanoTime() / 1e9;
+            double t = Float.isNaN(Main.still) ? System.nanoTime() / 1e9 : Main.still;
             wader.x = 8.5f + 0.75f * (float) Math.sin(t * 0.7);
             wader.y = 7.2f + 0.5f * (float) Math.sin(t * 1.1);
         }
@@ -220,6 +227,17 @@ final class TestRoom {
         level.entities.add(torch(1.15f, 6.5f, 0.15f, new Color(1.0f, 0.75f, 0.4f, 1f)));
         level.entities.add(torch(8.5f, 1.15f, 0.15f, new Color(1.0f, 0.75f, 0.4f, 1f)));
         level.entities.add(torch(8.5f, 12.85f, 0.15f, new Color(1.0f, 1.0f, 1.0f, 1f)));
+        // The dungeon's own torch, whose picture has a bigger flame with sparks flying loose above it, under
+        // the low beam, where it has little room.
+        Torch low = torch(2.5f, 1.15f, 0.05f, new Color(1.0f, 0.75f, 0.4f, 1f));
+        low.tex = low.texAnimStart = 32;
+        low.texAnimEnd = 39;
+        level.entities.add(low);
+        // Puffs of fire as the dungeon's torches send up, held at different ages, and one with no torch by it.
+        level.static_entities.add(new StillFire(2.57f, 1.18f, 0.5f, 0.35f));
+        level.static_entities.add(new StillFire(8.43f, 1.2f, 0.6f, 0.5f));
+        level.static_entities.add(new StillFire(1.2f, 6.57f, 0.6f, 0.75f));
+        level.static_entities.add(new StillFire(13.3f, 3.3f, 0.1f, 0.3f));
         level.entities.add(new Light(15.5f, 11.0f, 1.0f, new Color(0.45f, 0.65f, 1.0f, 1f), 8f));
         // An arch set against the north wall beside its torch, for the shadow it throws up the wall.
         com.interrupt.dungeoneer.entities.Model arch = new com.interrupt.dungeoneer.entities.Model("meshes/arch.obj");
@@ -239,7 +257,14 @@ final class TestRoom {
         fire.spreadChance = 0f;
         fire.hurtChance = 0f;
         level.entities.add(fire);
-        figure(level, 3.0f, 6.5f, "entities_dungeon", 0);
+        // HDDELVER_FIGURE=n puts picture n of the monster sheet here in place of the slime.
+        int figurePicture = 0;
+        try {
+            if (System.getenv("HDDELVER_FIGURE") != null) figurePicture = Integer.parseInt(System.getenv("HDDELVER_FIGURE").trim());
+        } catch (NumberFormatException notNumber) {
+            // The slime.
+        }
+        figure(level, 3.0f, 6.5f, "entities_dungeon", figurePicture);
         // Tufts of grass between the west torch and the eye, for the long thin shadows they cast.
         figure(level, 2.4f, 6.3f, "sprite", 1);
         figure(level, 2.6f, 5.7f, "sprite", 1);
@@ -252,6 +277,12 @@ final class TestRoom {
         figure(level, 6.0f, 10.0f, "item", 2);
         figure(level, 10.5f, 10.5f, "entities_cave", 0);
         wader = figure(level, 8.5f, 7.2f, "entities_dungeon", 0);
+        // HDDELVER_WALKER=n: a monster (picture n of the monster sheet) pacing back and forth across the
+        // torch view, in front of the west torch, stepping as the game's monsters step, for the sway with steps.
+        if (System.getenv("HDDELVER_WALKER") != null) {
+            Pacer pacer = new Pacer(Integer.parseInt(System.getenv("HDDELVER_WALKER").trim()));
+            level.entities.add(pacer);
+        }
         // Things in flight, held still in the air west of the pool (among the static things, which the
         // menu's level doesn't run, and only once the level is made: its pathfinding can't take them):
         // two arrows going different ways and a bolt of magic.
@@ -365,6 +396,46 @@ final class TestRoom {
 
     /** A picture from one of the game's sheets, standing on the floor. */
     /** An arrow held still in the air: the menu's level runs its things, and a missile can't run there. */
+    /**
+     * A monster that only paces: back and forth along a line, its two walk pictures taking turns every 16
+     * ticks of its own clock as Monster.tick has them (that clock is the monster's own, so it is moved here
+     * the way the game moves it). The rest of a monster's thinking needs a running game, so it is left out.
+     */
+    private static final class Pacer extends com.interrupt.dungeoneer.entities.Monster {
+        private final int picture;
+        private float going = 0.02f;
+        private java.lang.reflect.Field clock;
+
+        Pacer(int picture) {
+            super(3.4f, 5.8f, picture);
+            this.picture = picture;
+            spriteAtlas = "entities_dungeon";
+            z = 0.0f;
+            isSolid = false;
+            updateDrawable();
+        }
+
+        @Override
+        public void tick(Level level, float delta) {
+            try {
+                if (clock == null) {
+                    clock = com.interrupt.dungeoneer.entities.Monster.class.getDeclaredField("tickcount");
+                    clock.setAccessible(true);
+                }
+                float now = clock.getFloat(this) + delta;
+                clock.setFloat(this, now);
+                tex = (int) (now / 16f) % 2 + picture;
+            } catch (Exception problem) {
+                throw new RuntimeException(problem);
+            }
+            if (y > 7.2f) going = -0.02f;
+            if (y < 5.8f) going = 0.02f;
+            xa = 0f;
+            ya = going;
+            y += ya * delta;
+        }
+    }
+
     private static final class StillMissile extends com.interrupt.dungeoneer.entities.projectiles.Missile {
         @Override
         public void tick(Level level, float delta) {
@@ -414,6 +485,20 @@ final class TestRoom {
             checkCollision = false;
             lifetime = 50f * left + 1f;
             starttime = 50f;
+            initialized = true;
+        }
+
+        @Override
+        public void tick(Level level, float delta) {
+        }
+    }
+
+    /** One of the game's puffs of fire, held still at an age (0 new, 1 gone). */
+    private static final class StillFire extends com.interrupt.dungeoneer.entities.Particle {
+        StillFire(float x, float y, float z, float age) {
+            super(x, y, z, 0f, 0f, 0f, 64 + (int) (age * 6f), new Color(1f, 0.957f, 0.957f, 1f), true);
+            starttime = 25f;
+            lifetime = 25f * (1f - age);
             initialized = true;
         }
 

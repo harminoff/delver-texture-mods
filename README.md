@@ -105,7 +105,8 @@ Reference material for Delver (the game's extracted assets and decompiled classe
 
 `mods/HDDelver` is a shader mod, separate from the converter: per-pixel lighting from moving lights, an "HD"
 full-screen filter (glow, clarity, film-like contrast) and smoother water. Its own `README.md` says how to switch
-the filter on and what each setting does. It works alongside a converted pack.
+the filter on and what each setting does. It works alongside a converted pack. In the game, F8 switches between
+Delver HD and the game as it comes, for before-and-after comparisons (see its README).
 
 `tools\check-shaders.ps1` compiles a mod's shaders with Delver's own Java and libGDX and reports any that fail,
 which the game itself only shows as magenta.
@@ -153,14 +154,20 @@ packs, and the game found and set up on Setup.
   Other mods switched while the game runs wait for the restart, because only art is safe to change under a
   running game. Under the textures, "Convert a Minecraft pack..." goes to the
   Texture packs page. When the app can't find Delver, the main button chooses its folder.
-- **HD settings**: Delver HD's strengths, in six tabs with the most telling first: Lighting and shadows,
-  Things (solid torches, items, plants, pots, arrows and bolts, fires), Water and lava, Surfaces, Air, and
-  Picture. Within a tab the strengths that change the picture most come first. **Simple** shows only those;
-  **Expert** shows every strength (tabs beside the strengths' tabs; the app remembers which you chose).
+- **HD settings**: Delver HD's strengths, in eleven tabs down the side: Fire and torches, Light, Shadow,
+  Enemies, Items and objects, Water, Lava, Walls and floors, Air, Colour and lens, and Sharpness and speed.
+  Each tab has headings, and beside each strength three bars say how much it changes the picture: a lot,
+  clearly, a little, or hardly at all. That was found by photographing the game with each one at its lowest
+  and its highest. Those that hardly show are together at the end of their tab, under **Little or no effect**.
+  A strength that can do nothing as the others stand is dimmed and says what it needs (Sway speed, while
+  nothing sways). **Simple** shows the ones most worth changing; **Expert** shows them all (at the top right;
+  the app remembers which you chose).
   At the top is the **Delver HD effects** switch (off shows Delver as it comes; the mod stays installed) and
-  the **config**: a named set of every strength. The app comes with nine (Off, Performance,
-  Balanced, Full, Natural, Cinematic, Moody, Subtle, Steady; Full is the mod as it comes, Off every effect the sliders
-  reach switched off to compare with the game's own look). Change the sliders and **Save as new...** keeps
+  the **config**: a named set of every strength, with a line under it saying what the chosen one is for. The app
+  comes with sixteen. By how much they ask of the graphics card: Off (every effect the sliders reach switched off, to
+  compare with the game's own look), Handheld, Performance, Balanced and Full (the mod as it comes). Kinds of light:
+  Natural, Cinematic, Moody, Subtle and Steady. Looks that show one thing off: Solid (monsters that sway), Comic,
+  Papercraft, Noir, Flooded (water) and Infernal (fire and lava). Change the sliders and **Save as new...** keeps
   them as a config of yours, by name, in the app; **Save** keeps further changes in it, **Delete** removes it.
   **Share...** copies a config as one line to paste to someone (or pastes one), and exports or imports a file.
   Your configs are small text files in a "DelverHD presets" folder in your user folder. Which config comes

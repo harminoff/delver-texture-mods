@@ -19,7 +19,9 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
 - **Depth in surfaces** (parallax). Where a texture's maps say how deep each texel lies (the shine sheet's
   alpha: 255 at the surface, less further in), it is drawn with that depth: bricks stand proud of their mortar
   and cobbles bulge, shifting a little as you move, and torches and moving lights cast short shadows across
-  them, from the bricks onto the mortar. Needs the code half and maps (`c_depthMap`, `c_depthShadow`).
+  them, from the bricks onto the mortar. Each pixel of the texture stands out as a small block with a solid
+  top and solid sides, in its own colour and a little darker towards the foot, however close you get. Needs the
+  code half and maps (`c_depthMap`, `c_depthShadow`).
 - **Shine.** A highlight from each moving light that slides across a surface as you walk. Bright surfaces such
   as gold shine most.
 - **Up and down.** Floors are lit a little more than ceilings.
@@ -48,7 +50,7 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   0.67, edges came out as crisp as at full size; the sharpen makes them a touch crisper still.
   In a dungeon room at that window size, drawing the world took the graphics card about 3.0 ms a frame at the
   game's size, 1.4 ms at 1 and 1.0 ms at 0.75 (an RTX 3080; the filter's own time does not change). Needs the
-  code half. The app's Performance config uses 1.
+  code half. The app's Balanced and Performance configs use 1, Handheld 0.75.
 - **Light brighter than full.** The game draws each frame into a picture of eight bits a colour, so any
   light brighter than full white is cut off there: a torch's flame, lava and stone right beside a torch all
   end up the same white or yellow, and the glow round them can't tell them apart. With the code half and the
@@ -58,8 +60,8 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   screen at the very end. What gives light of its own (lava, the game's flames and fires, glowing parts of
   textures) is drawn brighter than its picture (`c_hdrBright`, twice as the mod comes), so lava's seams throw
   a glow over the crust round them. The living flames on torches and fires, which the filter draws after the
-  game has blurred the picture, are put into the glow as if they had been in it (`c_flameGlow`); one hidden
-  at its heart gives none. `c_hdr` 0 cuts it off as the game does; another filter, or a graphics card that
+  game has blurred the picture, get a soft glow of their own in the fire's colour (`c_flameGlow`), which thins
+  as you come near and it spreads over more of the screen; one hidden at its heart gives none. `c_hdr` 0 cuts it off as the game does; another filter, or a graphics card that
   refuses half floats, gets the game's picture. With it on, `c_highlights` has no effect: the filter does
   that roll-off instead.
 - **Light carried across the level.** The game lights each spot only from the lamps that reach it straight;
@@ -93,11 +95,43 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
 - **Reflections and a bed for the water.** With the code half and Post Processing on, still water mirrors what
   stands above it and is on screen (walls, torchlight, sky), more strongly at a low angle. Delver draws nothing
   under the surface, so a bed is imagined a little way down, with rippling light on it that slides behind the
-  surface as you move. Monsters and items are drawn after the water and are not mirrored; waterfalls and lava
-  are left as they were.
+  surface as you move. The game draws things after the water, so the solid ones that are not part of the level
+  (torches, pots, items) are drawn into the water's copy of the room as well, up to 14 tiles off; a torch off the
+  screen is mirrored as a plain stick in its own colours. Flat pictures (monsters, mostly) and plants are not mirrored;
+  waterfalls and lava are left as they were.
+- **What you hold in the water.** Whatever is in either hand, solid or flat, is mirrored in the water you stand in or
+  beside, swings and all. The game draws the hands last, and the water shows the side of a thing that you can't see,
+  so it is drawn once more before the water is, upside down below the surface. The two meet where it touches the
+  water, which rolls. `c_mirror` sets how strongly it shows, as for the rest of the room.
+- **Water without seams.** A pool is one sheet, where four things drew lines across it from tile to tile. The water's
+  picture is read so that each tile runs on into the next (a smooth read took in a little of the texture beside it on
+  the sheet). A step of under 0.15 of a tile between two tiles of water is part of the surface, not a thin white fall;
+  the level's map tells the two apart. Reflections that leave the screen blend from tile to tile, and where the map
+  has nothing for them (open sky) they are the room at the screen's edge, much blurred. And the HD filter no longer
+  mirrors the room in water a second time, as it does in a wet floor.
+- **Fire in reflections.** Torch flames, fires, and bolts, bursts and beams of magic show in water, in ice, and in
+  the wet floor beside water (`c_fireMirror`, in `water.frag` and `post_filter_hd.frag`; needs the code half). Dry
+  stone shows them faintly, if at all. They are drawn after everything else, so a reflection worked out from the
+  picture can't have them. Instead each mirrored line is held against the flames themselves, so one off the screen is
+  mirrored too. Walls hide them, by the level's map, and so do monsters that are on the screen. Water breaks a flame
+  up with its ripples; a rough floor blurs it. A torch or fire shows only if it has a living flame (`c_torchFlames`,
+  `c_fireFlames`), an explosion only as a ball of fire (`c_blasts`), and magic only if it is drawn by the filter
+  (`c_projectiles`).
 - **Torch-lit monsters and items.** With the code half, a figure beside a torch is brighter on the side
-  towards it and darker on the side away, and a torch behind a figure gives it a rim of light. Figures also
-  cast the torch shadows described below.
+  towards it and darker on the side away, and a torch behind a figure gives it a rim of light. Monsters made
+  solid (`c_solidMonsters`) are shaped block by block in the same way. Figures also cast the torch shadows
+  described below.
+- **Solid monsters.** With the code half, monsters are solid figures built from their own pictures, one for each step
+  of a walk or attack: every pixel is a block, and the figure is thin at its outline and full in the middle. They
+  stand turned 30 degrees from facing you (`c_monsterTurn`), so one side always shows, follow you a little late and
+  lean as they walk. As one dies it bursts into its blocks, and no body is left (`c_cubeBurst`). They can sway as well
+  (`c_monsterWobble`, 0 as the mod comes). `c_solidMonsters` at 0 goes back to the game's flat pictures.
+- **Looks for enemies.** All off as the mod comes, and on enemies only, flat or solid; items and everything else
+  keep their own look. Backlight (`c_backlight`), cel shading with an ink line (`c_cel`), comic dots
+  (`c_halftone`), richer colour (`c_pop`), a paper cut-out (`c_paper`) and a card standee (`c_standee`). On a solid
+  monster the paper is a thin sheet it stands out of, and the card a real piece of card that turns with it. Needs
+  the code half, which draws enemies with shaders of their own (`hd-figure` and `hd-monster` in
+  `data/shaders.dat`) so that nothing else is touched.
 - **Light passed on between surfaces.** A surface picks up a little light and colour from lit ones beside it:
   the floor under a blue-lit wall turns bluish, a corner by lava glows red, and the foot of a wall is lifted by
   a bright floor. Part of the HD filter; needs the code half.
@@ -110,7 +144,7 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   Part of the HD filter; needs the code half.
 - **Motion blur.** The picture streaks as the view turns. Off as the mod comes (`c_motion`); needs the code half.
 - **Soft smoke and dust.** See-through pictures fade out where they meet a wall or the floor, where the game
-  cuts them off in a hard line. Needs the code half.
+  cuts them off in a hard line; on water, too, and the game's drifting fog as well (`fog.frag`). Needs the code half.
 - **Fire.** Four things together. Flames sway and lick upward all the time, where the game swaps between a few
   still pictures (any yellow or orange part of a picture that gives its own light counts as flame; this one
   needs no code). The light round each torch wavers with its flame, each torch in its own time; only the light
@@ -135,12 +169,20 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   so a tuft is the same from every side and stands where it grows as you go round it. Each is turned its
   own way and sways a little from its root. Beyond 14 tiles the picture is kept. Nothing of it is saved
   with a game (`c_solidPlants`, needs the code half; 0 leaves them flat).
-- **Living fires.** Fires burning on the floor (the game's flat picture of flames, played over and over)
-  get the living flames torches have: a cluster of tongues rooted on the floor, a tall one and two smaller
-  beside it, licking and flickering each in its own time, as big as the fire is now, so it dies down as it
-  burns out. Its picture alone is hidden while the frame is drawn; its light, halo, embers and sound stay
-  the game's. The filter now draws up to 16 flames, torches first (`c_fireFlames`, needs the code half and
-  `c_torchFlames`; 0 leaves the picture).
+- **Living fires.** Whatever burns, the game draws as a stream of flat puffs. Instead the filter draws sheets of
+  living fire, hottest low in the middle and torn into licks that rise and part as they go. A monster on fire has one
+  behind it, so its whole shape stands against the flames, and a lower one over its legs. Fires on the floor, doors
+  and crates alight, the temple's braziers and camps' fires (which were glowing logs with no flame) have a tall one
+  and a lower one before it. When you are on fire yourself, licks come up into the foot of the view, and sink as you
+  look down. Each is as big as the fire is now, so it dies down as it burns out, and is the fire's colour: the End's
+  is purple. The flash where an enchanted weapon hits is a quick flare in the enchantment's colour. Only the flat
+  pictures are hidden, while the frame is drawn; the light, embers and sound stay the game's. The filter draws up
+  to 32 flames: the nearest 16 torches first, then fires, then loose licks (`c_fireFlames`, needs the code half and
+  `c_torchFlames`; 0 leaves the pictures).
+- **Explosions.** A bomb going off, or a bolt from a fire wand, was one flat picture played once. It is now a ball
+  of fire: a flash, then flame that swells and rolls outward, cooling from near white through orange to red and soot,
+  and wearing away. It is round, so it goes round what stands in it. Its light, smoke, sparks and scorch marks stay the
+  game's (`c_blasts`, needs the code half; 0 leaves the picture).
 - **Round pots.** Pots, urns and spider eggs (the game's breakables drawn as a flat picture turned to the
   eye; its barrels and crates are models already) are made round: the picture's outline, row by row, is
   spun about its middle into a solid shape, and the picture is wrapped round it, the front of it on the
@@ -189,11 +231,13 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   tongues as they fall. With the code half, the pool under a fall foams and heaves (`c_churn`), lava under a
   lava fall glows hotter, and spray is thrown up with a little mist hanging over the place (`c_spray`, part
   of the HD filter). The pool mirrors the fall above it: the game draws falls after pools, so the pool's copy
-  of the room has no falls in it, and the code half tells the water where each nearby fall is instead.
+  of the room has no falls in it, and the code half tells the water where each nearby fall is instead, and how well
+  it is lit.
 - **Soft edges to water.** Where water meets the floor and walls the game draws a strip of pixel art pushed
   about by noise, which shows as jagged white teeth. With the code half it is a soft line of foam lapping at
   the shore instead, smooth at the screen's own resolution, rising and falling slowly with a fainter line of
-  the last wave running back (`c_shore` in `water-edges.frag`; 0 is the game's edge). Lava has no foam:
+  the last wave running back (`c_shore` in `water-edges.frag`; 0 is the game's edge). Where a bank turns away from the
+  water the foam narrows to nothing, where the game's strip ends square. Lava has no foam:
   where it meets rock it is chilled into a rim of dark crust, with a thin line glowing along its inner edge
   where the liquid begins, and the edges of its falls are left to the fall (`c_lavaRim`; 0 gives lava the
   water's foam).
@@ -236,7 +280,17 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   The top of the stick is charred with embers glowing in it, an iron band holds it, and on it burns a living
   flame drawn by the HD filter: a tongue of fire that licks and sways more the higher it goes, its height
   flickering, white-hot at its heart and yellow, orange and red towards its tip, with a soft glow round it,
-  hidden by whatever stands in front of it (`c_torchFlames`; 0 keeps the picture's few flame pixels).
+  hidden by whatever stands in front of it and hiding most of what is behind it. It is about twice the size of
+  the flame in the picture (sparks painted loose above that don't count), and smaller under a low ceiling, so
+  its top isn't cut off. `c_torchFlames` is how bright it burns, with its glow and its reflections: lower is dimmer
+  and a deeper orange, and 0 keeps the picture's few flame pixels.
+  A flame is the colour of the picture's, so the cold torch burns teal. Not every torch is a stick: the temple's bowls
+  and the sewer's lanterns are round and stand upright. A bowl has a sheet of fire over glowing coals; a lantern
+  keeps the light behind its glass, and no flame stands on its lid.
+  Every second or two the game sends up a puff of fire from a dungeon or cave torch: a small flat red picture, which
+  stood beside the solid torch's flame. Instead a lick of living flame tears off the top of the torch's own, rises,
+  cools to red and is gone. The puffs off anything burning are drawn the same way where the game has them
+  (`c_looseFlames` is how big they are, 0 none; needs the code half, `c_solidTorches` and `c_torchFlames`).
 - **The game's halos.** Delver lays a round glow with a hard edge round each torch and lamp (only with its own
   Shadows option on). They are hidden as the mod comes; `c_gameHalos` 1 brings them back. Hiding them leaves the game's Shadows option as it is; the small glow
   pictures on the lights stay (needs the code half).
@@ -252,13 +306,21 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   an arrow snaps or a door is broken down, are small pictures turned to the eye. With the code half each is
   solid, made from its own picture: it tumbles end over end as it flies and flops flat where it lands. They
   are still the game's own bits (it moves them and takes them away); only how they are drawn changes, and
-  only while a frame is drawn, so nothing of it is saved (`c_pieces`; 0 leaves them flat).
+  only while a frame is drawn, so nothing of it is saved (`c_pieces`; 0 leaves them flat). The few plain bits
+  the game throws up where a sword or an arrow strikes, all one pale grey whatever was struck, are blocks in
+  the colours of the ground, wall, door, barrel or monster they came off.
 
 - **Vanishing monsters burst.** Most monsters fall as the game shows them and leave a body. One the game
   gives no death only vanishes, as does any monster hit so hard that no body is left. Such a monster comes
   apart into up to twenty-five solid chunks of its own picture as it stood, which fly out, fall and lie some
   seconds; a ghost, being light, goes up in a drift of glowing motes instead. The chunks and motes are the
   game's own particles, so a save holds nothing new (`c_burst`, needs the code half; 0 leaves them vanishing).
+
+- **Chips off walls.** A shot, a magic bolt, a bomb or an arrow knocks small blocks out of the wall, floor,
+  ceiling or fixed prop it hits, in that surface's own colours at that place: a few for an arrow, a handful for
+  a gun, a shower from every side near a bomb. They bounce, lie some seconds and shrink away. The wall is not
+  changed and the chips are no part of the level, so nothing is saved (`c_wallChips`, how many; needs the code
+  half; 0 none). Water throws none, and a sword only the game's own few bits, in the same colours (`c_pieces`).
 
 - **Solid items.** With the code half, items lying about are small solid models made from their own picture,
   every solid pixel a little block, lit as the room is, each turning slowly where it lies as dropped things do
@@ -359,6 +421,17 @@ With the code half running, the mod looks at its own shader files a few times a 
 whose file has changed, so a number edited in a file (by hand or by the DelverHD app) shows in the running game
 within a second. A file that won't build is ignored and the shader stays as it was; the game's console says so.
 
+## Comparing with the game as it comes (F8)
+
+With the code half running, **F8** switches between Delver HD and the game as it comes, at once and without a
+restart: for a before-and-after video, or to see what an effect does. Off, the game draws with its own shaders
+from `delver.jar`, with its own 4 moving lights, its own crisp reading of textures and its "Off" filter (only
+its edge smoothing, if chosen); the solid torches, items, plants and the like give the game's own pictures back,
+the game's halos round lights show (with its Shadows option on), and ice is no longer slippery. F8 again puts
+Delver HD back as it was. Texture packs stay as they are: only Delver HD is switched. The game's console says
+`[Delver HD] F8: ...` each time. Changes made in the DelverHD app while the game's own look is on show once
+F8 switches Delver HD back.
+
 ## The test room
 
 For checking effects without playing, the code half can put a purpose-made room behind the menus: pillars, a
@@ -388,19 +461,19 @@ Every strength is a named number at the top of its file:
 
 | File | Numbers |
 |---|---|
-| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs`, `c_pieces`, `c_burst`, `c_drips`, `c_canvas`, `c_hdr` (both read by the code half), `c_upscale`, `c_upSharp`, `c_hdrGlow`, `c_hdrBright`, `c_flameGlow`, `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_place`, `c_night`, `c_lift`, `c_colourAid`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_taa` (read by the code half), `c_taaBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_mapMirror` (also in `water.frag`; keep them the same), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
+| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs`, `c_blasts`, `c_pieces`, `c_burst`, `c_wallChips`, `c_fireMirror` (also in `water.frag`; keep them the same), `c_drips`, `c_canvas`, `c_hdr` (both read by the code half), `c_upscale`, `c_upSharp`, `c_hdrGlow`, `c_hdrBright`, `c_flameGlow`, `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_colour`, `c_place`, `c_night`, `c_lift`, `c_colourAid`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_taa` (read by the code half), `c_taaBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_looseFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld`, `c_solidMonsters`, `c_monsterTurn`, `c_monsterRight`, `c_monsterWobble`, `c_swaySpeed`, `c_swaySteps`, `c_monsterDepth`, `c_cubeBurst` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_mapMirror` (also in `water.frag`; keep them the same), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
 | `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_flameSize`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. In `main.frag` alone: `c_spread`, `c_mapShade` (both also in `sprite.frag`; keep them the same), `c_damp`, `c_waterLight`, `c_soot`, `c_worn`. |
 | `shaders/sprite-fullbrite.frag` | `c_flames`, `c_hdrBright` (also in `main.frag`, `main-transparent.frag`, `water.frag` and `post_filter_hd.frag`; keep them the same) |
 | `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |
-| `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_spriteSmooth`, `c_highlights`, `c_spread`, `c_mapShade`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
-| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_ooze`, `c_lava`, `c_lavaScale`, `c_lavaFlow`, `c_lavaRelief`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_offScreen`, `c_mapMirror`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
+| `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_backlight`, `c_cel`, `c_paper`, `c_standee`, `c_pop`, `c_halftone` (enemies only, need the code half, which also hands them, `c_side` and `c_rim` to solid monsters); `c_spriteSmooth`, `c_highlights`, `c_spread`, `c_mapShade`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
+| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_ooze`, `c_lava`, `c_lavaScale`, `c_lavaFlow`, `c_lavaRelief`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_fireMirror`, `c_torchFlames` (keep it the same as in `post_filter_hd.frag`), `c_offScreen`, `c_mapMirror`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
 
 After a change, run `tools\check-shaders.ps1` from the repo: a shader with a mistake in it makes the game draw
 plain magenta, and the check finds the mistake first.
 
 ## Working with other mods
 
-It replaces `main.vert`, `main-dynamic.vert`, `main.frag`, `main-transparent.frag`, `sprite.vert`, `sprite.frag`, `sprite-fullbrite.vert`, `sprite-fullbrite.frag`, `water.frag`, `water-edges.vert` and `water-edges.frag`. A mod that
+It replaces `main.vert`, `main-dynamic.vert`, `main.frag`, `main-transparent.frag`, `sprite.vert`, `sprite.frag`, `sprite-fullbrite.vert`, `sprite-fullbrite.frag`, `water.frag`, `water-edges.vert`, `water-edges.frag` and `fog.frag`. A mod that
 replaces the same files conflicts with it, and a mod that pairs `main.frag` with a vertex shader of its own
 needs the three extra outputs described in `shaders/hd-lighting.glsl.txt`. Texture mods, including the converted
 Minecraft packs, work alongside it.
@@ -479,6 +552,7 @@ filter was given (the figures casting shaped shadows, the torches it shades with
   the installed shaders. `log` shows the game's own recent messages (shader errors included).
   `continue_game` loads the most recent save, from the title screen only. `save_check` looks, from where
   menus are drawn, for any of this mod's models left in the level, which a save made then would keep.
+- Not in the MCP server: `GET /vanilla?on=1` (or `on=0`, or neither to switch) does what F8 does.
 
 ## Shadows from the level itself
 

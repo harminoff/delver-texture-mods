@@ -4,39 +4,80 @@ What changed in each Steam Workshop upload of Delver HD
 ([item 3848328436](https://steamcommunity.com/sharedfiles/filedetails/?id=3848328436)). The newest is first.
 `workshop/changenotes.txt` holds the newest entry formatted for Steam's change notes.
 
-## December 4, 2026 (second update)
+## December 8, 2026
 
-Light behaves more like light: bright things are kept brighter than white and glow by how bright they are,
-light carries round corners, closed-in places are darker, and reflections no longer smear or vanish at the
-edge of the screen. Edges are smoothed over frames, and a smaller picture is drawn up to the window with
-AMD's FSR 1.
+Enemies are solid. Everything that burns has living flames, explosions are balls of fire, and shots knock
+chips off the walls. Water mirrors fire, magic and what you hold. Light carries round corners and glows by how
+bright it is. There are seven new configs, and the settings page is in eleven tabs that say how much each
+setting does.
 
-### Light
+### Enemies
 
-- **Light brighter than full.** The picture the game draws keeps light past full white, so a torch's flame,
-  lava and lit stone no longer end up the same white, and the glow round them grows with how bright they
-  really are. Lava, flames and glowing textures are drawn brighter than their pictures, and the living
-  flames on torches and fires add to the glow. Toned down to the screen at the very end.
+- **Solid enemies.** Each is a solid figure built from its own pictures, one for every step of a walk or an
+  attack, turned a little so that a side always shows. They can sway as well, in time with their steps (off as
+  the mod comes). "Solid enemies" off brings back the game's flat pictures.
+- **They burst into blocks.** A solid enemy breaks up into the blocks it was made of as it dies.
+- **Looks for enemies.** Backlight, cel shading with an ink line, comic dots, richer colour, paper cut-outs and
+  card standees. All off as the mod comes, and on enemies only.
+
+### Fire and hits
+
+- **Living flames on everything that burns.** Burning enemies, doors and crates, braziers, camp fires and you
+  yourself, each in its fire's own colour. A hit with an enchanted weapon flares in the weapon's colour.
+- **Explosions are balls of fire.** Bombs and fire wands, in place of the flat picture.
+- **Torches.** A flame is the size of its picture; some were drawn nearly twice too big. The flat red puffs
+  beside a torch are now licks of flame off its top. Torch brightness and the glow round flames have settings.
+- **Chips off walls.** A shot, bolt, bomb or arrow throws small blocks out of the wall, floor or ceiling it
+  hits. They are only seen: the level and your save stay as they are.
+- **Broken bits in the right colours.** What a weapon knocks off takes the colour of what it struck, in place of
+  the same pale bits off everything.
+
+### Water
+
+- **Fire and magic in the water.** Flames, bolts, beams and explosions show in water, wet floors and ice.
+- **What you hold** is mirrored too, and so are torches with their sticks, pots and other solid things.
+- **Reflections from the map.** A reflection that leaves the screen is followed through the level's map to the
+  wall or ceiling it meets. Looking down into a pool no longer shows a smear of the room at the screen's edge.
+- **No lines between tiles** of water, and fog fades where it meets the water.
+
+### Light and walls
+
+- **Light brighter than full.** The picture keeps light past full white, so a torch's flame, lava and lit stone
+  no longer end up the same white, and the glow round them grows with how bright they really are.
 - **Light carried across the level.** Light thrown back by lit stone carries a few tiles through the level,
   round corners and down passages but never through a wall: a lit room spills into the hall beside it and
-  lava reddens the walls round it. Works from the level's map, so it is there when its source is off screen.
+  lava reddens the walls round it.
 - **Shade in closed-in places.** Corridors, alcoves, dead ends, small rooms and places under a low roof are
-  darker than open halls, from the level's map. Torches still light their corridors.
-- **Reflections from the map.** A reflection in water or a wet floor that leaves the screen is followed
-  through the level's map to the wall or ceiling it meets, and drawn in that surface's colour and light.
-  Looking down into a pool no longer shows a smear of the room at the screen's edge.
+  darker than open halls. Torches still light their corridors.
+- **Raised stone has solid sides.** The depth in walls and floors was drawn in thin layers, seen as stripes from
+  the side. Each raised pixel now has a clean side, lit by the way it faces.
 
 ### Smoothness and speed
 
 - **Smooth edges over frames.** Each frame is drawn a fraction of a pixel aside from the last and blended
-  with the frames before, where the same place was seen: edges, mortar lines and far floors stop stepping
-  and crawling. Textures come out a little softer. Needs OpenGL 4.1; on an older driver it stays off.
+  with the frames before: edges, mortar lines and far floors stop stepping and crawling. Textures come out a
+  little softer. Needs OpenGL 4.1; on an older driver it stays off.
 - **FSR upscale.** With the picture size set below 1, the smaller picture is drawn up to the window with
-  AMD's FidelityFX Super Resolution 1 and sharpened, in place of a plain stretch: edges stay as clean as at
-  full size.
+  AMD's FidelityFX Super Resolution 1 and sharpened, in place of a plain stretch.
 
-Each has a setting in the DelverHD app (Picture, Lighting and shadows, and Water tabs), and the Off config
-switches them all off.
+### The app and the keys
+
+- **Settings in eleven tabs**, down the side, with headings in each. Three bars beside a setting say how much it
+  changes the picture. The ones that hardly show are together at the end of their tab, and one that can do
+  nothing as the others stand is dimmed and says what it needs.
+- **Seven new configs.** Solid, Comic, Papercraft, Noir, Flooded and Infernal are whole looks; Handheld is the
+  lightest, for a handheld or an old laptop. Balanced now has the full look at the window's own size, which is
+  much quicker than Full. The app says what the chosen config is for.
+- **F8** in the game switches between Delver HD and the game as it comes, and back.
+
+### Fixes
+
+- **Hard texture pixels are hard.** With "Smooth texture pixels" at 0, and in the Off config, stone was blurred
+  with red seams.
+- **Settings changed in a running game** reach see-through surfaces at once, not at the next start.
+
+Your settings and saved configs are kept. New effects come on as the mod comes; each has a setting in the app,
+and the Off config switches them off.
 
 ## December 4, 2026
 

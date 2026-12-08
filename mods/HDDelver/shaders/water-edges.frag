@@ -19,6 +19,10 @@ uniform float u_noise_mod;
 // when it is running. Without it both stay 0.
 uniform vec3 u_sheetSize;
 uniform float u_edgesOn;
+// Also from the code half: the floors round the eye (see water.frag), to find where a bank turns a corner.
+uniform sampler2D u_gridMap;
+uniform vec3 u_gridOrigin;
+const float GRID_SUB = 4.0;
 
 varying vec4 v_position;
 varying vec4 v_color;
@@ -93,6 +97,41 @@ vec4 asTheGameDoes() {
   return mix(u_FogColor, v_color * tex_Color, v_fogFactor);
 }
 
+// How low a tile goes, read at two places: a thing standing in the water raises the map where it stands.
+float lowest(vec2 tile) {
+  vec2 at = ((tile - u_gridOrigin.xy) * GRID_SUB + 0.5) / (64.0 * GRID_SUB);
+  if (at.x < 0.0 || at.y < 0.0 || at.x >= 1.0 || at.y >= 1.0) return 64.0;
+  vec4 one = texture2D(u_gridMap, at) * 255.0;
+  vec4 two = texture2D(u_gridMap, at + (GRID_SUB - 1.0) / (64.0 * GRID_SUB)) * 255.0;
+  return min(one.r * 256.0 + one.g, two.r * 256.0 + two.g) / 512.0 - 64.0;
+}
+
+// The game lays a strip along each side of a tile of water that has a bank, as long as the tile. Where the bank turns
+// away from the water, the strip stops there, and its foam with it, cut off square. This is how much of the foam's
+// width is left here: 1, and less and less, as round as a coin's edge, over the last bit before such a corner.
+float beforeCorner(float out_) {
+  if (u_gridOrigin.z <= 0.0 || u_noise_mod > 2.0) return 1.0;
+  // Which way the strip runs: the way out from the shore is the one the place changes in as out_ does.
+  vec2 slope = vec2(dFdx(out_), dFdy(out_));
+  vec2 x = vec2(dFdx(v_position.x), dFdy(v_position.x)), z = vec2(dFdx(v_position.z), dFdy(v_position.z));
+  float east = length(slope - x), west = length(slope + x), south = length(slope - z), north = length(slope + z);
+  bool acrossX = min(east, west) < min(south, north);
+  vec2 out2 = acrossX ? vec2(east < west ? 1.0 : -1.0, 0.0) : vec2(0.0, south < north ? 1.0 : -1.0);
+  // A step towards the middle, so that a point on the tile's very side counts to this tile.
+  vec2 tile = floor(v_position.xz + out2 * (0.5 - out_));
+  float along = clamp((acrossX ? v_position.z : v_position.x) - (acrossX ? tile.y : tile.x), 0.0, 1.0);
+  float left = min(along, 1.0 - along);
+  const float turn = 0.28;
+  if (left >= turn) return 1.0;
+  vec2 on = (acrossX ? vec2(0.0, 1.0) : vec2(1.0, 0.0)) * (along > 0.5 ? 1.0 : -1.0);
+  // It turns away if the tile past the end and the one beside that, behind the bank, are both open at this height
+  // (the map has water 0.4 lower than its surface, so a floor level with it is that much higher).
+  float here = lowest(tile), next = lowest(tile + on) - here, behind = lowest(tile + on - out2) - here;
+  if (next < -0.15 || next > 0.55 || behind < -0.15 || behind > 0.55) return 1.0;
+  float gone = 1.0 - left / turn;
+  return sqrt(max(1.0 - gone * gone, 0.0));
+}
+
 void main() {
   if (u_edgesOn < 0.5 || c_shore <= 0.0 || u_sheetSize.x <= 0.0) {
     gl_FragColor = asTheGameDoes();
@@ -104,6 +143,7 @@ void main() {
   float cell = u_sheetSize.z;
   vec2 corner = floor(texel / cell) * cell;
   float out_ = 1.0 - (texel.y - corner.y) / cell;   // 0 at the shore, 1 at the far side of the strip
+  float whole = beforeCorner(out_);
   vec3 tint = texture2D(u_texture, (corner + vec2(cell * 0.5, cell - 0.5)) / u_sheetSize.xy).rgb;
 
   // Lava (its band is a strong red to orange: red far above blue) has no foam. Where it meets rock it is chilled into a rim of
@@ -114,11 +154,11 @@ void main() {
     if (u_noise_mod > 2.0) discard;
     float along_ = v_position.x + v_position.z;
     float seconds = u_time / 62.0;
-    float rim = (0.16 + 0.06 * snoise(vec2(along_ * 3.0, seconds * 0.03))) * c_lavaRim;
+    float rim = (0.16 + 0.06 * snoise(vec2(along_ * 3.0, seconds * 0.03))) * c_lavaRim * whole;
     float soft_ = max(fwidth(out_) * 1.2, 0.004);
     float crust = 1.0 - smoothstep(rim - soft_, rim + soft_, out_);
     float glow = (1.0 - smoothstep(0.0, 0.05 + soft_, abs(out_ - rim))) * (0.6 + 0.4 * snoise(vec2(along_ * 7.0, seconds * 0.2)));
-    float amount_ = max(crust * 0.92, glow);
+    float amount_ = max(crust * 0.92, glow) * smoothstep(0.0, 0.3, whole);
     if (amount_ < 0.01) discard;
     vec3 rock = vec3(0.05, 0.025, 0.018) + v_color.rgb * vec3(0.06, 0.045, 0.04);
     vec3 hot = vec3(1.0, 0.42, 0.06) * 1.4;
@@ -134,16 +174,16 @@ void main() {
   float churn = u_noise_mod > 2.0 ? 1.0 : 0.0;
   float swell = sin(t * 0.8 + along * 1.3);
   float wobble = snoise(vec2(along * 2.5, t * 0.2)) * 0.6 + snoise(vec2(along * 6.0 + 5.0, -t * 0.35)) * 0.4;
-  float reach = (0.13 + 0.05 * wobble + 0.035 * swell) * (1.0 + 0.5 * churn) * c_shore;
+  float reach = (0.13 + 0.05 * wobble + 0.035 * swell) * (1.0 + 0.5 * churn) * c_shore * whole;
   float soft = max(fwidth(out_) * 1.2, 0.004);
   float band = 1.0 - smoothstep(reach - soft, reach + soft, out_);
   // Thickest at the shore and thinning towards its edge, broken into bubbles.
   float bubbles = snoise(v_position.xz * 22.0 + vec2(t * 0.3, -t * 0.2)) * 0.5 + 0.5;
   float foam = band * (0.5 + 0.5 * (1.0 - smoothstep(0.0, reach, out_))) * (0.7 + 0.3 * bubbles);
   // The last wave, running back out: a fainter, thinner line just beyond.
-  float back = reach + 0.06 + 0.04 * sin(t * 0.8 + along * 1.3 + 1.8);
+  float back = reach + (0.06 + 0.04 * sin(t * 0.8 + along * 1.3 + 1.8)) * whole;
   float trail = (1.0 - smoothstep(0.0, soft + 0.012, abs(out_ - back))) * 0.35 * (0.6 + 0.4 * bubbles);
-  float amount = clamp(max(foam, trail), 0.0, 1.0) * 0.9;
+  float amount = clamp(max(foam, trail), 0.0, 1.0) * 0.9 * smoothstep(0.0, 0.3, whole);
   if (amount < 0.01) discard;
 
   // In the colour of the game's band (pale for water), which water lifts towards white.

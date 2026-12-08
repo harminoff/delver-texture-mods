@@ -3,17 +3,15 @@ Delver HD
 
 Light, shadow, water, lava and solid things for Delver, made with shaders and a little code.
 
-WHAT'S NEW (December 2, 2026)
+WHAT'S NEW (December 8, 2026)
 
-- Works with Doom Delver: Doom's levels are lit and graded like Delver HD, a little grimier. Lamps,
-  torches and barrels light the room around them, slime barrels glow green, and screens and light
-  panels glow. Doom's textures get relief and shine, and its columns, lamps, torches and barrels are
-  solid. Slime glows and bubbles; blood lies dark and glossy. Shots are visible as tracers, with a
-  muzzle flash and sparks. Delver HD takes over Doom Delver's lights instead of doubling them, so the
-  two mods can run alone or together.
-- Monsters, pickups and models shine by their material: steel and gold glint in the light.
-- The game's hard-edged halos round lights are off by default.
-- Far-off thin things go soft instead of doubling; sparks settle on the floor.
+- Enemies are solid, built from their own pictures, and burst into blocks as they die. There are looks
+  for them too: comic, paper, cel shading and more.
+- Everything that burns has living flames, explosions are balls of fire, and shots knock chips off walls.
+- Water mirrors fire, magic and what you hold.
+- Light carries round corners, closed-in places are darker, and bright things glow by how bright they are.
+- Seven new configs, and settings in eleven tabs that say how much each one changes the picture.
+- F8 in the game switches Delver HD off and on, to compare.
 
 The full list is in CHANGELOG.txt.
 

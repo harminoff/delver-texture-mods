@@ -46,6 +46,8 @@ public final class Main implements Runnable {
     float filterView = filterViewFor(System.getenv("HDDELVER_DEBUG"));
     // Tools for making the mod (DevTools): off unless asked for.
     private final DevTools devTools = DevTools.startIfWanted(this);
+    // F8: the game as it comes, and back (VanillaSwitch).
+    final VanillaSwitch vanilla = new VanillaSwitch(this);
 
     static float filterViewFor(String name) {
         if ("ao".equals(name)) return 2f;
@@ -171,14 +173,19 @@ public final class Main implements Runnable {
     /** The game's own drawings go back in place of the mod's models: before anything can save the game. */
     void putDrawingsBack(String where) {
         try {
+            heldMirror.drawEnds(GameManager.renderer, solidFrame == Gdx.graphics.getFrameId());
             torchModels.drawEnds();
             itemModels.drawEnds();
             projectileModels.drawEnds();
+            blasts.drawEnds();
             roundModels.drawEnds();
             fireFlames.drawEnds();
+            looseFlames.drawEnds();
             grassModels.drawEnds();
             smokePuffs.drawEnds();
             pieces.drawEnds();
+            monsterModels.drawEnds();
+            figureLooks.drawEnds();
             Prof.mark(where + "drawEnds");
         } catch (Throwable problem) {
             System.out.println("[Delver HD] putting drawings back: " + problem);
@@ -209,7 +216,11 @@ public final class Main implements Runnable {
         }
     }
 
+    /** For the dev tools: the time everything that moves is held at, so that two pictures differ only by a setting; NaN lets it run. */
+    static float still = Float.NaN;
+
     private void everyFrameWork() {
+        if (!Float.isNaN(still)) GlRenderer.time = still;
         Prof.frame();
         Prof.on = devTools != null;
         Prof.start();
@@ -223,22 +234,27 @@ public final class Main implements Runnable {
         }
         putDrawingsBack("");
         try {
+            vanilla.everyFrame();
+            // With the game's own look on (F8), what only feeds the mod's shaders is left undone.
+            boolean hd = !vanilla.on();
             if (liveLook.everyFrame()) forgetSheets();
             giveFilterDepth();
             tellHdr();
             Prof.mark("giveFilterDepth");
-            watchWater();
-            Prof.mark("watchWater");
-            watchEdges();
-            Prof.mark("watchEdges");
-            watchWorld();
-            Prof.mark("watchWorld");
-            shareFixedLights();
-            Prof.mark("shareFixedLights");
-            shareFalls();
-            Prof.mark("shareFalls");
-            trackRipples();
-            Prof.mark("trackRipples");
+            if (hd) {
+                watchWater();
+                Prof.mark("watchWater");
+                watchEdges();
+                Prof.mark("watchEdges");
+                watchWorld();
+                Prof.mark("watchWorld");
+                shareFixedLights();
+                Prof.mark("shareFixedLights");
+                shareFalls();
+                Prof.mark("shareFalls");
+                trackRipples();
+                Prof.mark("trackRipples");
+            }
             makeIceSlippery();
             Prof.mark("makeIceSlippery");
             if (GameManager.renderer != null) {
@@ -262,13 +278,21 @@ public final class Main implements Runnable {
                 smokePuffs.tick(GameManager.renderer.loadedLevel, tuned("c_puffs", 1f) > 0.5f);
                 haloSwitch.everyFrame(tuned("c_gameHalos", 0f) > 0.5f);
                 Prof.mark("smokePuffs.tick");
+                if (tuned("c_pieces", 1f) > 0.5f || tuned("c_wallChips", 1f) > 0f) surfaces.ready(GameManager.renderer.loadedLevel);
                 pieces.tick(GameManager.renderer.loadedLevel, tuned("c_pieces", 1f) > 0.5f, tuned("c_burst", 1f) > 0.5f);
                 Prof.mark("pieces.tick");
-                tileFields.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position);
-                Prof.mark("tileFields.tick");
-                lightSpread.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position, true);
-                Prof.mark("lightSpread.tick");
-            drip();
+                readLooks();
+                monsterModels.tick(GameManager.renderer.loadedLevel, tuned("c_solidMonsters", 1f) > 0.5f, Math.max(0.25f, tuned("c_monsterDepth", 1.5f)), tuned("c_cubeBurst", 1f) > 0.5f);
+                Prof.mark("monsterModels.tick");
+                wallChips.tick(GameManager.renderer.loadedLevel, tuned("c_wallChips", 1f));
+                Prof.mark("wallChips.tick");
+                if (hd) {
+                    tileFields.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position);
+                    Prof.mark("tileFields.tick");
+                    lightSpread.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position, true);
+                    Prof.mark("lightSpread.tick");
+                    drip();
+                }
             }
             reloadChangedShaders();
             Prof.mark("reloadChangedShaders");
@@ -470,6 +494,11 @@ public final class Main implements Runnable {
 
     private java.io.File shaderFolder;
 
+    /** The folder the mod's shaders are read from, once the game has found it; null before. */
+    java.io.File shaderFolder() {
+        return shaderFolder;
+    }
+
     /**
      * The strengths chosen in the DelverHD app, kept in the game's save folder (save\hd-settings.txt), written
      * into this copy's shader files if they differ, once, as the game starts. A Workshop update puts the files
@@ -510,6 +539,20 @@ public final class Main implements Runnable {
     /** Each of the mod's shader files: when it was last changed, and its text as the game is using it. */
     private final java.util.Map<String, Long> shaderTimes = new java.util.HashMap<String, Long>();
     private final java.util.Map<String, String> shaderTexts = new java.util.HashMap<String, String>();
+    /**
+     * Every text each shader file has had while the game ran, so a shader can be traced to its file (VanillaSwitch).
+     * Only a mark of each text is kept: the texts themselves, a new one for every slider moved, would fill the memory.
+     */
+    private final java.util.Map<Long, String> shaderHistory = new java.util.HashMap<Long, String>();   // mark of the text -> file name
+
+    private static long markOf(String text) {
+        return (long) text.length() << 32 | text.hashCode() & 0xffffffffL;
+    }
+
+    /** Which of the mod's shader files a program's source came from, now or earlier in this run; null if none. */
+    String shaderFileFor(String source) {
+        return source == null ? null : shaderHistory.get(markOf(source));
+    }
 
     private static String shaderText(java.io.File file) {
         return new FileHandle(file).readString().replace("{{MAX_DYNAMIC_LIGHTS}}", Integer.toString(GlRenderer.MAX_DYNAMIC_LIGHTS));
@@ -521,6 +564,8 @@ public final class Main implements Runnable {
      * from it, so a change shows at once. A shader that won't build is left as it was.
      */
     private void reloadChangedShaders() {
+        // With the game's own look on (F8) the mod's shaders are set aside; changes are picked up once it's off.
+        if (vanilla.on()) return;
         if (++reloadTick % 20 != 0 || com.interrupt.dungeoneer.game.Game.modManager == null) return;
         if (shaderFolder == null) {
             FileHandle ours = com.interrupt.dungeoneer.game.Game.modManager.findFile("shaders/post_filter_hd.frag");
@@ -529,6 +574,7 @@ public final class Main implements Runnable {
             for (java.io.File file : shaderFiles()) {
                 shaderTimes.put(file.getName(), file.lastModified());
                 shaderTexts.put(file.getName(), shaderText(file));
+                shaderHistory.put(markOf(shaderTexts.get(file.getName())), file.getName());
             }
             applySavedSettings();
             return;
@@ -544,6 +590,7 @@ public final class Main implements Runnable {
             shaderTimes.put(file.getName(), changed);
             String inUse = shaderTexts.get(file.getName());
             String onDisk = shaderText(file);
+            shaderHistory.put(markOf(onDisk), file.getName());
             if (inUse == null) shaderTexts.put(file.getName(), onDisk);
             else if (!inUse.equals(onDisk)) {
                 newer.put(inUse, onDisk);
@@ -591,35 +638,84 @@ public final class Main implements Runnable {
             old.dispose();
             rebuilt++;
         }
+        // Shaders the game keeps outside any holder: the see-through one (main-transparent.frag) is only here.
+        ShaderProgram[] loose = {GlRenderer.smoothLighting, GlRenderer.smoothLightingTransparent, GlRenderer.spriteShader, GlRenderer.waterShader};
+        for (int i = 0; i < loose.length; i++) {
+            ShaderProgram made = rebuiltLoose(loose[i], newer, failed);
+            if (made == null) continue;
+            if (i == 0) GlRenderer.smoothLighting = made;
+            else if (i == 1) GlRenderer.smoothLightingTransparent = made;
+            else if (i == 2) GlRenderer.spriteShader = made;
+            else GlRenderer.waterShader = made;
+            loose[i].dispose();
+            rebuilt++;
+        }
         for (java.util.Map.Entry<String, String> each : newer.entrySet()) {
             if (!failed.contains(each.getKey())) shaderTexts.put(names.get(each.getKey()), each.getValue());
         }
         if (rebuilt > 0) System.out.println("[Delver HD] settings changed: " + rebuilt + " shader(s) rebuilt");
     }
 
-    private String tunedFrom;
-    private final java.util.Map<String, Float> tunedValues = new java.util.HashMap<String, Float>();
+    /** A loose shader built again from its changed files; null if none of its files changed or it would not build. */
+    private static ShaderProgram rebuiltLoose(ShaderProgram old, java.util.Map<String, String> newer, java.util.Set<String> failed) {
+        if (old == null) return null;
+        String vertex = old.getVertexShaderSource(), fragment = old.getFragmentShaderSource();
+        String newVertex = newer.get(vertex), newFragment = newer.get(fragment);
+        if (newVertex == null && newFragment == null) return null;
+        ShaderProgram made = new ShaderProgram(newVertex != null ? newVertex : vertex, newFragment != null ? newFragment : fragment);
+        if (made.isCompiled()) return made;
+        System.out.println("[Delver HD] a changed shader would not build and was left as it was: " + made.getLog());
+        made.dispose();
+        if (newVertex != null) failed.add(vertex);
+        if (newFragment != null) failed.add(fragment);
+        return null;
+    }
+
+    /** The strengths read from each of the files, and the text of it they were read from. */
+    private final java.util.Map<String, String> tunedFrom = new java.util.HashMap<String, String>();
+    private final java.util.Map<String, java.util.Map<String, Float>> tunedValues = new java.util.HashMap<String, java.util.Map<String, Float>>();
+
+    /** The looks chosen for enemies, which are kept in the shader of flat pictures. */
+    private void readLooks() {
+        String file = "sprite.frag";
+        figureLooks.backlight = tuned(file, "c_backlight", 0f);
+        figureLooks.cel = tuned(file, "c_cel", 0f);
+        figureLooks.pop = tuned(file, "c_pop", 0f);
+        figureLooks.dots = tuned(file, "c_halftone", 0f);
+        figureLooks.side = tuned(file, "c_side", 0.9f);
+        figureLooks.rim = tuned(file, "c_rim", 0.7f);
+        figureLooks.card = tuned(file, "c_standee", 0f) > 0f ? FigureLooks.CARD : tuned(file, "c_paper", 0f) > 0f ? FigureLooks.PAPER : FigureLooks.BARE;
+    }
 
     /**
      * A strength the code half itself uses, kept with the others at the top of the filter's file so
      * that the DelverHD app can set it and a change shows at once.
      */
     private float tuned(String name, float otherwise) {
-        String text = shaderTexts.get("post_filter_hd.frag");
+        return tuned("post_filter_hd.frag", name, otherwise);
+    }
+
+    /** The same, of a strength kept in another of the mod's shader files. */
+    private float tuned(String file, String name, float otherwise) {
+        // The game's own look (F8): every effect of the code half off, and the game's halos round lights shown.
+        if (vanilla.on()) return "c_gameHalos".equals(name) ? 1f : 0f;
+        String text = shaderTexts.get(file);
         if (text == null) return otherwise;
-        if (text != tunedFrom) {
-            tunedFrom = text;
-            tunedValues.clear();
+        java.util.Map<String, Float> values = tunedValues.get(file);
+        if (values == null || text != tunedFrom.get(file)) {
+            tunedFrom.put(file, text);
+            values = new java.util.HashMap<String, Float>();
+            tunedValues.put(file, values);
             java.util.regex.Matcher line = java.util.regex.Pattern.compile("const\\s+float\\s+(c_\\w+)\\s*=\\s*([0-9.]+)").matcher(text);
             while (line.find()) {
                 try {
-                    tunedValues.put(line.group(1), Float.valueOf(line.group(2)));
+                    values.put(line.group(1), Float.valueOf(line.group(2)));
                 } catch (NumberFormatException skipped) {
                     // Written as something other than a plain number; the usual value stands.
                 }
             }
         }
-        Float value = tunedValues.get(name);
+        Float value = values.get(name);
         return value == null ? otherwise : value;
     }
 
@@ -717,18 +813,28 @@ public final class Main implements Runnable {
             Prof.mark("world:torchModels.drawStarts");
             itemModels.drawStarts(tuned("c_solidItems", 1f) > 0.5f, tuned("c_solidHeld", 1f) > 0.5f, GlRenderer.time);
             Prof.mark("world:itemModels.drawStarts");
+            // Before things in flight: those hide what glows near where a bolt bursts.
+            blasts.drawStarts(GameManager.renderer.loadedLevel, tuned("c_blasts", 1f) > 0.5f);
             projectileModels.drawStarts(tuned("c_projectiles", 1f) > 0.5f);
             Prof.mark("world:projectileModels.drawStarts");
             roundModels.drawStarts(tuned("c_solidPots", 1f) > 0.5f);
             Prof.mark("world:roundModels.drawStarts");
-            fireFlames.drawStarts(tuned("c_fireFlames", 1f) > 0f && tuned("c_torchFlames", 1f) > 0f);
+            fireFlames.drawStarts(GameManager.renderer.loadedLevel, tuned("c_fireFlames", 1f) > 0f && tuned("c_torchFlames", 1f) > 0f);
             Prof.mark("world:fireFlames.drawStarts");
+            looseFlames.drawStarts(GameManager.renderer.loadedLevel, tuned("c_torchFlames", 1f) > 0f && tuned("c_solidTorches", 1f) > 0.5f,
+                    tuned("c_torchFlames", 1f) > 0f && tuned("c_fireFlames", 1f) > 0f);
+            Prof.mark("world:looseFlames.drawStarts");
             grassModels.drawStarts(tuned("c_solidPlants", 1f) > 0.5f, GlRenderer.time);
             Prof.mark("world:grassModels.drawStarts");
             smokePuffs.drawStarts(tuned("c_puffs", 1f) > 0.5f);
             Prof.mark("world:smokePuffs.drawStarts");
             pieces.drawStarts(tuned("c_pieces", 1f) > 0.5f);
             Prof.mark("world:pieces.drawStarts");
+            monsterModels.drawStarts(tuned("c_solidMonsters", 1f) > 0.5f, tuned("c_monsterTurn", 30f), tuned("c_monsterRight", 0f) > 0.5f, tuned("c_monsterWobble", 0f), Math.max(0.1f, tuned("c_swaySpeed", 2f)), tuned("c_swaySteps", 1f) > 0.5f);
+            figureLooks.drawStarts(GameManager.renderer.loadedLevel);
+            Prof.mark("world:monsterModels.drawStarts");
+            wallChips.drawStarts(GameManager.renderer.loadedLevel);
+            Prof.mark("world:wallChips.drawStarts");
         }
         addLavaLights();
         Prof.mark("world:addLavaLights");
@@ -788,9 +894,17 @@ public final class Main implements Runnable {
 
     private com.badlogic.gdx.graphics.Texture boundSheet;
 
-    /** The sheets already set to be read smoothly. */
-    private final java.util.Set<com.badlogic.gdx.graphics.Texture> smoothSheets = java.util.Collections.newSetFromMap(
-            new java.util.IdentityHashMap<com.badlogic.gdx.graphics.Texture, Boolean>());
+    /** The sheets already set to be read smoothly, and how the game had them read (its min and mag filters). */
+    private final java.util.Map<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture.TextureFilter[]> smoothSheets =
+            new java.util.IdentityHashMap<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture.TextureFilter[]>();
+
+    /** The game's own look (F8) reads the sheets as the game does; Delver HD's reads them smoothly again. */
+    void sheetsAsTheGameHas(boolean game) {
+        for (java.util.Map.Entry<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture.TextureFilter[]> each : smoothSheets.entrySet()) {
+            if (game) each.getKey().setFilter(each.getValue()[0], each.getValue()[1]);
+            else each.getKey().setFilter(com.badlogic.gdx.graphics.Texture.TextureFilter.Linear, com.badlogic.gdx.graphics.Texture.TextureFilter.Linear);
+        }
+    }
     private boolean sheetFailed;
 
     /**
@@ -805,7 +919,8 @@ public final class Main implements Runnable {
             int bound = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_TEXTURE_BINDING_2D);
             for (com.interrupt.dungeoneer.gfx.TextureAtlas atlas : com.interrupt.dungeoneer.gfx.TextureAtlas.cachedRepeatingAtlases.values()) {
                 if (atlas == null || atlas.texture == null || atlas.texture.getTextureObjectHandle() != bound) continue;
-                if (smoothSheets.add(atlas.texture)) {
+                if (!smoothSheets.containsKey(atlas.texture)) {
+                    smoothSheets.put(atlas.texture, new com.badlogic.gdx.graphics.Texture.TextureFilter[] {atlas.texture.getMinFilter(), atlas.texture.getMagFilter()});
                     atlas.texture.setFilter(com.badlogic.gdx.graphics.Texture.TextureFilter.Linear, com.badlogic.gdx.graphics.Texture.TextureFilter.Linear);
                 }
                 shader.setUniformf("u_sheetSize", atlas.texture.getWidth(), atlas.texture.getHeight(), atlas.spriteSize);
@@ -1126,6 +1241,10 @@ public final class Main implements Runnable {
      */
     private final com.badlogic.gdx.utils.FloatArray fallFaces = new com.badlogic.gdx.utils.FloatArray();
     private final float[] fallFace = new float[FALLS * 4];
+    /** For each fall in the level, the light half-way down it: red, green, blue, and nothing. */
+    private final com.badlogic.gdx.utils.FloatArray fallLights = new com.badlogic.gdx.utils.FloatArray();
+    private final float[] fallLight = new float[FALLS * 3];
+    private final com.badlogic.gdx.graphics.Color fallColour = new com.badlogic.gdx.graphics.Color();
     private final float[] spraySeen = new float[FALLS * 4];
     private int fallCount, fallsAge;
     private Level fallsLevel;
@@ -1161,6 +1280,7 @@ public final class Main implements Runnable {
             if (best < 0) break;
             for (int c = 0; c < 4; c++) fallAt[fallCount * 4 + c] = falls.get(best + c);
             for (int c = 0; c < 4; c++) fallFace[fallCount * 4 + c] = fallFaces.get(best + c);
+            for (int c = 0; c < 3; c++) fallLight[fallCount * 3 + c] = fallLights.get(best + c);
             fallCount++;
         }
         if (fallCount > 0 && !fallsAnnounced) {
@@ -1184,6 +1304,7 @@ public final class Main implements Runnable {
     private boolean ripplesAnnounced;
 
     private float rippleClock() {
+        if (!Float.isNaN(still)) return still % 1000f;
         return ((System.nanoTime() - rippleStart) / 1e9f) % 1000f;
     }
 
@@ -1309,7 +1430,13 @@ public final class Main implements Runnable {
                 iceAge = 0;
                 iceX = x;
                 iceY = y;
-                makeIceMap(level);
+                // On the map's own unit, not over whatever the game has bound on unit 0 (see shareGrid).
+                Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0 + ICE_UNIT);
+                try {
+                    makeIceMap(level);
+                } finally {
+                    Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0);
+                }
             }
             if (!iceAny || iceMap == null) {
                 shader.setUniformf("u_iceOrigin", 0f, 0f, 0f);
@@ -1415,7 +1542,10 @@ public final class Main implements Runnable {
         if (gridFailed || !shader.hasUniform("u_gridOrigin")) return;
         try {
             Level level = GameManager.renderer.loadedLevel;
-            if (level == null || tuned("c_gridShadows", 1f) <= 0f) {
+            // With the level's shadows off the water still needs its heights, to tell a fall from a small step in a
+            // pool and to find where its banks turn, and nothing else of it: a quarter says so.
+            boolean off = tuned("c_gridShadows", 1f) <= 0f;
+            if (level == null || off && !shader.hasUniform("u_waterSpeed") && !shader.hasUniform("u_edgesOn")) {
                 shader.setUniformf("u_gridOrigin", 0f, 0f, 0f);
                 return;
             }
@@ -1425,12 +1555,20 @@ public final class Main implements Runnable {
                 gridAge = 0;
                 gridX = x;
                 gridY = y;
-                makeGridMap(level);
+                // Made on the grid's own texture unit: making or filling a texture binds it where the active
+                // unit is, and the water is set up with its own texture already bound on unit 0, which the
+                // game counts as still there (filled on unit 0, the water flashed each time it was made).
+                Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0 + GRID_UNIT);
+                try {
+                    makeGridMap(level);
+                } finally {
+                    Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0);
+                }
             }
             gridMap.bind(GRID_UNIT);
             Gdx.gl20.glActiveTexture(com.badlogic.gdx.graphics.GL20.GL_TEXTURE0);
             shader.setUniformi("u_gridMap", GRID_UNIT);
-            shader.setUniformf("u_gridOrigin", (float) gridX, (float) gridY, 1f);
+            shader.setUniformf("u_gridOrigin", (float) gridX, (float) gridY, off ? 0.25f : 1f);
         } catch (Throwable problem) {
             gridFailed = true;
             System.out.println("[Delver HD] shadows come from the screen alone: " + problem);
@@ -1727,6 +1865,7 @@ public final class Main implements Runnable {
         fallsAge = 0;
         falls.clear();
         fallFaces.clear();
+        fallLights.clear();
         if (level == null) return;
         for (int y = 0; y < level.height; y++) {
             for (int x = 0; x < level.width; x++) {
@@ -1747,6 +1886,12 @@ public final class Main implements Runnable {
                     fallFaces.add(y + 0.5f + dy * 0.5f);
                     fallFaces.add(dx != 0 ? 1f : 0f);
                     fallFaces.add(tile.floorHeight);
+                    fallColour.set(0f, 0f, 0f, 1f);
+                    level.getLightColorAt(x + 0.5f + dx * 0.55f, y + 0.5f + dy * 0.55f, (tile.floorHeight + below.floorHeight) / 2f, null, fallColour);
+                    fallLights.add(fallColour.r);
+                    fallLights.add(fallColour.g);
+                    fallLights.add(fallColour.b);
+                    fallLights.add(0f);
                 }
             }
         }
@@ -2100,6 +2245,16 @@ public final class Main implements Runnable {
             watchSprites(sprites);
             tellFixedLights(sprites.shader);
         }
+        // Enemies have copies of that and of the models' shader to themselves (see FigureLooks), once any are drawn.
+        ShaderInfo flatEnemies = FigureLooks.inUse(FigureLooks.FLAT), solidEnemies = FigureLooks.inUse(FigureLooks.SOLID);
+        if (flatEnemies != null) {
+            watchSprites(flatEnemies);
+            tellFixedLights(flatEnemies.shader);
+        }
+        if (solidEnemies != null) tellFixedLights(solidEnemies.shader);
+        // Puffs of fog over water, which fade where they meet the room as smoke does (fog.frag).
+        ShaderInfo fog = ShaderManager.getShaderManager().getCompiledShader("fog");
+        if (fog != null) watchSprites(fog);
         // Torches, fires and Doom's lamps: Doom's are left still (see sprite-fullbrite.frag).
         ShaderInfo bright = ShaderManager.getShaderManager().getCompiledShader("sprite-fullbrite");
         if (bright != null) tellStillSheets(bright.shader);
@@ -2419,22 +2574,25 @@ public final class Main implements Runnable {
     private final Vector3 figureWork = new Vector3();
     private float itemWide;
     private boolean figuresFailed;
-    /** How many flames the filter is told of: torches' first, then fires' (three tongues to a fire). */
-    private static final int FLAMES = 16;
+    /** How many flames the filter is told of: torches' first (no more than TORCHES), then fires' (a few tongues to each), then puffs of fire. */
+    private static final int FLAMES = 32, TORCHES = 16;
     private final float[] flameWorld = new float[FLAMES * 4];
     private final float[] flameSeen = new float[FLAMES * 4];
     private final float[] flameBeat = new float[FLAMES * 2];
-    /** Each flame's colour: 0 a fire's, 1 blue, 2 green (Doom's blue and green torches). */
+    /** Each flame's colour: 0 a fire's, 1 blue, 2 green, 3 purple, 4 teal; and up to 0.4 more as a loose one cools. */
     private final float[] flameKind = new float[FLAMES];
 
     /** The tops of the nearest solid torches' sticks, as the eye sees them, for the filter's living flames. */
     private void shareFlames(ShaderProgram shader, PerspectiveCamera camera) {
         if (!shader.hasUniform("u_FlameCount")) return;
-        int count = torchModels.flames(flameWorld, flameBeat, camera.position, 14f);
-        count = fireFlames.flames(flameWorld, flameBeat, count, camera.position, 14f, GameManager.renderer.loadedLevel, GlRenderer.time);
         java.util.Arrays.fill(flameKind, 0f);
+        int count = torchModels.flames(flameWorld, flameBeat, flameKind, TORCHES, camera.position, 14f);
+        if (shader.hasUniform("u_StickCount")) shareSticks(shader, camera, count);
+        count = fireFlames.flames(flameWorld, flameBeat, flameKind, count, camera.position, camera.direction, 14f, GameManager.renderer.loadedLevel);
         count = doomFlames.flames(flameWorld, flameBeat, flameKind, count, camera.position, 14f, GlRenderer.time);
+        count = looseFlames.flames(flameWorld, flameBeat, flameKind, count, camera.position, 14f, tuned("c_looseFlames", 1f), torchModels);
         for (int i = 0; i < count; i++) {
+            flameWorld[i * 4 + 3] = underCeiling(flameWorld[i * 4], flameWorld[i * 4 + 1], flameWorld[i * 4 + 2], flameWorld[i * 4 + 3]);
             figureWork.set(flameWorld[i * 4], flameWorld[i * 4 + 1], flameWorld[i * 4 + 2]).sub(camera.position);
             flameSeen[i * 4] = figureWork.dot(across);
             flameSeen[i * 4 + 1] = figureWork.dot(upOf(camera));
@@ -2449,17 +2607,66 @@ public final class Main implements Runnable {
         }
         shader.setUniformf("u_FlameCount", (float) count);
     }
+
+    private final float[] stickFoot = new float[TORCHES * 4], stickUpper = new float[TORCHES * 4], stickLower = new float[TORCHES * 4];
+
+    /** The sticks under the torches' flames (the first so many of them), for water that mirrors one off the screen. */
+    private void shareSticks(ShaderProgram shader, PerspectiveCamera camera, int count) {
+        shader.setUniformf("u_StickCount", (float) count);
+        if (count == 0) return;
+        torchModels.sticks(count, stickFoot, stickUpper, stickLower);
+        for (int i = 0; i < count; i++) {
+            figureWork.set(stickFoot[i * 4], stickFoot[i * 4 + 1], stickFoot[i * 4 + 2]).sub(camera.position);
+            stickFoot[i * 4] = figureWork.dot(across);
+            stickFoot[i * 4 + 1] = figureWork.dot(upOf(camera));
+            stickFoot[i * 4 + 2] = figureWork.dot(camera.direction);
+        }
+        shader.setUniform4fv("u_StickFoot", stickFoot, 0, TORCHES * 4);
+        shader.setUniform4fv("u_StickUpper", stickUpper, 0, TORCHES * 4);
+        shader.setUniform4fv("u_StickLower", stickLower, 0, TORCHES * 4);
+    }
+
+    /** A flame's size, made less where the ceiling over its foot would cut its top off flat. */
+    static float underCeiling(float x, float height, float y, float size) {
+        float room = roomAbove(x, height, y);
+        // It flickers up to nearly half as tall again. One whose foot is in the ceiling is left as it is.
+        return room > 0f ? Math.min(size, Math.max(room / 1.3f, 0.12f)) : size;
+    }
+
+    /** How far the ceiling is above a place: less than 0 in it, and without end under the sky or where there is none. */
+    static float roomAbove(float x, float height, float y) {
+        com.interrupt.dungeoneer.game.Level level = GameManager.renderer.loadedLevel;
+        com.interrupt.dungeoneer.tiles.Tile tile = level == null ? null : level.getTileOrNull((int) Math.floor(x), (int) Math.floor(y));
+        if (tile == null || tile.blockMotion || tile.skyCeiling()) return Float.POSITIVE_INFINITY;
+        return tile.getCeilHeight(x, y) - height;
+    }
+
     private final TorchModels torchModels = new TorchModels();
     private final ProjectileModels projectileModels = new ProjectileModels();
     private final RoundModels roundModels = new RoundModels();
     private final FireFlames fireFlames = new FireFlames();
+    private final LooseFlames looseFlames = new LooseFlames();
     private final DoomFlames doomFlames = new DoomFlames();
     {
         roundModels.useDoomNames(doomFlames);
     }
     private final GrassModels grassModels = new GrassModels();
     private final SmokePuffs smokePuffs = new SmokePuffs();
-    private final Pieces pieces = new Pieces();
+    /** What blows strike, for the chips and bits that fly off it. */
+    private final Surfaces surfaces = new Surfaces();
+    private final Pieces pieces = new Pieces(surfaces);
+    private final FigureLooks figureLooks = new FigureLooks();
+    private final MonsterModels monsterModels = new MonsterModels(figureLooks);
+    final WallChips wallChips = new WallChips(surfaces);
+
+    {
+        pieces.leaveTo = monster -> monsterModels.bursts(monster);
+    }
+
+    /** For the dev tools: every solid figure bursts into its blocks (in the test room, where nothing dies). */
+    void burstFigures() {
+        if (GameManager.renderer != null) monsterModels.burstAll(GameManager.renderer.loadedLevel);
+    }
 
     /** For the dev tools: how many broken-off bits are solid just now. */
     String piecesReport() {
@@ -2489,6 +2696,27 @@ public final class Main implements Runnable {
         }
         shader.setUniformf("u_PuffCount", (float) count);
     }
+    private final Blasts blasts = new Blasts();
+    private final float[] blastAt = new float[Blasts.BLASTS * 4];
+    private final float[] blastLook = new float[Blasts.BLASTS * 3];
+
+    /** The explosions going off, as the eye sees them, for the filter to draw and the water to mirror. */
+    private void shareBlasts(ShaderProgram shader, PerspectiveCamera camera) {
+        if (!shader.hasUniform("u_BlastCount")) return;
+        int count = tuned("c_blasts", 1f) > 0.5f ? blasts.blasts(blastAt, blastLook) : 0;
+        for (int i = 0; i < count; i++) {
+            figureWork.set(blastAt[i * 4], blastAt[i * 4 + 1], blastAt[i * 4 + 2]).sub(camera.position);
+            blastAt[i * 4] = figureWork.dot(across);
+            blastAt[i * 4 + 1] = figureWork.dot(upOf(camera));
+            blastAt[i * 4 + 2] = figureWork.dot(camera.direction);
+        }
+        if (count > 0) {
+            shader.setUniform4fv("u_BlastAt", blastAt, 0, Blasts.BLASTS * 4);
+            shader.setUniform3fv("u_BlastLook", blastLook, 0, Blasts.BLASTS * 3);
+        }
+        shader.setUniformf("u_BlastCount", (float) count);
+    }
+
     private final float[] boltWorld = new float[ProjectileModels.BOLTS * 4];
     private final float[] boltWay = new float[ProjectileModels.BOLTS * 3];
     private final float[] boltColour = new float[ProjectileModels.BOLTS * 3];
@@ -2516,9 +2744,9 @@ public final class Main implements Runnable {
             shader.setUniform3fv("u_BoltColour", boltColour, 0, ProjectileModels.BOLTS * 3);
         }
         shader.setUniformf("u_BoltCount", (float) count);
-        if (!shader.hasUniform("u_SparkCount")) return;
         boolean on = tuned("c_projectiles", 1f) > 0.5f;
-        int sparks = on ? projectileModels.sparks(sparkWorld, sparkWay, sparkColour) : 0;
+        boolean takesSparks = shader.hasUniform("u_SparkCount");   // the water doesn't mirror them
+        int sparks = on && takesSparks ? projectileModels.sparks(sparkWorld, sparkWay, sparkColour) : 0;
         for (int i = 0; i < sparks; i++) {
             figureWork.set(sparkWorld[i * 4], sparkWorld[i * 4 + 1], sparkWorld[i * 4 + 2]).sub(camera.position);
             sparkSeen[i * 4] = figureWork.dot(across);
@@ -2535,7 +2763,8 @@ public final class Main implements Runnable {
             shader.setUniform3fv("u_SparkWay", sparkWaySeen, 0, ProjectileModels.SPARKS * 3);
             shader.setUniform3fv("u_SparkColour", sparkColour, 0, ProjectileModels.SPARKS * 3);
         }
-        shader.setUniformf("u_SparkCount", (float) sparks);
+        if (takesSparks) shader.setUniformf("u_SparkCount", (float) sparks);
+        if (!shader.hasUniform("u_BurstCount")) return;
         int bursts = on ? projectileModels.bursts(burstWorld, burstColour) : 0;
         for (int i = 0; i < bursts; i++) {
             figureWork.set(burstWorld[i * 4], burstWorld[i * 4 + 1], burstWorld[i * 4 + 2]).sub(camera.position);
@@ -2799,6 +3028,7 @@ public final class Main implements Runnable {
                 shareBolts(shader, camera);
                 Prof.mark("filter:shareBolts");
                 sharePuffs(shader, camera);
+                shareBlasts(shader, camera);
                 Prof.mark("filter:sharePuffs");
                 filterFailures = 0;
             } catch (Throwable problem) {
@@ -2943,6 +3173,7 @@ public final class Main implements Runnable {
     void edgesStart(ShaderProgram shader) {
         try {
             shareSheet(shader);
+            shareGrid(shader, GameManager.renderer.camera.position);
             blendWas = Gdx.gl.glIsEnabled(GL20.GL_BLEND);
             Gdx.gl.glEnable(GL20.GL_BLEND);
             Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
@@ -2961,6 +3192,87 @@ public final class Main implements Runnable {
         if (!blendWas) Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
+    private boolean copyLacksWater, solidsFailed, solidsAnnounced;
+    private final HeldMirror heldMirror = new HeldMirror();
+
+    /** Called just before the game starts drawing water: the room is copied, with the solid things in it. */
+    void waterComes() {
+        if (waterFailures >= 3 || Gdx.graphics.getFrameId() == sceneFrame) return;
+        try {
+            if (!sceneReady()) return;
+            copyLacksWater = true;
+            if (tuned("water.frag", "c_mirror", 0.9f) <= 0f) return;
+            if (!solidsFailed) solidsIntoCopy();
+            heldMirror.draw(GameManager.renderer, GameManager.renderer.loadedLevel, scene.width, scene.height);
+            scene.soften(org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING));
+        } catch (Throwable problem) {
+            waterFailures++;
+            System.out.println("[Delver HD] water: " + problem);
+        }
+    }
+
+    /** How far from the eye, in tiles, a solid thing can be and still be put into the copy of the room. */
+    private static final float SOLIDS_REACH = 14f;
+
+    /**
+     * The game draws torches, pots and other things that aren't part of the level after the water, so the copy
+     * of the room has none of them and a torch was mirrored as a flame with nothing under it. Those that are
+     * solid are drawn into the copy here as the game will draw them into the picture. Plants are left out:
+     * there are too many of them to draw twice.
+     */
+    private void solidsIntoCopy() {
+        GlRenderer renderer = GameManager.renderer;
+        Level level = renderer.loadedLevel;
+        if (level == null || GlRenderer.modelShaderInfo == null) return;
+        int canvas = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER_BINDING);
+        int sheet = org.lwjgl.opengl.GL11.glGetInteger(org.lwjgl.opengl.GL11.GL_TEXTURE_BINDING_2D);
+        boolean culled = Gdx.gl.glIsEnabled(GL20.GL_CULL_FACE);
+        int drawn = 0;
+        scene.drawInto();
+        try {
+            Gdx.gl.glEnable(GL20.GL_CULL_FACE);
+            drawn += solidsIntoCopy(renderer, level.entities);
+            drawn += solidsIntoCopy(renderer, level.non_collidable_entities);
+            drawn += solidsIntoCopy(renderer, level.static_entities);
+        } catch (Throwable problem) {
+            solidsFailed = true;
+            System.out.println("[Delver HD] torches and other solid things aren't mirrored in water: " + problem);
+        } finally {
+            if (!culled) Gdx.gl.glDisable(GL20.GL_CULL_FACE);
+            org.lwjgl.opengl.GL30.glBindFramebuffer(org.lwjgl.opengl.GL30.GL_FRAMEBUFFER, canvas);
+            // The water's own sheet goes back where it was; the game, which keeps count of what it has bound, is
+            // told to forget, so that it binds afresh next time.
+            org.lwjgl.opengl.GL11.glBindTexture(org.lwjgl.opengl.GL11.GL_TEXTURE_2D, sheet);
+            GlRenderer.clearBoundTexture();
+        }
+        if (drawn > 0 && !solidsAnnounced) {
+            solidsAnnounced = true;
+            System.out.println("[Delver HD] water mirrors torches and other solid things");
+        }
+    }
+
+    private int solidsIntoCopy(GlRenderer renderer, com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Entity> list) {
+        if (list == null) return 0;
+        Vector3 eye = renderer.camera.position;
+        int drawn = 0;
+        for (int i = 0; i < list.size; i++) {
+            com.interrupt.dungeoneer.entities.Entity thing = list.get(i);
+            if (thing == null || !thing.isActive || thing.hidden || thing.outOfDrawDistance) continue;
+            if (!(thing.drawable instanceof com.interrupt.dungeoneer.gfx.drawables.DrawableMesh)
+                    || thing instanceof com.interrupt.dungeoneer.entities.Foliage) continue;
+            float dx = thing.x - eye.x, dy = thing.y - eye.z;
+            if (dx * dx + dy * dy > SOLIDS_REACH * SOLIDS_REACH) continue;
+            com.interrupt.dungeoneer.gfx.drawables.DrawableMesh mesh = (com.interrupt.dungeoneer.gfx.drawables.DrawableMesh) thing.drawable;
+            // What is part of the level has been drawn with it.
+            if (mesh.isStaticMesh || mesh.artType == com.interrupt.dungeoneer.entities.Entity.ArtType.hidden) continue;
+            mesh.update(thing);
+            if (!mesh.isInFrustrum(renderer.camera)) continue;
+            renderer.renderMesh(mesh, GlRenderer.modelShaderInfo);
+            drawn++;
+        }
+        return drawn;
+    }
+
     /** Called as the game starts drawing water: copy the scene once a frame and tell the shader about it. */
     void waterStarts(ShaderProgram shader) {
         if (shader.hasUniform("u_RippleCount")) {
@@ -2975,7 +3287,9 @@ public final class Main implements Runnable {
             shader.setUniformf("u_FallCount", (float) fallCount);
             if (fallCount > 0) shader.setUniform4fv("u_FallAt", fallAt, 0, FALLS * 4);
             if (fallCount > 0 && shader.hasUniform("u_FallFace[0]")) shader.setUniform4fv("u_FallFace", fallFace, 0, FALLS * 4);
+            if (fallCount > 0 && shader.hasUniform("u_FallLight[0]")) shader.setUniform3fv("u_FallLight", fallLight, 0, FALLS * 3);
         }
+        shareSheet(shader);
         shareGlints(shader);
         shareLava(shader);
         boolean on = false;
@@ -3068,6 +3382,7 @@ public final class Main implements Runnable {
         long frame = Gdx.graphics.getFrameId();
         if (frame != sceneFrame) {
             sceneFrame = frame;
+            copyLacksWater = false;
             scene.takeFrom(ours.getFramebufferHandle());
         }
         scene.bind();
@@ -3097,10 +3412,19 @@ public final class Main implements Runnable {
     /** Called as the game starts drawing monsters, items, smoke and the like. */
     void spritesStart(ShaderProgram shader) {
         lightSpread.give(shader);
+        ShaderInfo enemies = FigureLooks.inUse(FigureLooks.FLAT);
+        if (shader.hasUniform("u_figure")) shader.setUniformf("u_figure", enemies != null && enemies.shader == shader ? 1f : 0f);
+        if (shader.hasUniform("u_softReach")) shader.setUniformf("u_softReach", 3f * tuned("sprite.frag", "c_soft", 0.15f));
         boolean on = false;
         if (softFailures < 3 && !"0".equals(System.getenv("HDDELVER_SOFT"))) {
             try {
                 if (sceneReady()) {
+                    // Copied before the water was drawn: the water is there now, and smoke standing in it was cut
+                    // off at its surface in a straight line.
+                    if (copyLacksWater) {
+                        copyLacksWater = false;
+                        scene.takeDepthFrom(((DepthCanvas) canvasField.get(GameManager.renderer)).getFramebufferHandle());
+                    }
                     PerspectiveCamera camera = GameManager.renderer.camera;
                     shader.setUniformi("u_sceneDepth", SceneCopy.DEPTH_UNIT);
                     shader.setUniformf("u_canvas", (float) scene.width, (float) scene.height);
@@ -3116,11 +3440,33 @@ public final class Main implements Runnable {
         shader.setUniformf("u_softOn", on ? 1f : 0f);
     }
 
+    private long fireFrame = -1;
+    private ShaderProgram fireShader;
+
+    /**
+     * The flames, bolts, bursts and beams the filter will draw over this frame, for the water to mirror: they
+     * aren't in its copy of the room. Once a frame is enough; a shader keeps what it was given.
+     */
+    private void shareFire(ShaderProgram shader, PerspectiveCamera camera) {
+        if (!shader.hasUniform("u_FlameCount")) return;
+        long frame = Gdx.graphics.getFrameId();
+        if (frame == fireFrame && shader == fireShader) return;
+        fireFrame = frame;
+        fireShader = shader;
+        across.set(camera.direction).crs(upOf(camera)).nor();
+        shareFlames(shader, camera);
+        if (tuned("c_torchFlames", 1f) <= 0f) shader.setUniformf("u_FlameCount", 0f);
+        shareBolts(shader, camera);
+        shareBlasts(shader, camera);
+        shader.setUniformf("u_clock", GlRenderer.time % 3600f + 1f);
+    }
+
     private boolean shareScene(ShaderProgram shader) throws Exception {
         if (!sceneReady()) return false;
         GlRenderer renderer = GameManager.renderer;
 
         PerspectiveCamera camera = renderer.camera;
+        shareFire(shader, camera);
         float tanY = (float) Math.tan(Math.toRadians(camera.fieldOfView * 0.5));
         float tanX = tanY * camera.viewportWidth / Math.max(camera.viewportHeight, 1f);
         // Turns a direction in the level into one seen from the eye: across, up, away.
@@ -3133,6 +3479,8 @@ public final class Main implements Runnable {
 
         shader.setUniformi("u_scene", SceneCopy.COLOUR_UNIT);
         shader.setUniformi("u_sceneDepth", SceneCopy.DEPTH_UNIT);
+        if (shader.hasUniform("u_sceneSoft")) shader.setUniformi("u_sceneSoft", SceneCopy.SOFT_UNIT);
+        heldMirror.give(shader, camera.position.y);
         shader.setUniformf("u_sceneOn", waterDebug);
         shader.setUniformf("u_canvas", (float) scene.width, (float) scene.height);
         shader.setUniformf("u_lens", camera.near, camera.far, tanX, tanY);
@@ -3154,7 +3502,7 @@ public final class Main implements Runnable {
     // put beside the largest stretch of water in it.
     private final String testLevel = System.getenv("HDDELVER_LEVEL");
     // HDDELVER_ROOM puts the mod's own test room behind the menus; see TestRoom.
-    private final TestRoom testRoom = System.getenv("HDDELVER_ROOM") != null ? new TestRoom(System.getenv("HDDELVER_VIEW")) : null;
+    final TestRoom testRoom = System.getenv("HDDELVER_ROOM") != null ? new TestRoom(System.getenv("HDDELVER_VIEW")) : null;
     private final float waterDebug = parse(System.getenv("HDDELVER_WATER"), 1f);
     private boolean viewPlaced;
 

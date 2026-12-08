@@ -12,6 +12,7 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
+import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.LayoutManager;
 import java.awt.Rectangle;
@@ -62,7 +63,7 @@ import javax.swing.plaf.basic.BasicSliderUI;
  *   DelverHD [--game <folder>] status   (and what Play would put right)
  *   DelverHD play                    (puts right what it can, then starts the game)
  *   DelverHD install | install-loader | remove-loader | install-mod | remove-mod
- *   DelverHD preset Off|Performance|Balanced|Full|Natural|Cinematic|Moody|Subtle|<file>
+ *   DelverHD preset <name>|<file>   (one of the app's own, such as Balanced or Noir, or a saved one's file)
  *   DelverHD save-preset <name>      (what is set now, into the user's "DelverHD presets" folder)
  *   DelverHD share                   (what is set now, as one line to paste to someone)
  *   DelverHD set c_mist=0.2 c_wet=0
@@ -245,7 +246,7 @@ public final class App {
                 return mcpack2delver.Main.run(arguments.toArray(new String[0]));
             } else {
                 System.err.println("Commands: status, play, install, install-loader, remove-loader, install-mod, remove-mod,");
-                System.err.println("          preset low|medium|high, set name=value ..., convert <pack> [<fallback>] [--name N] [--size N],");
+                System.err.println("          preset <name>|<file>, set name=value ..., convert <pack> [<fallback>] [--name N] [--size N],");
                 System.err.println("          makemaps [<mod folder>]");
                 return 2;
             }
@@ -329,7 +330,7 @@ public final class App {
     /** A flat button with rounded corners: the accent colour for the main action, grey for the rest. */
     private static final class Flat extends JButton {
         private final boolean primary;
-        private boolean hot, chosen, tab;
+        private boolean hot, chosen, tab, side;
 
         Flat(String text, boolean primary) {
             super(text);
@@ -371,9 +372,32 @@ public final class App {
             return this;
         }
 
+        /** Drawn as one of a list of tabs down the side: the chosen one on a lighter ground, with a bar at its left. */
+        Flat asSideTab() {
+            tab = side = true;
+            setFont(font(Font.PLAIN, 13f));
+            setHorizontalAlignment(LEFT);
+            setBorder(BorderFactory.createEmptyBorder(5, 13, 5, 8));
+            return this;
+        }
+
         @Override
         protected void paintComponent(Graphics g0) {
             Graphics2D g = smooth(g0);
+            if (side) {
+                if (chosen || hot) {
+                    g.setColor(chosen ? BUTTON : new Color(0x2c3038));
+                    g.fillRoundRect(0, 0, getWidth(), getHeight(), 8, 8);
+                }
+                if (chosen) {
+                    g.setColor(ACCENT);
+                    g.fillRoundRect(0, 5, 3, getHeight() - 10, 3, 3);
+                }
+                g.dispose();
+                setForeground(chosen || hot ? TEXT : DIM);
+                super.paintComponent(g0);
+                return;
+            }
             if (tab) {
                 // A tab: no box; the chosen one is underlined in the accent colour, on the bar's line.
                 if (chosen) {
@@ -653,6 +677,29 @@ public final class App {
         }
     }
 
+    /** How much a strength changes the picture, as three bars: all lit for a lot, none for hardly at all. */
+    private static final class Mark extends JComponent {
+        private final int effect;
+
+        Mark(int effect) {
+            this.effect = effect;
+            setPreferredSize(new Dimension(16, 14));
+            setMinimumSize(getPreferredSize());
+            setToolTipText(Settings.EFFECTS[effect]);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g0) {
+            Graphics2D g = smooth(g0);
+            for (int i = 0; i < 3; i++) {
+                int high = 5 + 4 * i;
+                g.setColor(i < effect ? ACCENT : LINE.brighter());
+                g.fillRoundRect(i * 5, getHeight() - high, 4, high, 2, 2);
+            }
+            g.dispose();
+        }
+    }
+
     // ---- The window -------------------------------------------------------------------------------
 
     private static final int STEPS = 200;
@@ -724,8 +771,8 @@ public final class App {
         root.add(top, BorderLayout.NORTH);
         root.add(pages, BorderLayout.CENTER);
         frame.setContentPane(root);
-        frame.setSize(980, 780);
-        frame.setMinimumSize(new Dimension(820, 600));
+        frame.setSize(1020, 820);
+        frame.setMinimumSize(new Dimension(1000, 600));
         frame.setLocationRelativeTo(null);
         select(0);
         refresh();
@@ -1073,9 +1120,9 @@ public final class App {
         // The HD config that comes with these textures, if any.
         final String lookKey = look == null ? LOOK_OWN : look.key;
         final JComboBox<String> config = styled(new JComboBox<String>());
+        config.setMaximumRowCount(20);
         config.addItem(KEEP_CONFIG);
-        for (String own : Settings.PRESETS) config.addItem(own);
-        for (String saved : Settings.savedNames()) config.addItem(saved);
+        for (String name : Settings.setupNames()) config.addItem(name);
         String tied = REMEMBERED.get(lookPreference(lookKey), null);
         config.setSelectedItem(tied != null ? tied : KEEP_CONFIG);
         if (config.getSelectedItem() == null) config.setSelectedIndex(0);
@@ -1627,18 +1674,27 @@ public final class App {
     private static final String LOOK_OWN = "own";
     private JComboBox<String> setupBox;
     private boolean choosingSetup;
+    private JLabel setupSays;
     private Flat saveSetup, deleteSetup, simpleButton, expertButton;
     private Switch effectsSwitch;
     private String lookKey = LOOK_OWN, lookName = "Delver's own textures";
     private JPanel tabCards;
     private final List<Flat> tabButtons = new ArrayList<Flat>();
-    private final Map<String, List<Component>> expertOnly = new LinkedHashMap<String, List<Component>>();
+    private String tabShown;
+    private final List<Component> expertOnly = new ArrayList<Component>();
     private boolean expert;
+    /** What each strength says beside its slider, and its name: dimmed, and saying why, while it can do nothing. */
+    private final Map<String, JLabel> hints = new LinkedHashMap<String, JLabel>(), names = new LinkedHashMap<String, JLabel>();
+    private final Map<String, String> idle = new LinkedHashMap<String, String>();
+    private boolean mapsThere = true, packThere, loaderThere = true;
+    private JLabel warning;
+    private JPanel warningRow;
 
     private Component settingsPage() {
         // The setup.
         setupBox = styled(new JComboBox<String>());
-        setupBox.setPreferredSize(new Dimension(230, 32));
+        setupBox.setPreferredSize(new Dimension(200, 32));
+        setupBox.setMaximumRowCount(20);
         setupBox.addActionListener(e -> {
             if (choosingSetup || setupBox.getSelectedItem() == null) return;
             chooseSetup((String) setupBox.getSelectedItem());
@@ -1655,6 +1711,9 @@ public final class App {
         setupRow.add(saveNew);
         setupRow.add(deleteSetup);
         setupRow.add(share);
+        setupSays = label(" ", DIM, Font.PLAIN, 12.5f);
+        JPanel saysRow = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        saysRow.add(setupSays);
 
         // Delver HD's effects, on or off: the mod stays installed either way.
         effectsSwitch = new Switch();
@@ -1662,68 +1721,84 @@ public final class App {
             switchMod(game.hdKey(), effectsSwitch.isSelected());
             refresh();
         });
-        JPanel effectsRow = clear(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        JPanel effectsRow = clear(new FlowLayout(FlowLayout.RIGHT, 6, 5));
+        JLabel effectsName = label("Delver HD effects", TEXT, Font.BOLD, 13f);
+        effectsSwitch.setToolTipText("Off shows Delver as it comes; the mod stays installed.");
+        effectsName.setToolTipText(effectsSwitch.getToolTipText());
+        effectsRow.add(effectsName);
         effectsRow.add(effectsSwitch);
-        effectsRow.add(label("Delver HD effects", TEXT, Font.BOLD, 13f));
-        effectsRow.add(label("   Off shows Delver as it comes; the mod stays installed.", DIM, Font.PLAIN, 12.5f));
+        JPanel topRow = clear(new BorderLayout(6, 0));
+        topRow.add(setupRow, BorderLayout.CENTER);
+        topRow.add(effectsRow, BorderLayout.EAST);
 
         // Simple or Expert: tabs beside the strengths' tabs.
         simpleButton = new Flat("Simple", false).asTab(12.5f);
         expertButton = new Flat("Expert", false).asTab(12.5f);
-        simpleButton.setToolTipText("What changes the picture most");
-        expertButton.setToolTipText("Every strength");
+        simpleButton.setToolTipText("The ones most worth changing");
+        expertButton.setToolTipText("All of them");
         simpleButton.addActionListener(e -> setExpert(false));
         expertButton.addActionListener(e -> setExpert(true));
         JPanel modeBar = tabBar();
         modeBar.add(simpleButton);
         modeBar.add(expertButton);
 
-        settingsNote = label(" ", WANTING, Font.PLAIN, 12.5f);
+        // What keeps the strengths from working, with the button that puts it right: only there when there is such a thing.
+        warning = label(" ", WANTING, Font.PLAIN, 12.5f);
         updateHere = button("Update Delver HD", true, this::updateHd);
-        updateHere.setVisible(false);
-        JPanel noteRow = clear(new BorderLayout(12, 0));
-        noteRow.add(settingsNote, BorderLayout.CENTER);
-        noteRow.add(updateHere, BorderLayout.EAST);
-        JPanel rows = clear(null);
-        rows.setLayout(new BoxLayout(rows, BoxLayout.Y_AXIS));
-        for (JPanel row : new JPanel[] {effectsRow, setupRow}) {
-            row.setAlignmentX(Component.LEFT_ALIGNMENT);
-            rows.add(row);
-            rows.add(Box.createVerticalStrut(8));
-        }
-        JPanel upper = clear(new BorderLayout(0, 4));
-        upper.add(rows, BorderLayout.NORTH);
-        upper.add(noteRow, BorderLayout.SOUTH);
+        warningRow = clear(new BorderLayout(12, 0));
+        warningRow.add(warning, BorderLayout.CENTER);
+        warningRow.add(updateHere, BorderLayout.EAST);
+        warningRow.setVisible(false);
+        JPanel upper = clear(new BorderLayout(0, 8));
+        upper.add(topRow, BorderLayout.NORTH);
+        upper.add(saysRow, BorderLayout.CENTER);
+        upper.add(warningRow, BorderLayout.SOUTH);
 
-        // The tabs.
-        JPanel tabBar = tabBar();
+        // The tabs, down the side.
+        JPanel tabList = clear(new GridLayout(0, 1, 0, 1));
         tabCards = clear(new CardLayout());
-        for (int t = 0; t < Settings.TABS.length; t++) {
-            final String tab = Settings.TABS[t];
-            final Flat button = new Flat(tab, false).asTab(13f);
+        for (final String tab : Settings.TABS) {
+            final Flat button = new Flat(tab, false).asSideTab();
             button.addActionListener(e -> showTab(tab));
             tabButtons.add(button);
-            tabBar.add(button);
-            tabCards.add(scroll(tabList(tab), CARD), tab);
+            tabList.add(button);
+            JScrollPane scrolled = scroll(tabList(tab), CARD);
+            scrolled.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+            tabCards.add(scrolled, tab);
+        }
+        JPanel side = clear(new BorderLayout());
+        side.add(tabList, BorderLayout.NORTH);
+        JPanel key = clear(new FlowLayout(FlowLayout.LEFT, 5, 8));
+        key.add(label("How much each changes the picture:", DIM, Font.PLAIN, 12f));
+        for (int i = Settings.EFFECTS.length - 1; i >= 0; i--) {
+            key.add(Box.createHorizontalStrut(3));
+            key.add(new Mark(i));
+            key.add(label(Settings.EFFECTS[i].toLowerCase(Locale.ROOT), DIM, Font.PLAIN, 12f));
         }
         JPanel strengthsHead = tabBar();
         strengthsHead.setLayout(new BorderLayout(18, 0));
-        strengthsHead.add(tabBar, BorderLayout.CENTER);
+        strengthsHead.add(key, BorderLayout.CENTER);
         strengthsHead.add(modeBar, BorderLayout.EAST);
-        JPanel strengths = clear(new BorderLayout(0, 10));
+        JPanel strengths = clear(new BorderLayout(16, 10));
         strengths.add(strengthsHead, BorderLayout.NORTH);
+        JScrollPane sideScroll = scroll(side, CARD);   // for a small window
+        sideScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        sideScroll.setPreferredSize(new Dimension(158, 100));
+        strengths.add(sideScroll, BorderLayout.WEST);
         strengths.add(tabCards, BorderLayout.CENTER);
 
-        JPanel foot = clear(new FlowLayout(FlowLayout.LEFT, 8, 0));
-        foot.add(button("Apply", true, () -> {
+        JPanel does = clear(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        does.add(button("Apply", true, () -> {
             final Map<String, Double> values = shown();
             work("Applying the settings", false, () -> Settings.apply(game, values));
         }));
-        foot.add(button("Undo changes", false, this::refreshSettings));
+        does.add(button("Undo changes", false, this::refreshSettings));
         applyAtOnce = tick("Apply as I move a slider", true);
-        foot.add(applyAtOnce);
-        foot.add(label("Shows at once in a running game with the loader; otherwise at its next start.   * needs the loader",
-                DIM, Font.PLAIN, 12f));
+        does.add(applyAtOnce);
+        settingsNote = label(SHOWS, DIM, Font.PLAIN, 12f);
+        JPanel foot = clear(new BorderLayout(8, 0));
+        foot.add(does, BorderLayout.WEST);
+        foot.add(settingsNote, BorderLayout.CENTER);
 
         JPanel page = clear(new BorderLayout(0, 12));
         page.add(titled("Delver HD", upper), BorderLayout.NORTH);
@@ -1737,7 +1812,9 @@ public final class App {
         return page;
     }
 
-    /** One tab's strengths: a row each, name, slider, value and what it does. */
+    private static final String SHOWS = "Shows at once in a running game, or at its next start.";
+
+    /** One tab's strengths, under its headings: a row each, how much it does, name, slider, value and what it does. */
     private JPanel tabList(String tab) {
         JPanel list = clear(new GridBagLayout());
         list.setOpaque(true);
@@ -1745,18 +1822,40 @@ public final class App {
         GridBagConstraints at = new GridBagConstraints();
         at.insets = new Insets(3, 0, 3, 12);
         at.anchor = GridBagConstraints.WEST;
-        List<Component> hidden = new ArrayList<Component>();
         int line = 0;
+        String part = null;
         for (final Settings.Setting setting : Settings.inTab(tab)) {
-            JLabel name = label(setting.label + (setting.needsLoader ? " *" : ""), setting.simple ? TEXT : new Color(0xc9ccd2),
-                    setting.simple ? Font.BOLD : Font.PLAIN, 12.5f);
+            if (!setting.part.equals(part)) {
+                // A heading, with a line under it; in Simple only over something shown there.
+                part = setting.part;
+                boolean little = part.equals(Settings.LITTLE);
+                JPanel head = clear(new BorderLayout(0, 3));
+                head.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createEmptyBorder(line == 0 ? 0 : 14, 0, 4, 6),
+                        BorderFactory.createCompoundBorder(BorderFactory.createMatteBorder(0, 0, 1, 0, LINE), BorderFactory.createEmptyBorder(0, 0, 5, 0))));
+                head.add(label(part, little ? DIM : ACCENT_HOT, Font.BOLD, 12.5f), BorderLayout.NORTH);
+                if (little) head.add(label("Tried at their lowest and highest, side by side, these are hard to tell apart.", DIM, Font.PLAIN, 12f), BorderLayout.SOUTH);
+                boolean simple = false;
+                for (Settings.Setting each : Settings.inTab(tab)) simple |= each.simple && each.part.equals(part);
+                if (!simple) expertOnly.add(head);
+                at.gridy = line++;
+                at.gridx = 0;
+                at.gridwidth = 5;
+                at.fill = GridBagConstraints.HORIZONTAL;
+                list.add(head, at);
+                at.gridwidth = 1;
+                at.fill = GridBagConstraints.NONE;
+            }
+            Mark mark = new Mark(setting.effect);
+            JLabel name = label("<html><div style='width:118px'>" + setting.label + "</div></html>", TEXT, Font.PLAIN, 12.5f);
             name.setToolTipText(setting.hint);
             final JSlider slider = slider();
             slider.setToolTipText(setting.hint);
-            slider.setPreferredSize(new Dimension(220, 22));
+            slider.setPreferredSize(new Dimension(150, 22));
+            slider.setMinimumSize(new Dimension(110, 22));
             final JLabel reading = label("", TEXT, Font.BOLD, 12.5f);
             reading.setHorizontalAlignment(JLabel.RIGHT);
-            reading.setPreferredSize(new Dimension(52, name.getPreferredSize().height));
+            reading.setPreferredSize(new Dimension(34, 18));
+            reading.setMinimumSize(reading.getPreferredSize());
             // On or off only: a switch in the slider's place. The slider is still what holds the value (it isn't
             // shown); the switch moves it to one end or the other.
             final Switch flip = setting.toggle ? new Switch() : null;
@@ -1772,36 +1871,26 @@ public final class App {
                     if (flip.isSelected() != on) flip.setSelected(on);
                     reading.setText(on ? "on" : "off");
                 } else {
-                    reading.setText(value <= 0 && setting.low <= 0 ? "off" : Settings.number(Math.round(value * 1000) / 1000.0));
+                    reading.setText(value <= 0 && setting.low <= 0 && !setting.name.equals("c_canvas") ? "off" : Settings.number(Math.round(value * 1000) / 1000.0));
                 }
+                if (!showing) markIdle();
                 if (!showing && !slider.getValueIsAdjusting() && applyAtOnce != null && applyAtOnce.isSelected()) applyOne(setting, value);
             });
-            // Wrapped to a width, so a long one doesn't push the page sideways.
-            // A switch has no 0: its hint says "off" where a slider's says "0".
-            String hint = setting.toggle ? setting.hint.replace("; 0 ", "; off ") : setting.hint;
-            JLabel says = label("<html><div style='width:250px'>" + hint.replace("&", "&amp;").replace("<", "&lt;")
-                    + "</div></html>", DIM, Font.PLAIN, 12f);
+            JLabel says = label(hintOf(setting, null), DIM, Font.PLAIN, 12f);
+            Component[] row = {mark, name, flip != null ? flip : slider, reading, says};
             at.gridy = line++;
-            at.gridx = 0;
-            list.add(name, at);
-            at.gridx = 1;
-            list.add(flip != null ? flip : slider, at);
-            at.gridx = 2;
-            list.add(reading, at);
-            at.gridx = 3;
-            at.weightx = 1;
-            list.add(says, at);
+            for (int i = 0; i < row.length; i++) {
+                at.gridx = i;
+                at.weightx = i == row.length - 1 ? 1 : 0;
+                list.add(row[i], at);
+                if (!setting.simple) expertOnly.add(row[i]);
+            }
             at.weightx = 0;
             sliders.put(setting.name, slider);
             readings.put(setting.name, reading);
-            if (!setting.simple) {
-                hidden.add(name);
-                hidden.add(flip != null ? flip : slider);
-                hidden.add(reading);
-                hidden.add(says);
-            }
+            names.put(setting.name, name);
+            hints.put(setting.name, says);
         }
-        expertOnly.put(tab, hidden);
         at.gridy = line;
         at.weighty = 1;
         list.add(new JLabel(), at);
@@ -1811,7 +1900,29 @@ public final class App {
         return padded;
     }
 
+    /** What a strength does, wrapped to a width so that a long one doesn't push the page sideways; and why it does nothing now. */
+    private static String hintOf(Settings.Setting setting, String idle) {
+        // A switch has no 0: its hint says "off" where a slider's says "0".
+        String hint = setting.toggle ? setting.hint.replace("; 0 ", "; off ").replace(". 0 ", ". Off ") : setting.hint;
+        return "<html><div style='width:255px'>" + (idle == null ? "" : "<font color='#e0a23a'>Does nothing now: " + idle + "</font><br>")
+                + hint.replace("&", "&amp;").replace("<", "&lt;") + "</div></html>";
+    }
+
+    /** Dims the strengths that can do nothing as the others stand, and says what each one needs. */
+    private void markIdle() {
+        if (sliders.size() < Settings.ALL.size()) return;
+        Map<String, Double> values = shown();
+        for (Settings.Setting setting : Settings.ALL) {
+            String now = Settings.idle(setting, values, mapsThere, packThere, loaderThere), was = idle.get(setting.name);
+            if (now == null ? was == null : now.equals(was)) continue;
+            idle.put(setting.name, now);
+            names.get(setting.name).setForeground(now == null ? TEXT : new Color(0x7d838e));
+            hints.get(setting.name).setText(hintOf(setting, now));
+        }
+    }
+
     private void showTab(String tab) {
+        tabShown = tab;
         ((CardLayout) tabCards.getLayout()).show(tabCards, tab);
         for (Flat each : tabButtons) each.setChosen(each.getText().equals(tab));
     }
@@ -1821,7 +1932,14 @@ public final class App {
         REMEMBERED.putBoolean("settings.expert", on);
         simpleButton.setChosen(!on);
         expertButton.setChosen(on);
-        for (List<Component> each : expertOnly.values()) for (Component c : each) c.setVisible(on);
+        for (Component each : expertOnly) each.setVisible(on);
+        // In Simple, only the tabs with something in them.
+        for (Flat button : tabButtons) {
+            boolean some = on;
+            for (Settings.Setting setting : Settings.inTab(button.getText())) some |= setting.simple;
+            button.setVisible(some);
+            if (!some && button.getText().equals(tabShown)) showTab(Settings.TABS[0]);
+        }
         if (tabCards != null) {
             tabCards.revalidate();
             tabCards.repaint();
@@ -1833,8 +1951,7 @@ public final class App {
         choosingSetup = true;
         try {
             setupBox.removeAllItems();
-            for (String own : Settings.PRESETS) setupBox.addItem(own);
-            for (String saved : Settings.savedNames()) setupBox.addItem(saved);
+            for (String name : Settings.setupNames()) setupBox.addItem(name);
             setupBox.setSelectedItem(chosen);
             if (setupBox.getSelectedItem() == null || !chosen.equals(setupBox.getSelectedItem())) setupBox.setSelectedItem("Full");
         } finally {
@@ -1846,6 +1963,7 @@ public final class App {
     private void setupButtons() {
         String setup = (String) setupBox.getSelectedItem();
         boolean ours = setup != null && !Settings.builtIn(setup);
+        setupSays.setText(setup == null || ours ? "A config of yours." : Settings.says(setup));
         saveSetup.setEnabled(ours);
         deleteSetup.setEnabled(ours);
         saveSetup.setToolTipText(ours ? "Keep what the sliders say now as " + setup : "The app's own configs can't be changed: Save as new keeps them as yours");
@@ -1988,6 +2106,10 @@ public final class App {
         Mods.Mod look = Mods.look(mods);
         lookKey = look == null ? LOOK_OWN : look.key;
         lookName = look == null ? "Delver's own textures" : look.name;
+        // A converted pack brings its own maps; Delver's own textures have them once they are made.
+        Mods.Mod maps = Mods.find(mods, Mods.MAPS);
+        packThere = look != null;
+        mapsThere = packThere || (maps != null && !maps.missing());
         Mods.Mod hd = Mods.find(mods, game.hdKey());
         effectsSwitch.setSelected(hd == null || hd.on);
         effectsSwitch.setEnabled(game.found());
@@ -2016,6 +2138,7 @@ public final class App {
     private void note(String text, Color colour) {
         settingsNote.setForeground(colour);
         settingsNote.setText(text);
+        settingsNote.setToolTipText(text);
     }
 
     /** Shows a set of values on the sliders and, with "Apply as I move a slider" ticked, applies it. */
@@ -2048,13 +2171,11 @@ public final class App {
             one.put(setting.name, value);
             Settings.apply(game, one);
             exact.put(setting.name, value);
-            settingsNote.setForeground(GOOD);
-            settingsNote.setText(setting.label + " set to " + readings.get(setting.name).getText() + "."
+            note(setting.label + " set to " + readings.get(setting.name).getText() + "."
                     + (setupBox.getSelectedItem() != null && !Settings.builtIn((String) setupBox.getSelectedItem())
-                    ? " Save keeps it in " + setupBox.getSelectedItem() + "." : " Save as new keeps it as a config of yours."));
+                    ? " Save keeps it in " + setupBox.getSelectedItem() + "." : " Save as new keeps it as a config of yours."), GOOD);
         } catch (IOException problem) {
-            settingsNote.setForeground(WANTING);
-            settingsNote.setText("Not applied: " + problem.getMessage());
+            note("Not applied: " + problem.getMessage(), WANTING);
         }
     }
 
@@ -2075,6 +2196,7 @@ public final class App {
         } finally {
             showing = false;
         }
+        markIdle();
     }
 
     private JButton updateHere;
@@ -2091,6 +2213,7 @@ public final class App {
     private void refreshSettings() {
         refreshLook();
         boolean installed = game.found() && game.hdVersion() != null;
+        loaderThere = !installed || game.loaderInstalled();
         Map<String, Double> values = new LinkedHashMap<String, Double>();
         boolean missing = false;
         for (Settings.Setting setting : Settings.ALL) {
@@ -2108,15 +2231,13 @@ public final class App {
         showValues(values);
         for (JSlider slider : sliders.values()) slider.setEnabled(installed);
         for (Switch flip : switches.values()) flip.setEnabled(installed);
-        settingsNote.setForeground(WANTING);
-        if (!installed) settingsNote.setText("Delver HD isn't installed yet, so there is nothing to change.");
-        else if (missing) settingsNote.setText("The installed Delver HD is older than this app, so some of these are missing.");
-        else if (!game.loaderInstalled()) settingsNote.setText("The loader isn't installed, so the settings marked * do nothing for now.");
-        else settingsNote.setText(" ");
-        if (updateHere != null) {
-            updateHere.setText(installed && !missing ? "Install the loader" : installed ? "Update Delver HD" : "Install Delver HD");
-            updateHere.setVisible(game.found() && (!installed || missing || !game.loaderInstalled()));
-        }
+        note(SHOWS, DIM);
+        warning.setText(!installed ? "Delver HD isn't installed yet, so there is nothing to change."
+                : missing ? "The installed Delver HD is older than this app, so some of these are missing."
+                : "The loader isn't installed, so most of these do nothing for now.");
+        warningRow.setVisible(!installed || missing || !game.loaderInstalled());
+        updateHere.setText(installed && !missing ? "Install the loader" : installed ? "Update Delver HD" : "Install Delver HD");
+        updateHere.setVisible(game.found());
     }
 
     // ---- For checking the window without clicking through it ----------------------------------------
@@ -2128,15 +2249,17 @@ public final class App {
             SwingUtilities.invokeAndWait(() -> select(page));
             picture(folder, "tab-" + (page + 1) + ".png");
         }
-        // And the HD settings in Expert, on each of its tabs.
+        // And the HD settings in Simple and in Expert, on each of their tabs.
         final boolean was = expert;
-        SwingUtilities.invokeAndWait(() -> {
-            select(1);
-            setExpert(true);
-        });
-        for (final String tab : Settings.TABS) {
-            SwingUtilities.invokeAndWait(() -> showTab(tab));
-            picture(folder, "expert-" + tab.replaceAll("[^A-Za-z]", "") + ".png");
+        for (final boolean all : new boolean[] {false, true}) {
+            SwingUtilities.invokeAndWait(() -> {
+                select(1);
+                setExpert(all);
+            });
+            for (final String tab : Settings.TABS) {
+                SwingUtilities.invokeAndWait(() -> showTab(tab));
+                picture(folder, (all ? "expert-" : "simple-") + tab.replaceAll("[^A-Za-z]", "") + ".png");
+            }
         }
         SwingUtilities.invokeAndWait(() -> setExpert(was));
         System.exit(0);
