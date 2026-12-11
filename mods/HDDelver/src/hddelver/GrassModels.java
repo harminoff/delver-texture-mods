@@ -110,7 +110,7 @@ final class GrassModels {
         // made is freed, so nothing goes in until tick has begun again.
         if (Voxels.storeGeneration() != storeSeen) return;
         try {
-            Vector3 eye = com.interrupt.dungeoneer.GameManager.renderer.camera.position;
+            Vector3 eye = Main.centreOf(com.interrupt.dungeoneer.GameManager.renderer.camera);
             int count = 0;
             for (Map.Entry<Foliage, Swap> entry : tufts.entrySet()) {
                 Foliage plant = entry.getKey();

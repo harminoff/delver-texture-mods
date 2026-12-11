@@ -185,7 +185,7 @@ final class WallChips {
 
     private void throwFrom(Level now, Hit hit, float amount) {
         if (GameManager.renderer == null || GameManager.renderer.camera == null) return;
-        if (GameManager.renderer.camera.position.dst2(hit.from) > FAR * FAR) return;
+        if (Main.centreOf(GameManager.renderer.camera).dst2(hit.from) > FAR * FAR) return;
         if (!surface.find(now, hit.from, hit.way, hit.reach)) return;
         Surfaces.Made from = surface.made;
         Vector3 normal = surface.normal, side = surface.side, up = surface.up;

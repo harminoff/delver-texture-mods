@@ -66,7 +66,7 @@ final class SmokePuffs {
             take(level.non_collidable_entities);
             take(level.entities);
             take(level.static_entities);
-            Vector3 eye = GameManager.renderer.camera.position;
+            Vector3 eye = Main.centreOf(GameManager.renderer.camera);
             count = 0;
             for (int i = 0; i < about.size; i++) {
                 Particle p = about.get(i);

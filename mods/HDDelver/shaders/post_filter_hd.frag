@@ -33,6 +33,17 @@ uniform sampler2D u_depth;
 uniform float u_depthOn;
 uniform vec4 u_lens;
 uniform float u_fogReach;
+// 0 with the game's own lens. More when the eye is far from what it shows and looks through a long lens
+// (Delver 2D's view from above, 20 to 50 tiles off): how much narrower the lens is than an ordinary one.
+uniform float u_longLens;
+
+// The distance to size a margin by. Lines walked across the picture start a little off the surface and
+// allow a little slack, more the further away, since a pixel covers more of the level there. Through a
+// long lens a pixel covers less at the same distance: taken as it stands, 40 tiles off would lift shadows
+// near half a tile from the floor they fall on.
+float marginAt(float away) {
+    return u_longLens > 0.0 ? away * u_longLens : away;
+}
 // Also from the code half: where the level's nearest fixed lights (torches, lamps) are as the eye sees
 // them (across, up, away), nearest first, their colour, and in the colour's alpha their range.
 uniform vec3 u_TorchAt[8];
@@ -664,8 +675,12 @@ float veiled(vec3 here, float reachOfSight) {
         climb = -(u_eyeHeight + 0.3);
     }
     float through = fall * climb;
-    float spread = abs(through) < 0.001 ? 1.0 : (1.0 - exp(-through)) / through;
-    float thickness = c_mist * exp(-fall * u_eyeHeight) * reachOfSight * spread;
+    // The sum, as the mist's thickness at the eye less its thickness at the point: the same as the eye's
+    // times (1 - exp(-through)) / through, but with no huge number times a tiny one when the eye is far
+    // above the floor (from 30 tiles up those two leave what a float can hold).
+    float atEye = exp(-fall * u_eyeHeight);
+    float spread = abs(through) < 0.001 ? atEye : (atEye - exp(-fall * (u_eyeHeight + climb))) / through;
+    float thickness = c_mist * reachOfSight * spread;
     return 1.0 - exp(-thickness);
 }
 
@@ -1469,8 +1484,8 @@ float contactShade(vec3 from, vec3 direction, float span, float reach, bool byGr
     vec2 run = (s1 - s0) * u_resolution;
     bool alongX = abs(run.x) > abs(run.y);
     float z0 = from.z, z1 = to.z;
-    float thick = c_thick + 0.015 * from.z;
-    float slack = 0.02 + 0.012 * from.z;
+    float thick = c_thick + 0.015 * marginAt(from.z);
+    float slack = 0.02 + 0.012 * marginAt(from.z);
     float most = 0.0, mostAt = 0.0;
     for (int j = 0; j < CONTACT_STEPS; j++) {
         float f = (float(j) + 0.5 + u_jitter.y * 0.9) / float(CONTACT_STEPS);
@@ -1507,8 +1522,8 @@ float shadowed(vec2 at, vec3 here, vec3 normal) {
     float jitter = grain(at + 0.37);
     float total = 0.12;   // a little light that no torch accounts for, so far-off torches shade faintly
     float dark = 0.0;
-    vec3 from = here + normal * (0.03 + 0.01 * here.z);
-    float slack = 0.02 + 0.012 * here.z;
+    vec3 from = here + normal * (0.03 + 0.01 * marginAt(here.z));
+    float slack = 0.02 + 0.012 * marginAt(here.z);
     vec3 up = levelUp();
     // With the level's tiles to hand, its walls, floors and ceilings shade from them, wherever they are;
     // what is seen on screen then only adds the shadows of things standing in the level.
@@ -1805,7 +1820,7 @@ float floorReach = 1000.0;
 // to trust it. Only what is on screen can be found.
 vec4 mirroredInFloor(vec2 at, vec3 here, vec3 look) {
     vec3 along = reflect(look, u_up);
-    vec3 place = here + u_up * (0.02 + 0.01 * here.z);
+    vec3 place = here + u_up * (0.02 + 0.01 * marginAt(here.z));
     float stride = 0.07 * (0.6 + 0.8 * grain(at + 0.19));
     float gone = 0.0;
     floorReach = 1000.0;
