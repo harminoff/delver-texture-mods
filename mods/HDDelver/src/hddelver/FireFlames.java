@@ -252,13 +252,14 @@ final class FireFlames {
      * and its colour, with 8 more to tell the filter what it is. When there isn't room for all, the nearest
      * fires keep theirs, and each its main one before any keeps its second. Returns the new count.
      */
-    int flames(float[] out, float[] beat, float[] kinds, int count, Vector3 eye, Vector3 looking, float reach, Level level) {
+    int flames(float[] out, float[] beat, float[] kinds, int count, Vector3 near, Vector3 eye, Vector3 looking, float reach, Level level) {
         sheets = 0;
         for (int i = 0; i < blazes.size; i++) {
             Blaze blaze = blazes.get(i);
             if (!blaze.at.isActive || (blaze.on != null && blaze.on != player() && !blaze.on.isActive)) continue;
-            float distance = eye.dst(blaze.at.x, eye.y, blaze.at.y);
-            if (distance <= reach) burn(blaze, eye, looking, distance, level);
+            // Which are near enough is by the middle of the view (Main.centreOf); which way they face, by the eye.
+            float distance = near.dst(blaze.at.x, near.y, blaze.at.y);
+            if (distance <= reach) burn(blaze, eye, looking, distance, level, near != eye);
         }
         int most = out.length / 4;
         while (count < most) {
@@ -279,7 +280,7 @@ final class FireFlames {
         return Game.instance != null ? Game.instance.player : null;
     }
 
-    private void burn(Blaze blaze, Vector3 eye, Vector3 looking, float distance, Level level) {
+    private void burn(Blaze blaze, Vector3 eye, Vector3 looking, float distance, Level level, boolean fromAfar) {
         Entity at = blaze.at;
         float scale = 1f;
         if (at instanceof Fire) {
@@ -296,6 +297,14 @@ final class FireFlames {
         toY = away > 1e-4f ? toY / away : 0f;
         float seed = System.identityHashCode(at) % 97;
 
+        if (blaze.what == SELF && fromAfar && player() != null) {
+            // Seen from far off the player is a figure like any other: the fire stands behind and before them.
+            Player on = player();
+            float foot = on.z - 0.5f, big = Math.min(1f, 0.3f + 0.7f * scale);
+            sheet(on.x - toX * 0.16f, foot, on.y - toY * 0.16f, 1.2f * big, 0.5f, kind, seed, distance);
+            sheet(on.x + toX * 0.16f, foot - 0.02f, on.y + toY * 0.16f, 0.45f * big, 0.4f, kind, seed + 31f, distance + 2f);
+            return;
+        }
         if (blaze.what == SELF) {
             // Before the player's own middle, below the eye: the licks come up into the foot of the view.
             // Seen from above they would be a ring round the feet, so they sink as the player looks down.

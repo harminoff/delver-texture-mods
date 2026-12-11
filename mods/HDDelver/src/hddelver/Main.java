@@ -287,9 +287,9 @@ public final class Main implements Runnable {
                 wallChips.tick(GameManager.renderer.loadedLevel, tuned("c_wallChips", 1f));
                 Prof.mark("wallChips.tick");
                 if (hd) {
-                    tileFields.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position);
+                    tileFields.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : centreOf(GameManager.renderer.camera));
                     Prof.mark("tileFields.tick");
-                    lightSpread.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : GameManager.renderer.camera.position, true);
+                    lightSpread.tick(GameManager.renderer.loadedLevel, GameManager.renderer.camera == null ? null : centreOf(GameManager.renderer.camera), true);
                     Prof.mark("lightSpread.tick");
                     drip();
                 }
@@ -486,6 +486,7 @@ public final class Main implements Runnable {
         if (shader.hasUniform("u_depthOn")) shader.setUniformf("u_depthOn", filterView);
         if (shader.hasUniform("u_lens")) shader.setUniformf("u_lens", camera.near, camera.far, tanX, tanY);
         if (shader.hasUniform("u_fogReach")) shader.setUniformf("u_fogReach", GlRenderer.fogEnd);
+        if (shader.hasUniform("u_longLens")) shader.setUniformf("u_longLens", farOff(camera) ? tanY / 0.5774f : 0f);
         if (shader.hasUniform("u_hdr")) shader.setUniformf("u_hdr", hdrNow ? 1f : 0f);
         FilterProgram.endQuietly(shader);
     }
@@ -1095,7 +1096,7 @@ public final class Main implements Runnable {
 
             // What could shine: lava's patches and Doom's glowing things, eight numbers each (across, up,
             // along, red, green, blue, reach in tiles, distance from the eye).
-            Vector3 eye = renderer.camera.position;
+            Vector3 eye = centreOf(renderer.camera);
             float t = GlRenderer.time;
             int used = 0;
             if (strength > 0f) {
@@ -1260,7 +1261,7 @@ public final class Main implements Runnable {
         if (renderer == null || renderer.camera == null) return;
         Level level = renderer.loadedLevel;
         if (level != fallsLevel || ++fallsAge > 600) findFalls(level);
-        Vector3 eye = renderer.camera.position;
+        Vector3 eye = centreOf(renderer.camera);
         fallCount = 0;
         for (int pick = 0; pick < FALLS; pick++) {
             int best = -1;
@@ -1324,7 +1325,7 @@ public final class Main implements Runnable {
         }
         if (level == null) return;
         float now = rippleClock();
-        Vector3 eye = renderer.camera.position;
+        Vector3 eye = centreOf(renderer.camera);
         com.interrupt.dungeoneer.game.Game game = GameManager.getGame();
         if (game != null && game.player != null) watchWading(level, game.player, now, eye);
         if (level.entities != null) {
@@ -1380,7 +1381,7 @@ public final class Main implements Runnable {
         float now = rippleClock();
         if (now < nextDrip && nextDrip - now < 30f) return;   // the clock starts again now and then
         nextDrip = now + (0.4f + dripDice.nextFloat() * 1.8f) / Math.min(amount, 4f);
-        if (!tileFields.roofedWater(dripDice, renderer.camera.position, 9f, dripAt)) return;
+        if (!tileFields.roofedWater(dripDice, centreOf(renderer.camera), 9f, dripAt)) return;
         addRipple(dripAt[0], dripAt[2] + 0.05f, dripAt[1], now, 0.14f + dripDice.nextFloat() * 0.14f);
         if (!dripsAnnounced) {
             dripsAnnounced = true;
@@ -1916,7 +1917,7 @@ public final class Main implements Runnable {
         if (lavaMapFailed || !shader.hasUniform("u_lavaOrigin")) return;
         try {
             Level level = GameManager.renderer.loadedLevel;
-            Vector3 eye = GameManager.renderer.camera.position;
+            Vector3 eye = centreOf(GameManager.renderer.camera);
             int x = (int) Math.floor(eye.x) - LAVA_SIZE / 2, y = (int) Math.floor(eye.z) - LAVA_SIZE / 2;
             if (level != flowLevel || ++flowAge > 240 || Math.abs(x - lavaX) > 12 || Math.abs(y - lavaY) > 12) {
                 flowLevel = level;
@@ -2156,7 +2157,7 @@ public final class Main implements Runnable {
 
         // The nearest few to the eye. The furthest of them fade out before they would be dropped, so
         // nothing changes at a stroke as you walk.
-        Vector3 eye = renderer.camera.position;
+        Vector3 eye = centreOf(renderer.camera);
         chosen.clear();
         float cutoff = FIXED_REACH;
         if (!fixedOff) {
@@ -2426,6 +2427,53 @@ public final class Main implements Runnable {
         }
     }
 
+    private static final Vector3 centre = new Vector3();
+    private static Class<?> farClass;
+    private static java.lang.reflect.Field farOn, farX, farHeight, farY;
+    private static boolean farUnread;
+
+    /**
+     * The middle of what the camera shows: what is "near" is measured from here (which torches, flames,
+     * figures and sources of heat are told to the filter, and where the maps of tiles round the view are
+     * centred). For the game's own camera that is the eye. Delver 2D's camera (delver2d.TopCamera) looks
+     * down from twenty to fifty tiles off, further than any of those reaches, and at times says its place
+     * is the eye's and at times the player's: for that one it is the place it looks at, which it keeps in
+     * fx (across), fh (height) and fy (along) while its view is on. Anything unreadable, and it is the
+     * camera's place as ever. Where things are seen from is still camera.position.
+     */
+    static Vector3 centreOf(PerspectiveCamera camera) {
+        Class<?> type = camera.getClass();
+        if (type == PerspectiveCamera.class || farUnread || !"delver2d.TopCamera".equals(type.getName())) return camera.position;
+        try {
+            if (type != farClass) {
+                farOn = type.getDeclaredField("active");
+                farX = type.getDeclaredField("fx");
+                farHeight = type.getDeclaredField("fh");
+                farY = type.getDeclaredField("fy");
+                farOn.setAccessible(true);
+                farX.setAccessible(true);
+                farHeight.setAccessible(true);
+                farY.setAccessible(true);
+                farClass = type;
+                System.out.println("[Delver HD] Delver 2D's view from above: near things are counted from what it looks at");
+            }
+            if (!farOn.getBoolean(camera)) return camera.position;
+            float x = farX.getFloat(camera), height = farHeight.getFloat(camera), y = farY.getFloat(camera);
+            if (Float.isNaN(x) || Float.isNaN(height) || Float.isNaN(y) || Float.isInfinite(x) || Float.isInfinite(height) || Float.isInfinite(y)) return camera.position;
+            return centre.set(x, height, y);
+        } catch (Throwable unreadable) {
+            farUnread = true;
+            System.out.println("[Delver HD] Delver 2D's camera could not be read, near things are counted from the eye: " + unreadable);
+            return camera.position;
+        }
+    }
+
+    /** Whether the eye is far from what it shows (see centreOf), with a long lens: the filter's margins are sized to that. */
+    static boolean farOff(PerspectiveCamera camera) {
+        Vector3 middle = centreOf(camera);
+        return middle != camera.position && middle.dst2(camera.position) > 8f * 8f;
+    }
+
     private static final Vector3 trueUp = new Vector3();
 
     /**
@@ -2586,11 +2634,11 @@ public final class Main implements Runnable {
     private void shareFlames(ShaderProgram shader, PerspectiveCamera camera) {
         if (!shader.hasUniform("u_FlameCount")) return;
         java.util.Arrays.fill(flameKind, 0f);
-        int count = torchModels.flames(flameWorld, flameBeat, flameKind, TORCHES, camera.position, 14f);
+        int count = torchModels.flames(flameWorld, flameBeat, flameKind, TORCHES, centreOf(camera), 14f);
         if (shader.hasUniform("u_StickCount")) shareSticks(shader, camera, count);
-        count = fireFlames.flames(flameWorld, flameBeat, flameKind, count, camera.position, camera.direction, 14f, GameManager.renderer.loadedLevel);
-        count = doomFlames.flames(flameWorld, flameBeat, flameKind, count, camera.position, 14f, GlRenderer.time);
-        count = looseFlames.flames(flameWorld, flameBeat, flameKind, count, camera.position, 14f, tuned("c_looseFlames", 1f), torchModels);
+        count = fireFlames.flames(flameWorld, flameBeat, flameKind, count, centreOf(camera), camera.position, camera.direction, 14f, GameManager.renderer.loadedLevel);
+        count = doomFlames.flames(flameWorld, flameBeat, flameKind, count, centreOf(camera), 14f, GlRenderer.time);
+        count = looseFlames.flames(flameWorld, flameBeat, flameKind, count, centreOf(camera), 14f, tuned("c_looseFlames", 1f), torchModels);
         for (int i = 0; i < count; i++) {
             flameWorld[i * 4 + 3] = underCeiling(flameWorld[i * 4], flameWorld[i * 4 + 1], flameWorld[i * 4 + 2], flameWorld[i * 4 + 3]);
             figureWork.set(flameWorld[i * 4], flameWorld[i * 4 + 1], flameWorld[i * 4 + 2]).sub(camera.position);
@@ -2726,7 +2774,7 @@ public final class Main implements Runnable {
     /** The nearest glowing bolts, as the eye sees them, for the filter to draw in place of their pictures. */
     private void shareBolts(ShaderProgram shader, PerspectiveCamera camera) {
         if (!shader.hasUniform("u_BoltCount")) return;
-        int count = tuned("c_projectiles", 1f) > 0.5f ? projectileModels.bolts(boltWorld, boltWay, boltColour, camera.position, 18f) : 0;
+        int count = tuned("c_projectiles", 1f) > 0.5f ? projectileModels.bolts(boltWorld, boltWay, boltColour, centreOf(camera), 18f) : 0;
         for (int i = 0; i < count; i++) {
             figureWork.set(boltWorld[i * 4], boltWorld[i * 4 + 1], boltWorld[i * 4 + 2]).sub(camera.position);
             boltSeen[i * 4] = figureWork.dot(across);
@@ -2779,7 +2827,7 @@ public final class Main implements Runnable {
         }
         shader.setUniformf("u_BurstCount", (float) bursts);
         if (!shader.hasUniform("u_BeamCount")) return;
-        int beams = on ? projectileModels.beams(beamWorld, beamTail, beamColour, beamFromHand, camera.position, 24f) : 0;
+        int beams = on ? projectileModels.beams(beamWorld, beamTail, beamColour, beamFromHand, centreOf(camera), 24f) : 0;
         // Where the tip of a wand in the hand is, as the eye sees it: the game draws what is held with a view
         // of its own (60 degrees high, the screen's shape), the tip a little right of the middle and above it
         // (0.43 of the screen's half-height across per unit of its shape, 0.24 of it up). Found from pictures.
@@ -2898,7 +2946,8 @@ public final class Main implements Runnable {
     /** Adds the figures among these to the nearest few; returns how many are kept now. */
     private int gatherFigures(com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Entity> list, PerspectiveCamera camera, int count) {
         if (list == null) return count;
-        Vector3 eye = camera.position, up = upOf(camera), away = camera.direction;
+        // Which are nearest is by the place looked at; where each is seen is from the eye itself.
+        Vector3 eye = camera.position, near = centreOf(camera), up = upOf(camera), away = camera.direction;
         for (int i = 0; i < list.size; i++) {
             com.interrupt.dungeoneer.entities.Entity entity = list.get(i);
             if (entity == null || !entity.isActive || entity.hidden) continue;
@@ -2935,7 +2984,7 @@ public final class Main implements Runnable {
             }
             // Ranked by how far off it is; a plant or other thing with no body, which casts only a faint
             // shadow, as though further, so that a monster or a pot is not left out for the grass round it.
-            float distance = eye.dst(entity.x, middle, entity.y) * (glowing || entity.isSolid || itemWide > 0f ? 1f : 1.5f);
+            float distance = near.dst(entity.x, middle, entity.y) * (glowing || entity.isSolid || itemWide > 0f ? 1f : 1.5f);
             if (distance > FIGURE_REACH) continue;
             // Keep the nearest: take an empty place, or the furthest kept if this is nearer.
             int slot = count < FIGURES ? count : -1;
@@ -3004,9 +3053,9 @@ public final class Main implements Runnable {
                 PerspectiveCamera camera = renderer.camera;
                 Vector3 up = upOf(camera), away = camera.direction;
                 across.set(away).crs(up).nor();
-                shareIce(shader, camera.position);
+                shareIce(shader, centreOf(camera));
                 Prof.mark("filter:shareIce");
-                shareGrid(shader, camera.position);
+                shareGrid(shader, centreOf(camera));
                 Prof.mark("filter:shareGrid");
                 tileFields.give(shader);
                 lightSpread.give(shader);
@@ -3045,7 +3094,8 @@ public final class Main implements Runnable {
             GlRenderer renderer = GameManager.renderer;
             Level level = renderer.loadedLevel;
             if (level != null && !"0".equals(System.getenv("HDDELVER_MIST"))) {
-                eyeHeight = Math.max(0.05f, renderer.camera.position.y - mistFloor(level, renderer.camera.position));
+                // The floor is the one under what is looked at: an eye far overhead is not over the floor it sees.
+                eyeHeight = Math.max(0.05f, renderer.camera.position.y - mistFloor(level, centreOf(renderer.camera)));
             }
             shader.setUniformf("u_fogTone", GlRenderer.fogColor.r, GlRenderer.fogColor.g, GlRenderer.fogColor.b);
         } catch (Throwable problem) {
@@ -3071,7 +3121,7 @@ public final class Main implements Runnable {
             shader.setUniformMatrix("u_prevToView", prevToView);
             keepView(camera);
             Prof.mark("filter:keepView");
-            findHeat(GameManager.renderer.loadedLevel, camera.position);
+            findHeat(GameManager.renderer.loadedLevel, centreOf(camera));
             Prof.mark("filter:findHeat");
             for (int i = 0; i < heatCount; i++) {
                 seen.set(heatPlace[i * 4], heatPlace[i * 4 + 1], heatPlace[i * 4 + 2]).sub(camera.position);
@@ -3173,7 +3223,7 @@ public final class Main implements Runnable {
     void edgesStart(ShaderProgram shader) {
         try {
             shareSheet(shader);
-            shareGrid(shader, GameManager.renderer.camera.position);
+            shareGrid(shader, centreOf(GameManager.renderer.camera));
             blendWas = Gdx.gl.glIsEnabled(GL20.GL_BLEND);
             Gdx.gl.glEnable(GL20.GL_BLEND);
             Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
@@ -3253,7 +3303,7 @@ public final class Main implements Runnable {
 
     private int solidsIntoCopy(GlRenderer renderer, com.badlogic.gdx.utils.Array<com.interrupt.dungeoneer.entities.Entity> list) {
         if (list == null) return 0;
-        Vector3 eye = renderer.camera.position;
+        Vector3 eye = centreOf(renderer.camera);
         int drawn = 0;
         for (int i = 0; i < list.size; i++) {
             com.interrupt.dungeoneer.entities.Entity thing = list.get(i);
@@ -3487,7 +3537,7 @@ public final class Main implements Runnable {
         shader.setUniformMatrix("u_toView", toView);
         if (shader.hasUniform("u_eyeAt")) shader.setUniformf("u_eyeAt", camera.position);
         // For reflections that leave the screen: the level's floors and ceilings, and its tiles' colours.
-        shareGrid(shader, camera.position);
+        shareGrid(shader, centreOf(camera));
         lightSpread.give(shader);
         if (!waterAnnounced) {
             waterAnnounced = true;

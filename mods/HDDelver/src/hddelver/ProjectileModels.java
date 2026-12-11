@@ -311,7 +311,7 @@ final class ProjectileModels {
             }
             // The nearest sparks are drawn by the filter instead, and near a burst still going off the game's
             // flat flash and ring are hidden: the filter's burst is drawn in their place.
-            Vector3 eye = com.interrupt.dungeoneer.GameManager.renderer.camera.position;
+            Vector3 eye = Main.centreOf(com.interrupt.dungeoneer.GameManager.renderer.camera);
             hiddenGlow.clear();
             sparkCount = 0;
             float[] sparkDistance = sparkDistances;

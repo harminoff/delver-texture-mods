@@ -67,7 +67,7 @@ final class BitColours {
         things.clear();
         drawn.clear();
         if (GameManager.renderer == null || GameManager.renderer.camera == null) return;
-        Vector3 eye = GameManager.renderer.camera.position;
+        Vector3 eye = Main.centreOf(GameManager.renderer.camera);
         frame++;
         for (int i = 0; now.entities != null && i < now.entities.size; i++) {
             Entity entity = now.entities.get(i);
