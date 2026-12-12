@@ -7,6 +7,7 @@
 #   .\tools\upload-workshop.ps1                     # every upload after that
 #   .\tools\upload-workshop.ps1 -Visibility public  # and show it to everyone (or friends, or private)
 #   .\tools\upload-workshop.ps1 -Screenshots        # and replace the item's screenshots with workshop\screenshots
+#   .\tools\upload-workshop.ps1 -ScreenshotsOnly    # only that: the mod and its page stay as they are
 #
 # Steam must be running and signed in: Steam itself is who uploads, with the account signed in there. No name or
 # password is asked for. The uploader (tools\workshop\WorkshopUpload.java) uses the Steam library in the editor's
@@ -21,6 +22,7 @@ param(
     [switch]$Create,
     [switch]$Check,
     [switch]$Screenshots,
+    [switch]$ScreenshotsOnly,
     [switch]$NoPackage,
     [switch]$NoDescription
 )
@@ -35,7 +37,7 @@ $editor = Join-Path $GameDir 'DelvEdit.jar'
 if (-not (Test-Path -LiteralPath $editor)) { throw "$editor not found (pass -GameDir)" }
 
 # A check looks at the folder as it is; an upload makes it afresh, so what goes up is what the code is now.
-if (-not $Check -and -not $NoPackage) {
+if (-not $Check -and -not $NoPackage -and -not $ScreenshotsOnly) {
     & (Join-Path $PSScriptRoot 'package-workshop.ps1') -OutDir $Folder -GameDir $GameDir
     if ($LASTEXITCODE -ne 0) { throw "The upload folder did not pass its checks" }
 }
@@ -53,7 +55,8 @@ if ($LASTEXITCODE -ne 0) { throw "javac failed with exit code $LASTEXITCODE" }
 $arguments = @('--folder', $Folder, '--title', $Title, '--notes', $Notes)
 if (-not $NoDescription) { $arguments += @('--description', $Description) }
 if ($Visibility) { $arguments += @('--visibility', $Visibility) }
-if ($Screenshots) { $arguments += @('--screenshots', (Join-Path $root 'workshop\screenshots')) }
+if ($Screenshots -or $ScreenshotsOnly) { $arguments += @('--screenshots', (Join-Path $root 'workshop\screenshots')) }
+if ($ScreenshotsOnly) { $arguments += '--only-screenshots' }
 if ($Create) { $arguments += '--create' }
 if ($Check) { $arguments += '--check' }
 
@@ -66,11 +69,12 @@ try {
 } finally {
     Pop-Location
 }
-if ($code -ne 0) { throw "The upload did not go through (exit code $code)" }
 
-# A new item's id is kept with the mod, so that the next upload updates the same item: commit it.
+# A new item's id is kept with the mod, so that the next upload updates the same item: commit it. Also when
+# something after the making of the item went wrong, or the next try would make a second one.
 $info = Join-Path $Folder 'modInfo.json'
 if (-not $had -and (Test-Path -LiteralPath $info)) {
     Copy-Item -LiteralPath $info -Destination (Join-Path $mod 'modInfo.json') -Force
     "The new item's id is in mods\HDDelver\modInfo.json now: commit it."
 }
+if ($code -ne 0) { throw "The upload did not go through (exit code $code)" }

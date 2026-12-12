@@ -45,7 +45,9 @@ import java.util.regex.Pattern;
  *   --description FILE   the item's description (left as it is if not given)
  *   --visibility WHO     public, friends or private (left as it is if not given; private for a new item)
  *   --screenshots DIR    replace the item's screenshots with the .png and .jpg files in DIR, in the order of
- *                        their names (those that start with "alt-" are left out); without it they are left alone
+ *                        their names (those that start with "alt-" are left out); without it they are left alone.
+ *                        Steam takes no picture of a megabyte or more: a bigger one goes up as a JPEG made from it
+ *   --only-screenshots   leave the mod itself and its page as they are, and only replace the screenshots
  *   --create             make a new item when the folder has no modInfo.json; without it that is an error
  *   --check              upload nothing: say what would be sent, and what Steam has for the item now
  */
@@ -53,6 +55,8 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
     private static final int DELVER = 249630;
     /** Steam takes no more than this in a description or in change notes. */
     private static final int LONGEST = 8000;
+    /** Steam takes no screenshot as big as a megabyte ("LimitExceeded"); kept a little under. */
+    private static final int BIGGEST = 1000000;
 
     private SteamUGC ugc;
     private boolean answered;
@@ -79,11 +83,12 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
 
     private int run(String[] args) throws Throwable {
         String folderName = null, title = null, notesFile = null, descriptionFile = null, visibilityName = null, shotsFolder = null;
-        boolean create = false, check = false;
+        boolean create = false, check = false, onlyShots = false;
         for (int i = 0; i < args.length; i++) {
             String arg = args[i];
             if (arg.equals("--create")) create = true;
             else if (arg.equals("--check")) check = true;
+            else if (arg.equals("--only-screenshots")) onlyShots = true;
             else if (i + 1 >= args.length) throw new IllegalArgumentException(arg + " needs a value");
             else if (arg.equals("--folder")) folderName = args[++i];
             else if (arg.equals("--title")) title = args[++i];
@@ -112,6 +117,7 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
             }
             if (shots.isEmpty()) throw new IllegalArgumentException("no .png or .jpg files in " + shotsFolder);
         }
+        if (onlyShots && shots.isEmpty()) throw new IllegalArgumentException("--only-screenshots needs --screenshots");
 
         File info = new File(folder, "modInfo.json");
         long id = 0;
@@ -121,6 +127,7 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
             if (!at.find()) throw new IllegalArgumentException("no workshopId in " + info);
             id = Long.parseLong(at.group(1));
         }
+        if (id == 0 && onlyShots) throw new IllegalArgumentException("no modInfo.json in " + folder + ": there is no item yet to give screenshots");
         if (id == 0 && !create && !check) {
             throw new IllegalArgumentException("no modInfo.json in " + folder + ": this would be a new Workshop item; pass --create (-Create) if that is meant");
         }
@@ -173,6 +180,7 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
             return 0;
         }
 
+        if (onlyShots) System.out.println("The mod and its page are left as they are.");
         if (id == 0) {
             answered = false;
             ugc.createItem(DELVER, SteamRemoteStorage.WorkshopFileType.Community);
@@ -185,6 +193,7 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
             if (visibility == null) visibility = SteamRemoteStorage.PublishedFileVisibility.Private;
         }
 
+        if (!onlyShots) {
         SteamUGCUpdateHandle update = ugc.startItemUpdate(DELVER, new SteamPublishedFileID(id));
         if (title != null && !ugc.setItemTitle(update, title)) throw new IllegalStateException("Steam did not take the title");
         if (description != null && !ugc.setItemDescription(update, description)) throw new IllegalStateException("Steam did not take the description");
@@ -194,6 +203,7 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
         submit(update, notes);
         if (result != SteamResult.OK) throw new IllegalStateException("the upload failed: " + result);
         System.out.println("Uploaded: https://steamcommunity.com/sharedfiles/filedetails/?id=" + id);
+        }
 
         // The screenshots go up on their own, after the mod itself is safely there: a picture Steam will not take
         // then leaves the mod uploaded, and says so.
@@ -204,6 +214,7 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
                 if (!picture(steam, shown.getNativeHandle(), null, i)) throw new IllegalStateException("the mod is uploaded, but Steam did not take out screenshot " + i);
             }
             for (File each : shots) {
+                each = small(each);
                 if (!picture(steam, shown.getNativeHandle(), each.getPath(), 0)) throw new IllegalStateException("the mod is uploaded, but Steam did not take " + each.getName());
             }
             submit(shown, "");
@@ -236,6 +247,43 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
             }
             Thread.sleep(100);
         }
+    }
+
+    /**
+     * A picture as Steam will take it: itself if it is under a megabyte, and otherwise a JPEG made from it in the
+     * temporary folder, as good as fits.
+     */
+    private static File small(File picture) throws Exception {
+        if (picture.length() < BIGGEST) return picture;
+        java.awt.image.BufferedImage read = javax.imageio.ImageIO.read(picture);
+        if (read == null) throw new IllegalStateException("not a picture that can be read: " + picture);
+        // Without alpha: a JPEG has none.
+        java.awt.image.BufferedImage plain = new java.awt.image.BufferedImage(read.getWidth(), read.getHeight(), java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D pen = plain.createGraphics();
+        pen.drawImage(read, 0, 0, java.awt.Color.BLACK, null);
+        pen.dispose();
+        File folder = new File(System.getProperty("java.io.tmpdir"), "screenshots");
+        folder.mkdirs();
+        String name = picture.getName();
+        File made = new File(folder, name.substring(0, name.lastIndexOf('.')) + ".jpg");
+        for (float quality = 0.95f; quality > 0.3f; quality -= 0.03f) {
+            javax.imageio.ImageWriter writer = javax.imageio.ImageIO.getImageWritersByFormatName("jpg").next();
+            javax.imageio.ImageWriteParam how = writer.getDefaultWriteParam();
+            how.setCompressionMode(javax.imageio.ImageWriteParam.MODE_EXPLICIT);
+            how.setCompressionQuality(quality);
+            made.delete();
+            try (javax.imageio.stream.ImageOutputStream out = javax.imageio.ImageIO.createImageOutputStream(made)) {
+                writer.setOutput(out);
+                writer.write(null, new javax.imageio.IIOImage(plain, null, null), how);
+            } finally {
+                writer.dispose();
+            }
+            if (made.length() < BIGGEST) {
+                System.out.println("  " + name + " is " + picture.length() / 1024 + " KB: sent as a JPEG of " + made.length() / 1024 + " KB");
+                return made;
+            }
+        }
+        throw new IllegalStateException("could not make " + name + " small enough for Steam");
     }
 
     /** Where Steam's own Workshop interface is: the library here knows, and keeps it to itself. */

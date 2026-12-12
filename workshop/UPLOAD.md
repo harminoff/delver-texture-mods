@@ -24,6 +24,8 @@ makes the upload folder (`tools\package-workshop.ps1`, with its checks) and uplo
 the item; without it that stays as it is. `-NoDescription` leaves the description on Steam alone.
 `-Screenshots` replaces the item's screenshots with the pictures in `workshop\screenshots`, in the order of
 their names (those whose names start with `alt-` are left out); without it they are left alone.
+`-ScreenshotsOnly` does only that, and leaves the mod and its page as they are. Steam takes no picture of a
+megabyte or more, so a bigger one goes up as a JPEG made from it; the files here stay as they are.
 
 It needs a JDK of version 22 or newer on the path (`java` and `javac`).
 
