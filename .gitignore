@@ -20,3 +20,6 @@
 # The DelverHD app (toolsuild-app.ps1 makes it)
 /tools/delverhd/build/
 /dist/
+
+# The Workshop uploader build output (tools\upload-workshop.ps1)
+/tools/workshop/build/
