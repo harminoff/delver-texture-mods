@@ -1,6 +1,33 @@
 # Putting Delver HD on the Steam Workshop
 
-Uploading is done by hand, from Delver's editor, with your own Steam account. Nothing here uploads anything.
+Uploading is done with your own Steam account: by the script below, or by hand from Delver's editor.
+
+## With the script
+
+Steam must be running and signed in. The script asks for no name or password: Steam itself uploads, as the
+account signed in there.
+
+```powershell
+.\tools\upload-workshop.ps1 -Check
+```
+
+uploads nothing: it says what would be sent, what Steam has for the item now and whether it is yours.
+
+```powershell
+.\tools\upload-workshop.ps1
+```
+
+makes the upload folder (`tools\package-workshop.ps1`, with its checks) and uploads it to the item in
+`mods\HDDelver\modInfo.json`, with `workshop\changenotes.txt` as the change notes and
+`workshop\description.txt` as the description. Add the update to `CHANGELOG.md` and rewrite
+`workshop\changenotes.txt` first, and commit. `-Visibility public` (or `friends`, `private`) changes who sees
+the item; without it that stays as it is. `-NoDescription` leaves the description on Steam alone.
+`-Screenshots` replaces the item's screenshots with the pictures in `workshop\screenshots`, in the order of
+their names (those whose names start with `alt-` are left out); without it they are left alone.
+
+It needs a JDK of version 22 or newer on the path (`java` and `javac`).
+
+The rest of this page is the same by hand.
 
 ## Make the upload folder
 
