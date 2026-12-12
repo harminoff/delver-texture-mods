@@ -47,7 +47,9 @@ import java.util.regex.Pattern;
  *   --screenshots DIR    replace the item's screenshots with the .png and .jpg files in DIR, in the order of
  *                        their names (those that start with "alt-" are left out); without it they are left alone.
  *                        Steam takes no picture of a megabyte or more: a bigger one goes up as a JPEG made from it
- *   --only-screenshots   leave the mod itself and its page as they are, and only replace the screenshots
+ *   --video ID           add a YouTube video to the item, by the id in its address (once: not if it is there)
+ *   --page-only          leave the mod's files and its change notes as they are, and only do what is asked of the
+ *                        page with --visibility, --video and --screenshots
  *   --create             make a new item when the folder has no modInfo.json; without it that is an error
  *   --check              upload nothing: say what would be sent, and what Steam has for the item now
  */
@@ -65,6 +67,7 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
     private long made;
     private SteamUGCDetails found;
     private int pictures;
+    private final List<String> videos = new ArrayList<String>();
 
     public static void main(String[] args) {
         int code;
@@ -82,13 +85,13 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
     }
 
     private int run(String[] args) throws Throwable {
-        String folderName = null, title = null, notesFile = null, descriptionFile = null, visibilityName = null, shotsFolder = null;
+        String folderName = null, title = null, notesFile = null, descriptionFile = null, visibilityName = null, shotsFolder = null, video = null;
         boolean create = false, check = false, onlyShots = false;
         for (int i = 0; i < args.length; i++) {
             String arg = args[i];
             if (arg.equals("--create")) create = true;
             else if (arg.equals("--check")) check = true;
-            else if (arg.equals("--only-screenshots")) onlyShots = true;
+            else if (arg.equals("--page-only") || arg.equals("--only-screenshots")) onlyShots = true;
             else if (i + 1 >= args.length) throw new IllegalArgumentException(arg + " needs a value");
             else if (arg.equals("--folder")) folderName = args[++i];
             else if (arg.equals("--title")) title = args[++i];
@@ -96,6 +99,7 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
             else if (arg.equals("--description")) descriptionFile = args[++i];
             else if (arg.equals("--visibility")) visibilityName = args[++i];
             else if (arg.equals("--screenshots")) shotsFolder = args[++i];
+            else if (arg.equals("--video")) video = args[++i];
             else throw new IllegalArgumentException("unknown: " + arg);
         }
         if (folderName == null) throw new IllegalArgumentException("--folder is needed");
@@ -117,7 +121,8 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
             }
             if (shots.isEmpty()) throw new IllegalArgumentException("no .png or .jpg files in " + shotsFolder);
         }
-        if (onlyShots && shots.isEmpty()) throw new IllegalArgumentException("--only-screenshots needs --screenshots");
+        if (video != null && !video.matches("[A-Za-z0-9_-]{6,20}")) throw new IllegalArgumentException("--video takes the id in a YouTube address (as dQw4w9WgXcQ), not " + video);
+        if (onlyShots && shots.isEmpty() && video == null && visibility == null) throw new IllegalArgumentException("--page-only needs --visibility, --video or --screenshots");
 
         File info = new File(folder, "modInfo.json");
         long id = 0;
@@ -127,7 +132,7 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
             if (!at.find()) throw new IllegalArgumentException("no workshopId in " + info);
             id = Long.parseLong(at.group(1));
         }
-        if (id == 0 && onlyShots) throw new IllegalArgumentException("no modInfo.json in " + folder + ": there is no item yet to give screenshots");
+        if (id == 0 && onlyShots) throw new IllegalArgumentException("no modInfo.json in " + folder + ": there is no item yet whose page could be changed");
         if (id == 0 && !create && !check) {
             throw new IllegalArgumentException("no modInfo.json in " + folder + ": this would be a new Workshop item; pass --create (-Create) if that is meant");
         }
@@ -140,6 +145,7 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
         System.out.println("Change notes: " + (notes.isEmpty() ? "none" : notes.length() + " characters, starting \"" + start(notes) + "\""));
         System.out.println("Description: " + (description == null ? "left as it is" : description.length() + " characters"));
         System.out.println("Visibility: " + (visibility != null ? visibility.toString() : id == 0 ? "Private (a new item)" : "left as it is"));
+        if (video != null) System.out.println("Video: https://www.youtube.com/watch?v=" + video);
         if (shots.isEmpty()) {
             System.out.println("Screenshots: left as they are");
         } else {
@@ -173,14 +179,14 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
                 System.out.println("Description on Steam now: " + (there.equals(description) ? "the same as the file"
                         : "not the same as the file (" + there.length() + " characters there): the file's replaces it"));
             }
-            System.out.println("Screenshots on Steam now: " + pictures);
+            System.out.println("Screenshots and videos on Steam now: " + pictures + (videos.isEmpty() ? "" : ", of them videos: " + videos));
         }
         if (check) {
             System.out.println("Checked: Steam answers" + (id == 0 ? "" : " and the item is yours") + ". Nothing was uploaded.");
             return 0;
         }
 
-        if (onlyShots) System.out.println("The mod and its page are left as they are.");
+        if (onlyShots) System.out.println("The mod's files and change notes are left as they are.");
         if (id == 0) {
             answered = false;
             ugc.createItem(DELVER, SteamRemoteStorage.WorkshopFileType.Community);
@@ -205,21 +211,35 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
         System.out.println("Uploaded: https://steamcommunity.com/sharedfiles/filedetails/?id=" + id);
         }
 
-        // The screenshots go up on their own, after the mod itself is safely there: a picture Steam will not take
-        // then leaves the mod uploaded, and says so.
-        if (!shots.isEmpty()) {
+        // The page's pictures go up on their own, after the mod itself is safely there: a picture Steam will not
+        // take then leaves the mod uploaded, and says so.
+        boolean newVideo = video != null && !videos.contains(video);
+        if (video != null && !newVideo) System.out.println("Video: already on the item");
+        boolean show = onlyShots && visibility != null;
+        if (!shots.isEmpty() || newVideo || show) {
             long steam = pointer();
             SteamUGCUpdateHandle shown = ugc.startItemUpdate(DELVER, new SteamPublishedFileID(id));
-            for (int i = pictures - 1; i >= 0; i--) {
-                if (!picture(steam, shown.getNativeHandle(), null, i)) throw new IllegalStateException("the mod is uploaded, but Steam did not take out screenshot " + i);
+            if (show && !ugc.setItemVisibility(shown, visibility)) throw new IllegalStateException("Steam did not take the visibility");
+            if (!shots.isEmpty()) {
+                // All that is there goes, and the videos that were there come back, before the pictures.
+                for (int i = pictures - 1; i >= 0; i--) {
+                    if (!preview(steam, shown.getNativeHandle(), null, null, i)) throw new IllegalStateException("Steam did not take out preview " + i);
+                }
+                for (String each : videos) {
+                    if (!preview(steam, shown.getNativeHandle(), null, each, 0)) throw new IllegalStateException("Steam did not take the video " + each);
+                }
             }
+            if (newVideo && !preview(steam, shown.getNativeHandle(), null, video, 0)) throw new IllegalStateException("Steam did not take the video " + video);
             for (File each : shots) {
                 each = small(each);
-                if (!picture(steam, shown.getNativeHandle(), each.getPath(), 0)) throw new IllegalStateException("the mod is uploaded, but Steam did not take " + each.getName());
+                if (!preview(steam, shown.getNativeHandle(), each.getPath(), null, 0)) throw new IllegalStateException("Steam did not take " + each.getName());
             }
             submit(shown, "");
-            if (result != SteamResult.OK) throw new IllegalStateException("the mod is uploaded, but its screenshots are not: " + result);
-            System.out.println("Screenshots: " + shots.size() + " uploaded" + (pictures > 0 ? ", in place of the " + pictures + " there were" : ""));
+            if (result != SteamResult.OK) throw new IllegalStateException((onlyShots ? "" : "the mod is uploaded, but ") + "the page was not changed: " + result);
+            if (!shots.isEmpty()) System.out.println("Screenshots: " + shots.size() + " uploaded" + (pictures > 0 ? ", in place of the " + pictures + " previews there were" : ""));
+            if (newVideo) System.out.println("Video: added");
+            if (show) System.out.println("Visibility: " + visibility);
+            System.out.println("Page: https://steamcommunity.com/sharedfiles/filedetails/?id=" + id);
         }
         if (agreement) {
             System.out.println("NOTE: Steam says the Workshop agreement is still to be accepted, and the item stays hidden until it is:"
@@ -296,23 +316,29 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
     }
 
     /**
-     * Adds a screenshot to an update that has been started, or with no file takes out the one at an index. Steam's
-     * library (steam_api64.dll, already loaded by the library here) has both calls; the library here has neither.
+     * Adds a screenshot (a file) or a YouTube video (its id) to an update that has been started, or with neither
+     * takes out the preview at an index. Steam's library (steam_api64.dll, already loaded by the library here) has
+     * these calls; the library here has none of them.
      */
-    private static boolean picture(long steam, long update, String file, int index) throws Throwable {
+    private static boolean preview(long steam, long update, String file, String video, int index) throws Throwable {
         Arena arena = Arena.global();
         SymbolLookup library;
         try {
             // By its name alone Windows gives the copy that is already loaded.
             library = SymbolLookup.libraryLookup("steam_api64", arena);
         } catch (IllegalArgumentException notFound) {
-            throw new IllegalStateException("Steam's library is not loaded as steam_api64: screenshots need Windows, 64 bits");
+            throw new IllegalStateException("Steam's library is not loaded as steam_api64: the page's pictures need Windows, 64 bits");
         }
         Linker linker = Linker.nativeLinker();
-        if (file == null) {
+        if (file == null && video == null) {
             MethodHandle remove = linker.downcallHandle(library.find("SteamAPI_ISteamUGC_RemoveItemPreview").orElseThrow(),
                     FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.JAVA_INT));
             return (byte) remove.invokeExact(steam, update, index) != 0;
+        }
+        if (video != null) {
+            MethodHandle add = linker.downcallHandle(library.find("SteamAPI_ISteamUGC_AddItemPreviewVideo").orElseThrow(),
+                    FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS));
+            return (byte) add.invokeExact(steam, update, arena.allocateFrom(video)) != 0;
         }
         MethodHandle add = linker.downcallHandle(library.find("SteamAPI_ISteamUGC_AddItemPreviewFile").orElseThrow(),
                 FunctionDescriptor.of(ValueLayout.JAVA_BYTE, ValueLayout.JAVA_LONG, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
@@ -382,11 +408,16 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
         this.result = result;
         found = null;
         pictures = 0;
+        videos.clear();
         if (result == SteamResult.OK && returned > 0) {
             SteamUGCDetails details = new SteamUGCDetails();
             if (ugc.getQueryUGCResult(query, 0, details) && details.getResult() == SteamResult.OK) {
                 found = details;
                 pictures = ugc.getQueryUGCNumAdditionalPreviews(query, 0);
+                for (int i = 0; i < pictures; i++) {
+                    SteamUGC.ItemAdditionalPreview each = new SteamUGC.ItemAdditionalPreview();
+                    if (ugc.getQueryUGCAdditionalPreview(query, 0, i, each) && each.getPreviewType() == SteamUGC.ItemPreviewType.YouTubeVideo) videos.add(each.getUrlOrVideoID());
+                }
             }
         }
         ugc.releaseQueryUserUGCRequest(query);

@@ -24,8 +24,16 @@ makes the upload folder (`tools\package-workshop.ps1`, with its checks) and uplo
 the item; without it that stays as it is. `-NoDescription` leaves the description on Steam alone.
 `-Screenshots` replaces the item's screenshots with the pictures in `workshop\screenshots`, in the order of
 their names (those whose names start with `alt-` are left out); without it they are left alone.
-`-ScreenshotsOnly` does only that, and leaves the mod and its page as they are. Steam takes no picture of a
-megabyte or more, so a bigger one goes up as a JPEG made from it; the files here stay as they are.
+Steam takes no picture of a megabyte or more, so a bigger one goes up as a JPEG made from it; the files here
+stay as they are.
+
+`-PageOnly` leaves the mod's files and its change notes as they are and only changes the page, with what else is
+given: `-PageOnly -Visibility public` shows the item to everyone, `-PageOnly -Screenshots` replaces its
+screenshots.
+
+A YouTube video goes on the page from `workshop\video.txt`, which holds its id (the part after `v=` or
+`shorts/` in its address). It is added once, by any upload or `-PageOnly`, and kept when the screenshots are
+replaced.
 
 It needs a JDK of version 22 or newer on the path (`java` and `javac`).
 

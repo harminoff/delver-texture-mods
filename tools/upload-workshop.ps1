@@ -7,7 +7,11 @@
 #   .\tools\upload-workshop.ps1                     # every upload after that
 #   .\tools\upload-workshop.ps1 -Visibility public  # and show it to everyone (or friends, or private)
 #   .\tools\upload-workshop.ps1 -Screenshots        # and replace the item's screenshots with workshop\screenshots
-#   .\tools\upload-workshop.ps1 -ScreenshotsOnly    # only that: the mod and its page stay as they are
+#   .\tools\upload-workshop.ps1 -PageOnly -Visibility public   # only the page: the mod's files and change notes stay
+#   .\tools\upload-workshop.ps1 -PageOnly -Screenshots         #   as they are (with -Visibility, -Screenshots, a video)
+#
+# workshop\video.txt, if it is there, holds the id of a YouTube video (the part after v= or shorts/ in its address):
+# it is added to the item once, and kept when the screenshots are replaced.
 #
 # Steam must be running and signed in: Steam itself is who uploads, with the account signed in there. No name or
 # password is asked for. The uploader (tools\workshop\WorkshopUpload.java) uses the Steam library in the editor's
@@ -22,6 +26,7 @@ param(
     [switch]$Create,
     [switch]$Check,
     [switch]$Screenshots,
+    [switch]$PageOnly,
     [switch]$ScreenshotsOnly,
     [switch]$NoPackage,
     [switch]$NoDescription
@@ -33,11 +38,12 @@ if (-not $Folder) { $Folder = Join-Path $root 'dist\Workshop\HDDelver' }
 if (-not $Notes) { $Notes = Join-Path $root 'workshop\changenotes.txt' }
 if (-not $Description) { $Description = Join-Path $root 'workshop\description.txt' }
 
+if ($ScreenshotsOnly) { $PageOnly = $true; $Screenshots = $true }
 $editor = Join-Path $GameDir 'DelvEdit.jar'
 if (-not (Test-Path -LiteralPath $editor)) { throw "$editor not found (pass -GameDir)" }
 
 # A check looks at the folder as it is; an upload makes it afresh, so what goes up is what the code is now.
-if (-not $Check -and -not $NoPackage -and -not $ScreenshotsOnly) {
+if (-not $Check -and -not $NoPackage -and -not $PageOnly) {
     & (Join-Path $PSScriptRoot 'package-workshop.ps1') -OutDir $Folder -GameDir $GameDir
     if ($LASTEXITCODE -ne 0) { throw "The upload folder did not pass its checks" }
 }
@@ -55,8 +61,10 @@ if ($LASTEXITCODE -ne 0) { throw "javac failed with exit code $LASTEXITCODE" }
 $arguments = @('--folder', $Folder, '--title', $Title, '--notes', $Notes)
 if (-not $NoDescription) { $arguments += @('--description', $Description) }
 if ($Visibility) { $arguments += @('--visibility', $Visibility) }
-if ($Screenshots -or $ScreenshotsOnly) { $arguments += @('--screenshots', (Join-Path $root 'workshop\screenshots')) }
-if ($ScreenshotsOnly) { $arguments += '--only-screenshots' }
+if ($Screenshots) { $arguments += @('--screenshots', (Join-Path $root 'workshop\screenshots')) }
+$video = Join-Path $root 'workshop\video.txt'
+if (Test-Path -LiteralPath $video) { $arguments += @('--video', (Get-Content -LiteralPath $video -Raw).Trim()) }
+if ($PageOnly) { $arguments += '--page-only' }
 if ($Create) { $arguments += '--create' }
 if ($Check) { $arguments += '--check' }
 
