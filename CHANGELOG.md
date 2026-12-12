@@ -4,6 +4,22 @@ What changed in each Steam Workshop upload of Delver HD
 ([item 3848328436](https://steamcommunity.com/sharedfiles/filedetails/?id=3848328436)). The newest is first.
 `workshop/changenotes.txt` holds the newest entry formatted for Steam's change notes.
 
+## December 11, 2026
+
+Delver HD works under Delver Diorama's view from above: torches, flames, lights and the other effects made
+near you show there as they do in first person.
+
+### Fixes
+
+- **Effects in a view from above.** Delver Diorama looks down on the level from twenty to fifty tiles off, and
+  Delver HD counted what is near you from the camera. So living flames, the light of torches and moving lights,
+  grass, smoke, chips off walls and solid shots were left out, or only showed close to the middle of the
+  picture. Near is now counted from the place the view looks at.
+- **Shadows and mist from far overhead.** Shadows lifted off the floor they fall on, and mist was worked out
+  wrongly, with the camera that far above the level. Both are sized for it now.
+
+First-person play is unchanged. Your settings and saved configs are kept.
+
 ## December 8, 2026
 
 Enemies are solid. Everything that burns has living flames, explosions are balls of fire, and shots knock
