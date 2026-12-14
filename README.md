@@ -176,7 +176,8 @@ packs, and the game found and set up on Setup.
   Settings are written into the installed mod's shader files, so they work with or without the loader. With
   the loader, a game that is running picks a change up within a second: keep the app beside the game
   (windowed) and move a slider. Without the loader a change shows the next time the game starts. They are
-  also kept in `mods\HDDelver\hd-settings.txt`, so installing the mod again doesn't lose them.
+  also kept in `save\hd-settings.txt` in Delver's folder, so installing the mod again, or a Workshop update,
+  doesn't lose them.
 - **Texture packs**: pick a Minecraft resource pack (and optionally a second one to fill its gaps), and it is
   converted and written into the game's `mods` folder; the app then offers to show it. "Make maps for Delver's
   own textures" gives the game's own textures relief and shine. Your converted packs are listed with the day
