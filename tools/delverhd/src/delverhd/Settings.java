@@ -354,6 +354,12 @@ final class Settings {
         return null;
     }
 
+    /** What a setting needs, as NEEDS has it with the setting's own name left off; "" if it needs nothing. */
+    static String needs(Setting setting) {
+        for (String line : NEEDS) if (line.startsWith(setting.name + " ")) return line.substring(setting.name.length() + 1);
+        return "";
+    }
+
     /** The settings of one tab, in the order shown. */
     static List<Setting> inTab(String tab) {
         List<Setting> those = new ArrayList<Setting>();
@@ -378,7 +384,7 @@ final class Settings {
         return Pattern.compile("(const\\s+float\\s+" + Pattern.quote(name) + "\\s*=\\s*)([0-9.]+)(\\s*;)");
     }
 
-    private static Double in(String shader, String name) {
+    static Double in(String shader, String name) {
         Matcher found = line(name).matcher(shader);
         return found.find() ? Double.valueOf(found.group(2)) : null;
     }
@@ -521,6 +527,13 @@ final class Settings {
         {"Infernal", "Fire and lava at their fiercest: more glow, embers, soot and heat in the air.",
             "c_hdrBright=2.6 c_hdrGlow=1.3 c_flameGlow=1.8 c_glow=1 c_lavaLight=1.45 c_lavaRelief=1.5 c_bubbles=1.7 c_embers=2.4 c_shimmer=1.8 c_flicker=0.32 c_soot=1.5 c_torchFlames=1.3 c_spread=0.45 c_haze=0.035 c_fireMirror=1.4 c_lightContrast=1.25 c_mapShade=0.75"},
     };
+
+    /** The presets the app comes with, as CHANGES has them: name, what it says, what it changes. */
+    static String[][] presets() {
+        String[][] copy = new String[CHANGES.length][];
+        for (int i = 0; i < CHANGES.length; i++) copy[i] = CHANGES[i].clone();
+        return copy;
+    }
 
     /** What the app says of one of its own presets. */
     static String says(String name) {
