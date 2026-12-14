@@ -421,6 +421,60 @@ With the code half running, the mod looks at its own shader files a few times a 
 whose file has changed, so a number edited in a file (by hand or by the DelverHD app) shows in the running game
 within a second. A file that won't build is ignored and the shader stays as it was; the game's console says so.
 
+## The settings window in the game
+
+With the code half running, the game's main menu and its pause menu have a **Delver HD** button, and **Tab**
+opens the same window from play. It is made of the game's own menu parts and changes every strength the
+DelverHD app can, with the mouse, the keys or a controller, with the game showing behind it.
+
+![The Delver HD window in a game, on its Fire and torches page, with a torch beside it](../../workshop/screenshots/11-game-settings-fire.jpg)
+
+To change a setting and see it at once: in a game, press **Tab**, move a slider, press **Tab** again to go
+back to play and look, and press **Tab** once more to change it again. The window opens where you left it.
+
+- The first page has a tick box for the game's own look (what F8 does), a switch between Simple (the settings
+  that matter most) and Expert (all of them), Presets (the app's own, and any saved in the app), and the list of
+  pages: Fire and torches, Light, Shadow and so on, as in the app.
+- On a page, an on-or-off setting is a tick box and the rest are sliders with their number. The foot of the
+  window says what the setting pointed at does. A longer hint comes in pages marked (1/2), (2/2) and so on,
+  which turn over every few seconds, or at a click on the hint, or with the controller's map button (Y on an
+  Xbox pad) or shoulder buttons; once turned by hand, it waits. One that can do nothing as the others stand is
+  greyed and says what it needs.
+- A slider is written when it is let go (a controller's steps, a moment after the last), and a preset all at
+  once, because each change rebuilds shaders. **Reset all**, on the first page, puts every setting on every page
+  back as the mod ships (the Full preset). It asks **Sure?** first, and anything else pressed meanwhile keeps
+  the settings; to keep yours, save them first with Presets, Save as.
+- Rebuilding the shaders stops the game for about half a second, and a new Look for a little less. From the
+  moment a change is written until it shows, the foot of the window says "Applying the change..." (or "Loading
+  the new look...") in orange, so the stop isn't taken for a freeze. Closed with Tab before then, the game says
+  it in the middle of the screen instead.
+- **Tab** opens the window from play, from the pause menu or from the main menu, and closes it again; in a
+  game it goes straight back to play, so a change can be looked at from anywhere and made again. The window
+  opens where it was left: the same page, tab and place in the list. Where Tab is one of the player's own keys
+  in the game's options, F7 does this instead. Tab does nothing while a preset's name is being typed.
+- If Delver HD's filter is not chosen in the game's options, the window says so and offers to choose it.
+- **Look** chooses the texture pack: Delver's own textures or a converted pack, as on the app's Play page. In
+  a game it shows at once; chosen from the main menu, it shows when a game is loaded. Only packs (and the maps
+  for the game's own textures) are switched, never another mod.
+- On the Presets page, **Save as** keeps the settings as they stand under a name (a free name is filled in, so
+  a controller can save without typing), each preset of your own has a **Delete** that asks for a second press,
+  **Copy to share** puts the settings on the clipboard as one line, and **Paste** takes such a line. The
+  presets are the app's configs, so one saved in either shows in both.
+
+  ![The Presets page of the Delver HD window](../../workshop/screenshots/12-game-presets.jpg)
+- The window fits the screen at every UI size the game's options allow: where it would be too big (a large UI
+  size, or a squarer screen) it is drawn smaller. On the main menu the button sits with Mods and Options, or,
+  where that row would run into the Discord button (with another mod's button in it too, such as Delver
+  Multiplayer's), in the top left-hand corner.
+
+It writes what the app writes: the numbers into the mod's shader files, the choices into
+`save\hd-settings.txt`, the Look into `save\modslist.dat`, and saved presets into `DelverHD presets` in the
+player's own folder, so the two can be used in turn. Simple or Expert and the preset last chosen are kept in
+`save\hd-settings-window.txt`. The list of settings is read from `hd-settings-table.txt` in the mod's folder,
+which the build writes from the app's `Settings.java`; without that file there is no button and nothing else
+changes. Installing, converting packs, making texture maps, switching other mods and preset files stay in the
+app, and so does everything for a game without the loader.
+
 ## Comparing with the game as it comes (F8)
 
 With the code half running, **F8** switches between Delver HD and the game as it comes, at once and without a
@@ -553,6 +607,9 @@ filter was given (the figures casting shaped shadows, the torches it shades with
   `continue_game` loads the most recent save, from the title screen only. `save_check` looks, from where
   menus are drawn, for any of this mod's models left in the level, which a save made then would keep.
 - Not in the MCP server: `GET /vanilla?on=1` (or `on=0`, or neither to switch) does what F8 does.
+  `GET /hdmenu?do=...` drives the settings window (`open`, `report`, `tab`, `set`, `setup`, `press`, `close`
+  and more; the list is at the top of `DevTools.java`). To see it fits, `GET /window?w=&h=` sizes the game's
+  window and `GET /uisize?v=` sets the game's UI size (0.5 to 1.5).
 
 ## Shadows from the level itself
 

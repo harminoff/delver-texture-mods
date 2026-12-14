@@ -48,6 +48,8 @@ public final class Main implements Runnable {
     private final DevTools devTools = DevTools.startIfWanted(this);
     // F8: the game as it comes, and back (VanillaSwitch).
     final VanillaSwitch vanilla = new VanillaSwitch(this);
+    // The settings window in the game's own menus (SettingsMenu).
+    final SettingsMenu settingsMenu = new SettingsMenu(this);
 
     static float filterViewFor(String name) {
         if ("ao".equals(name)) return 2f;
@@ -296,6 +298,8 @@ public final class Main implements Runnable {
             }
             reloadChangedShaders();
             Prof.mark("reloadChangedShaders");
+            settingsMenu.everyFrame();
+            Prof.mark("settingsMenu.everyFrame");
             if (testRoom != null) testRoom.everyFrame();
             else if (testLevel != null) lookAtWater();
             if (shotFolder != null) takeShots();
@@ -600,6 +604,7 @@ public final class Main implements Runnable {
         }
         if (newer.isEmpty()) return;
 
+        long started = System.currentTimeMillis();
         java.util.Set<String> failed = new java.util.HashSet<String>();
         int rebuilt = 0;
         java.util.List<ShaderInfo> all = new java.util.ArrayList<ShaderInfo>();
@@ -654,7 +659,8 @@ public final class Main implements Runnable {
         for (java.util.Map.Entry<String, String> each : newer.entrySet()) {
             if (!failed.contains(each.getKey())) shaderTexts.put(names.get(each.getKey()), each.getValue());
         }
-        if (rebuilt > 0) System.out.println("[Delver HD] settings changed: " + rebuilt + " shader(s) rebuilt");
+        if (rebuilt > 0) System.out.println("[Delver HD] settings changed: " + rebuilt + " shader(s) rebuilt ("
+                + (System.currentTimeMillis() - started) + " ms)");
     }
 
     /** A loose shader built again from its changed files; null if none of its files changed or it would not build. */
@@ -700,8 +706,27 @@ public final class Main implements Runnable {
     private float tuned(String file, String name, float otherwise) {
         // The game's own look (F8): every effect of the code half off, and the game's halos round lights shown.
         if (vanilla.on()) return "c_gameHalos".equals(name) ? 1f : 0f;
+        java.util.Map<String, Float> values = strengthsIn(file);
+        if (values == null) return otherwise;
+        Float value = values.get(name);
+        return value == null ? otherwise : value;
+    }
+
+    /** For the settings window: a strength as the shader file in use has it, F8 or not; null if it has none. */
+    Float heldStrength(String file, String name) {
+        java.util.Map<String, Float> values = strengthsIn(file);
+        return values == null ? null : values.get(name);
+    }
+
+    /** For the settings window: the text of a shader file the mod is using now (the same object until it changes). */
+    String heldShaderText(String file) {
+        return shaderTexts.get(file);
+    }
+
+    /** Every strength in the text of a shader file the mod is using, read again only when the text changes; null without the file. */
+    private java.util.Map<String, Float> strengthsIn(String file) {
         String text = shaderTexts.get(file);
-        if (text == null) return otherwise;
+        if (text == null) return null;
         java.util.Map<String, Float> values = tunedValues.get(file);
         if (values == null || text != tunedFrom.get(file)) {
             tunedFrom.put(file, text);
@@ -716,8 +741,22 @@ public final class Main implements Runnable {
                 }
             }
         }
-        Float value = values.get(name);
-        return value == null ? otherwise : value;
+        return values;
+    }
+
+    /**
+     * What the game is about to stop a moment for, so the settings window can say so first: "change" while a
+     * changed shader file waits to be built (reloadChangedShaders), "look" while a new texture pack waits to be
+     * loaded (LiveLook); null if neither.
+     */
+    String changeComing() {
+        if (shaderFolder != null && !vanilla.on()) {
+            for (java.io.File file : shaderFiles()) {
+                Long seen = shaderTimes.get(file.getName());
+                if (seen != null && seen != file.lastModified()) return "change";
+            }
+        }
+        return liveLook.changeComing() ? "look" : null;
     }
 
     private java.io.File[] shaderFiles() {

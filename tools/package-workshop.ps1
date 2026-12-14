@@ -3,8 +3,8 @@
 #   .\tools\package-workshop.ps1                  # writes dist\Workshop\HDDelver and checks it
 #   .\tools\package-workshop.ps1 -OutDir D:\up    # somewhere else
 #
-# What goes in: the mod as the DelverHD app carries it (shaders, data, the compiled code, version.txt; not
-# the source), modPreview.png, a README for players, the changelog, and a DelverHD folder holding the app and a .bat that
+# What goes in: the mod as the DelverHD app carries it (shaders, data, the compiled code, version.txt, the
+# settings table; not the source), modPreview.png, a README for players, the changelog, and a DelverHD folder holding the app and a .bat that
 # opens it. The app is what Steam's launch option runs (see workshop\description.txt).
 #
 # Upload it from DelvEdit: File > Upload Mod to Workshop, pick this folder, choose its modPreview.png. The
@@ -71,7 +71,7 @@ if ($kept) { [IO.File]::WriteAllText((Join-Path $OutDir 'modInfo.json'), $kept) 
 
 # Checks: what must be there, what mustn't, and that the shaders build.
 $problems = @()
-foreach ($must in @('java\main.txt', 'java\hddelver\Main.class', 'shaders\post_filter_hd.frag', 'data\shaders.dat', 'version.txt',
+foreach ($must in @('java\main.txt', 'java\hddelver\Main.class', 'shaders\post_filter_hd.frag', 'data\shaders.dat', 'version.txt', 'hd-settings-table.txt',
                     'modPreview.png', 'README.txt', 'CHANGELOG.txt', 'DelverHD\DelverHD.jar', 'DelverHD\Delver HD settings.bat')) {
     if (-not (Test-Path -LiteralPath (Join-Path $OutDir $must))) { $problems += "missing $must" }
 }

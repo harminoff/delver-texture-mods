@@ -39,6 +39,39 @@ import java.util.concurrent.TimeUnit;
  * of the game is changed by it beyond where the player stands and looks while it is asked to.
  *
  * Each request becomes a job done between frames on the game's own thread, so it never races the game.
+ *
+ * The settings window in the game (SettingsMenu) is worked through /hdmenu?do=..., as a player's clicks and
+ * controller would work it; each answer says what the window shows then (page, tab, Simple or Expert, its rows
+ * with their values and whether they are dimmed, the hint line, its buttons):
+ *   do=menus                       which buttons the main menu or the pause menu has (ours never twice)
+ *   do=mainmenu                    from the title screen to the main menu, as any key does
+ *   do=menupress&text=Options      presses a button of the game's own menu or window that is up (to see it still works);
+ *                                  on the main menu, text=slot 1 (2, 3) chooses that save slot, so Play and Erase show
+ *   do=overlay                     which of the game's menus and screens is up
+ *   do=pause                       opens the game's pause menu, in a game
+ *   do=open                        presses the Delver HD button of the main menu or the pause menu
+ *   do=shortcut                    what a press of the shortcut key (Tab) does: opens the window where it was, or closes it
+ *   do=report                      what the window shows
+ *   do=press&text=Back             presses a button or ticks a box by its words (or name: a tab, a preset)
+ *   do=tab&name=Water              shows a tab's page
+ *   do=mode&name=expert            Simple or Expert
+ *   do=set&name=c_corners&value=0.8  sets a setting through its own control, and writes it
+ *   do=setup&name=Noir             chooses a preset (the Presets page)
+ *   do=look&name=MC-Default        the Look page, and (with a name, a key or "own") presses that look on it
+ *   do=saveas&name=Mine            Save as, the name typed, and Save (call again with the same name to save over it)
+ *   do=delete&name=Mine            presses Delete beside one of the player's presets (again: Sure?, which deletes it)
+ *   do=press&text=Reset all        on the first page, asks Sure?; do=press&text=Sure? then puts every setting back (the Full preset)
+ *   do=copytext                    the one line Copy to share would put on the clipboard, without touching it
+ *   do=copy, do=paste              Copy to share and Paste, with the real clipboard
+ *   do=paste&text=DelverHD:...     pastes the text given, as if it were on the clipboard
+ *   do=hover&name=c_x, do=focus&name=c_x   points the mouse, or the controller, at a setting or button
+ *   do=key&name=down               a press of the controller's pad (up, down, left, right), or escape on the keyboard;
+ *                                  name=map, next or previous: its map or shoulder buttons, which turn the hint's pages;
+ *                                  name=use: its press (A), on what it has chosen
+ *   do=hintclick                   a click on the hint, which turns it to its next page
+ *   do=close                       closes the window
+ * To see that it fits: /window?w=1024&h=768 sizes the game's window, and /uisize?v=1.5 sets the game's UI size option
+ * (0.5 to 1.5; the menus use it as they next open).
  */
 final class DevTools {
     /** The port asked on: HDDELVER_DEV_PORT, so a second copy of the game can run its own tools beside the first. */
@@ -378,6 +411,14 @@ final class DevTools {
                 return true;
             }
         };
+        if (path.equals("/uisize")) return new Job(ask) {
+            // The game's own UI size option, as its Options page sets it: for seeing that menus fit at every size.
+            boolean step(DevTools tools) {
+                com.interrupt.dungeoneer.game.Options.instance.uiSize = Math.max(0.5f, Math.min(1.5f, f("v", 1f)));
+                json("{\"uiSize\":" + com.interrupt.dungeoneer.game.Options.instance.uiSize + "}");
+                return true;
+            }
+        };
         if (path.equals("/hud")) return new Job(ask) {
             boolean step(DevTools tools) {
                 com.interrupt.dungeoneer.game.Options.instance.hideUI = "0".equals(ask.get("on"));
@@ -703,6 +744,13 @@ final class DevTools {
             boolean step(DevTools tools) {
                 boolean wanted = ask.containsKey("on") ? !"0".equals(ask.get("on")) : !tools.main.vanilla.on();
                 json("{\"look\":" + quote(tools.main.vanilla.set(wanted)) + "}");
+                return true;
+            }
+        };
+        if (path.equals("/hdmenu")) return new Job(ask) {
+            // The settings window in the game, worked as a player would (see the top of this file).
+            boolean step(DevTools tools) {
+                json(tools.main.settingsMenu.dev(ask));
                 return true;
             }
         };

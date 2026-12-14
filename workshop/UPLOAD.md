@@ -73,7 +73,8 @@ until you do).
    already in it).
 3. **Add/edit images & videos** > upload the files in `workshop\screenshots`, in their numbered order: eight
    1080p shots from real levels (lightning over water, lava falls, a lava pool, two water rooms, torches and
-   pots), then four of the settings app. `alt-preview-lava.png` is a second choice of preview image.
+   pots), four of the settings window in the game (the pause menu, its first page, the Fire and torches page
+   and Presets, in the Camp with Delver's own textures), then four of the settings app. `alt-preview-lava.png` is a second choice of preview image.
    The preview (the square image with the title) is `mods\HDDelver\modPreview.png`, which DelvEdit uploads.
 
 ## Test it as a subscriber (item hidden)

@@ -1,5 +1,6 @@
 # Compiles Delver HD's code half (mods\HDDelver\src) into mods\HDDelver\java, where a code mod loader
-# looks for it, and with -Install copies the whole mod into the game.
+# looks for it, writes the settings table (hd-settings-table.txt) beside it, and with -Install copies the
+# whole mod into the game.
 #
 #   .\tools\build-hd.ps1
 #   .\tools\build-hd.ps1 -Install
@@ -12,6 +13,18 @@ $mod = Join-Path $PSScriptRoot '..\mods\HDDelver'
 $jar = Join-Path $GameDir 'delver.jar.original'
 if (-not (Test-Path -LiteralPath $jar)) { $jar = Join-Path $GameDir 'delver.jar' }
 if (-not (Test-Path -LiteralPath $jar)) { throw "delver.jar not found in $GameDir (pass -GameDir)" }
+
+# The settings table for the settings window in the game, written from the DelverHD app's Settings.java
+# (the one place a setting is described) into mods\HDDelver\hd-settings-table.txt.
+$app = Join-Path $PSScriptRoot 'delverhd\src'
+$tableClasses = Join-Path $PSScriptRoot 'delverhd\build\table'
+if (Test-Path $tableClasses) { Remove-Item -Recurse -Force $tableClasses }
+New-Item -ItemType Directory -Force $tableClasses | Out-Null
+$sourcePath = $app + [IO.Path]::PathSeparator + (Join-Path $PSScriptRoot 'mcpack2delver\src')
+& javac -Xlint:-options --release 8 -encoding UTF-8 -sourcepath $sourcePath -d $tableClasses (Join-Path $app 'delverhd\SettingsTable.java')
+if ($LASTEXITCODE -ne 0) { throw "javac failed on the settings table with exit code $LASTEXITCODE" }
+& java -cp $tableClasses delverhd.SettingsTable $mod
+if ($LASTEXITCODE -ne 0) { throw "the settings table could not be written" }
 
 $out = Join-Path $mod 'java'
 $old = Join-Path $out 'hddelver'
