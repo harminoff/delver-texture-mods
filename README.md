@@ -106,7 +106,9 @@ Reference material for Delver (the game's extracted assets and decompiled classe
 `mods/HDDelver` is a shader mod, separate from the converter: per-pixel lighting from moving lights, an "HD"
 full-screen filter (glow, clarity, film-like contrast) and smoother water. Its own `README.md` says how to switch
 the filter on and what each setting does. It works alongside a converted pack. In the game, F8 switches between
-Delver HD and the game as it comes, for before-and-after comparisons (see its README).
+Delver HD and the game as it comes, for before-and-after comparisons (see its README). With its code half
+running, a **Delver HD** button in the main and pause menus (or **Tab** in play) opens a window that changes
+every setting in the game itself, as the app's HD settings page does.
 
 `tools\check-shaders.ps1` compiles a mod's shaders with Delver's own Java and libGDX and reports any that fail,
 which the game itself only shows as magenta.
