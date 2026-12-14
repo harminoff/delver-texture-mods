@@ -16,6 +16,8 @@
 # Code mod loader and Delver HD's compiled code (tools\install-loader.ps1 and toolsuild-hd.ps1 make them)
 /tools/modloader/build/
 /mods/HDDelver/java/hddelver/
+# The settings table for the window in the game, written by tools\build-hd.ps1 from the app's Settings.java
+/mods/HDDelver/hd-settings-table.txt
 
 # The DelverHD app (toolsuild-app.ps1 makes it)
 /tools/delverhd/build/
