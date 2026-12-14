@@ -1,9 +1,14 @@
-[b]Delver HD works under Delver Diorama's view from above: torches, flames, lights and the other effects made near you show there as they do in first person.[/b]
+[b]Every Delver HD setting can be changed in the game. A Delver HD button in the main menu and the pause menu opens a window with all of them, and Tab opens and closes it while you play: change something, look, and change it again.[/b]
 
-[b]Fixes[/b]
+[b]Settings in the game[/b]
 [list]
-[*]With Delver Diorama's view from above, living flames, the light of torches and moving lights, grass, smoke, chips off walls and solid shots were left out, or only showed close to the middle of the picture. They now show wherever the view looks.
-[*]Shadows no longer lift off the floor, and mist is right, with the camera far overhead.
+[*][b]The Delver HD window:[/b] the same settings as the app's HD settings page, in the same tabs, Simple or Expert, each with a line saying what it does. Mouse, keys or controller, at every UI size.
+[*][b]Tab[/b] opens it from play, the pause menu or the main menu, and closes it straight back to play. It opens where you left it. (F7 instead if Tab is one of your keys.)
+[*][b]Presets:[/b] choose one of the sixteen, save your own, delete them, copy one to share as a line of text, or paste one. They are the app's configs, so one saved in either shows in both. [b]Reset all[/b] puts every setting back as the mod comes, once you press Sure?.
+[*][b]Look:[/b] Delver's own textures or a converted pack. In a game it changes at once.
+[*][b]The game's own look (F8)[/b] as a tick box, to compare.
+[*]Each change stops the game for about half a second while the picture is rebuilt; the window says "Applying the change..." until it is done.
+[*]Long hints come in pages marked (1/2), (2/2): a click, or the controller's map or shoulder buttons, turns them.
 [/list]
 
-First-person play is unchanged. Your settings and saved configs are kept.
+The window comes with the code half, which the Steam launch line sets up; with the HD filter alone, the DelverHD app still changes every setting. Your settings and saved configs are kept.

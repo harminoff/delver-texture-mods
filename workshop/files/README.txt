@@ -3,15 +3,13 @@ Delver HD
 
 Light, shadow, water, lava and solid things for Delver, made with shaders and a little code.
 
-WHAT'S NEW (December 8, 2026)
+WHAT'S NEW (December 13, 2026)
 
-- Enemies are solid, built from their own pictures, and burst into blocks as they die. There are looks
-  for them too: comic, paper, cel shading and more.
-- Everything that burns has living flames, explosions are balls of fire, and shots knock chips off walls.
-- Water mirrors fire, magic and what you hold.
-- Light carries round corners, closed-in places are darker, and bright things glow by how bright they are.
-- Seven new configs, and settings in eleven tabs that say how much each one changes the picture.
-- F8 in the game switches Delver HD off and on, to compare.
+- Every setting can be changed in the game: the Delver HD button in the main menu or the pause menu, or
+  Tab while you play. Tab again goes back to play, so you can change something, look, and change it again.
+- Presets (the app's configs) there too: choose, save, delete, copy to share and paste. Reset all puts
+  every setting back as the mod comes.
+- The textures (Delver's own or a converted pack) can be chosen in the game, and change at once.
 
 The full list is in CHANGELOG.txt.
 
@@ -36,6 +34,12 @@ TWO WAYS TO USE IT
    Then it starts the game. The first time, it also adds "Delver HD" to your Start menu.
 
 SETTINGS
+
+In the game (with way 2 above): the Delver HD button in the main menu or the pause menu, or Tab while you
+play, opens a window with every setting, the presets and the textures. It works with the mouse, the keys or
+a controller. Tab closes it again and goes straight back to play; it opens again where you left it. If Tab
+is one of your keys in the game's options, F7 does this instead. F8 switches Delver HD off and on, to
+compare.
 
 "Delver HD" in the Start menu (or "Delver HD settings.bat" in this item's DelverHD folder) opens the
 DelverHD app: Delver HD's strengths (with configs you can save and share), Minecraft texture packs made

@@ -4,6 +4,34 @@ What changed in each Steam Workshop upload of Delver HD
 ([item 3848328436](https://steamcommunity.com/sharedfiles/filedetails/?id=3848328436)). The newest is first.
 `workshop/changenotes.txt` holds the newest entry formatted for Steam's change notes.
 
+## December 13, 2026
+
+Every Delver HD setting can be changed in the game. A **Delver HD** button in the main menu and the pause menu
+opens a window with all of them, and **Tab** opens and closes it while you play: change something, look, and
+change it again.
+
+### Settings in the game
+
+- **The Delver HD window.** The same settings as the app's HD settings page, in the same tabs, Simple or
+  Expert: sliders and tick boxes, each with a line at the foot saying what it does. It works with the mouse,
+  the keys or a controller, and fits the screen at every UI size.
+- **Tab** opens it from play, the pause menu or the main menu, and closes it again straight back to play. It
+  opens where you left it: the same page, tab and place in the list. If Tab is one of your keys in the game's
+  options, F7 does this instead.
+- **Presets.** Choose one of the sixteen the mod comes with, save your own, delete them, copy one to share as a
+  line of text, or paste one. They are the app's configs, so one saved in either shows in both. **Reset all**
+  puts every setting back as the mod comes, once you press **Sure?**.
+- **Look.** Choose Delver's own textures or a converted pack. In a game it changes at once.
+- **The game's own look (F8)** as a tick box, to compare.
+- **No freeze scare.** Each change rebuilds the picture, which stops the game for about half a second. The
+  window says "Applying the change..." (or "Loading the new look...") until it is done.
+- **Long hints** come in pages marked (1/2), (2/2), which turn by themselves, or at a click on the hint, or
+  with the controller's map or shoulder buttons.
+
+The window comes with the code half, which the Steam launch line sets up. With the HD filter alone, the
+DelverHD app still changes every setting. Installing, converting texture packs, making texture maps and
+switching your other mods stay in the app. Your settings and saved configs are kept.
+
 ## December 11, 2026
 
 Delver HD works under Delver Diorama's view from above: torches, flames, lights and the other effects made
