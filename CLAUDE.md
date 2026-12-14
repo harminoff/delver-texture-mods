@@ -54,6 +54,9 @@ Every setting is a line near the top of a shader, `const float c_name = 1.0;   /
   the code half must switch off at 0.
 - A constant that sits in several files (the table in the mod's README says which) must have the same value in
   each.
+- The settings window in the game reads the list of settings (labels, ranges, hints, tabs, setups) from
+  `mods\HDDelver\hd-settings-table.txt`, which `tools\build-hd.ps1` writes from `Settings.java` on every build.
+  Don't edit that file or commit it: `Settings.java` stays the one place to add or change a setting.
 
 To add a setting:
 1. Add the constant to the shader, with a comment on the same line.
@@ -88,6 +91,8 @@ The dev tools are plain GET requests on `127.0.0.1:<port>`:
   (takes every monster out and makes the player unhurtable), `/hud?on=0`.
 - **Events:** `/spawn`, `/slay`, `/smash`, `/burn`, `/give`, `/hitwall`, `/burst`.
 - **The game's own look:** `/vanilla?on=1` (F8); `on=0` is Delver HD.
+- **The settings window:** `/hdmenu?do=open|report|tab|set|setup|press|close` (and more) drives the Delver HD
+  window in the game's menus (`SettingsMenu.java`).
 
 The MCP tools cover only some of these. The list is in `DevTools.java`.
 

@@ -421,6 +421,40 @@ With the code half running, the mod looks at its own shader files a few times a 
 whose file has changed, so a number edited in a file (by hand or by the DelverHD app) shows in the running game
 within a second. A file that won't build is ignored and the shader stays as it was; the game's console says so.
 
+## The settings window in the game
+
+With the code half running, the game's main menu and its pause menu have a **Delver HD** button. It opens a
+window, made of the game's own menu parts, that changes every strength the DelverHD app can, with the mouse,
+the keys or a controller, and from the pause menu with the game showing behind it:
+
+- The first page has a tick box for the game's own look (what F8 does), a switch between Simple (the settings
+  that matter most) and Expert (all of them), Setups (the app's own, and any saved in the app), and the list of
+  pages: Fire and torches, Light, Shadow and so on, as in the app.
+- On a page, an on-or-off setting is a tick box and the rest are sliders with their number. The foot of the
+  window says what the setting pointed at does; a longer hint turns over a page at a time, slowly enough to
+  read. One that can do nothing as the others stand is greyed and says what it needs.
+- A slider is written when it is let go (a controller's steps, a moment after the last), and a setup all at
+  once, because each change rebuilds shaders. **As it comes** puts every setting back as the mod ships.
+- If Delver HD's filter is not chosen in the game's options, the window says so and offers to choose it.
+- **Look** chooses the texture pack: Delver's own textures or a converted pack, as on the app's Play page. In
+  a game it shows at once; chosen from the main menu, it shows when a game is loaded. Only packs (and the maps
+  for the game's own textures) are switched, never another mod.
+- On the Setups page, **Save as** keeps the settings as they stand under a name (a free name is filled in, so
+  a controller can save without typing), each setup of your own has a **Delete** that asks for a second press,
+  **Copy to share** puts the settings on the clipboard as one line, and **Paste** takes such a line.
+- The window fits the screen at every UI size the game's options allow: where it would be too big (a large UI
+  size, or a squarer screen) it is drawn smaller. On the main menu the button sits with Mods and Options, or,
+  where that row would run into the Discord button (with another mod's button in it too, such as Delver
+  Multiplayer's), in the top left-hand corner.
+
+It writes what the app writes: the numbers into the mod's shader files, the choices into
+`save\hd-settings.txt`, the Look into `save\modslist.dat`, and saved setups into `DelverHD presets` in the
+player's own folder, so the two can be used in turn. Simple or Expert and the setup last chosen are kept in
+`save\hd-settings-window.txt`. The list of settings is read from `hd-settings-table.txt` in the mod's folder,
+which the build writes from the app's `Settings.java`; without that file there is no button and nothing else
+changes. Installing, converting packs, making texture maps, switching other mods and setup files stay in the
+app, and so does everything for a game without the loader.
+
 ## Comparing with the game as it comes (F8)
 
 With the code half running, **F8** switches between Delver HD and the game as it comes, at once and without a
@@ -553,6 +587,9 @@ filter was given (the figures casting shaped shadows, the torches it shades with
   `continue_game` loads the most recent save, from the title screen only. `save_check` looks, from where
   menus are drawn, for any of this mod's models left in the level, which a save made then would keep.
 - Not in the MCP server: `GET /vanilla?on=1` (or `on=0`, or neither to switch) does what F8 does.
+  `GET /hdmenu?do=...` drives the settings window (`open`, `report`, `tab`, `set`, `setup`, `press`, `close`
+  and more; the list is at the top of `DevTools.java`). To see it fits, `GET /window?w=&h=` sizes the game's
+  window and `GET /uisize?v=` sets the game's UI size (0.5 to 1.5).
 
 ## Shadows from the level itself
 
