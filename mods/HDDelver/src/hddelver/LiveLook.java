@@ -53,6 +53,18 @@ final class LiveLook {
         }
     }
 
+    /**
+     * Whether new art is about to be loaded, which stops the game a moment: the list of mods has changed and is
+     * still to be looked at, or a change is waiting to be shown, with a level there to show it in.
+     */
+    boolean changeComing() {
+        if (failed || Game.instance == null || GameManager.renderer == null || Game.GetLevel() == null || Game.modManager == null) return false;
+        if (owed) return true;
+        if (seen == -1) return false;
+        FileHandle list = Game.getFile(Options.getOptionsDir() + "modslist.dat");
+        return list.exists() && list.lastModified() != seen;
+    }
+
     /** Takes the list's switches for packs and maps where they differ from the game's. True if any did. */
     private boolean take(FileHandle list) throws Exception {
         JsonValue file = new JsonReader().parse(list);

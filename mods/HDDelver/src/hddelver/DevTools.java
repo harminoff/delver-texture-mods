@@ -50,20 +50,25 @@ import java.util.concurrent.TimeUnit;
  *   do=overlay                     which of the game's menus and screens is up
  *   do=pause                       opens the game's pause menu, in a game
  *   do=open                        presses the Delver HD button of the main menu or the pause menu
+ *   do=shortcut                    what a press of the shortcut key (Tab) does: opens the window where it was, or closes it
  *   do=report                      what the window shows
- *   do=press&text=Back             presses a button or ticks a box by its words (or name: a tab, a setup)
+ *   do=press&text=Back             presses a button or ticks a box by its words (or name: a tab, a preset)
  *   do=tab&name=Water              shows a tab's page
  *   do=mode&name=expert            Simple or Expert
  *   do=set&name=c_corners&value=0.8  sets a setting through its own control, and writes it
- *   do=setup&name=Noir             chooses a setup
+ *   do=setup&name=Noir             chooses a preset (the Presets page)
  *   do=look&name=MC-Default        the Look page, and (with a name, a key or "own") presses that look on it
  *   do=saveas&name=Mine            Save as, the name typed, and Save (call again with the same name to save over it)
- *   do=delete&name=Mine            presses Delete beside one of the player's setups (again: Sure?, which deletes it)
+ *   do=delete&name=Mine            presses Delete beside one of the player's presets (again: Sure?, which deletes it)
+ *   do=press&text=Reset all        on the first page, asks Sure?; do=press&text=Sure? then puts every setting back (the Full preset)
  *   do=copytext                    the one line Copy to share would put on the clipboard, without touching it
  *   do=copy, do=paste              Copy to share and Paste, with the real clipboard
  *   do=paste&text=DelverHD:...     pastes the text given, as if it were on the clipboard
  *   do=hover&name=c_x, do=focus&name=c_x   points the mouse, or the controller, at a setting or button
- *   do=key&name=down               a press of the controller's pad (up, down, left, right), or escape on the keyboard
+ *   do=key&name=down               a press of the controller's pad (up, down, left, right), or escape on the keyboard;
+ *                                  name=map, next or previous: its map or shoulder buttons, which turn the hint's pages;
+ *                                  name=use: its press (A), on what it has chosen
+ *   do=hintclick                   a click on the hint, which turns it to its next page
  *   do=close                       closes the window
  * To see that it fits: /window?w=1024&h=768 sizes the game's window, and /uisize?v=1.5 sets the game's UI size option
  * (0.5 to 1.5; the menus use it as they next open).

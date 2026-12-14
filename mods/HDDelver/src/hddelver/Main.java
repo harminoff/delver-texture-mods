@@ -604,6 +604,7 @@ public final class Main implements Runnable {
         }
         if (newer.isEmpty()) return;
 
+        long started = System.currentTimeMillis();
         java.util.Set<String> failed = new java.util.HashSet<String>();
         int rebuilt = 0;
         java.util.List<ShaderInfo> all = new java.util.ArrayList<ShaderInfo>();
@@ -658,7 +659,8 @@ public final class Main implements Runnable {
         for (java.util.Map.Entry<String, String> each : newer.entrySet()) {
             if (!failed.contains(each.getKey())) shaderTexts.put(names.get(each.getKey()), each.getValue());
         }
-        if (rebuilt > 0) System.out.println("[Delver HD] settings changed: " + rebuilt + " shader(s) rebuilt");
+        if (rebuilt > 0) System.out.println("[Delver HD] settings changed: " + rebuilt + " shader(s) rebuilt ("
+                + (System.currentTimeMillis() - started) + " ms)");
     }
 
     /** A loose shader built again from its changed files; null if none of its files changed or it would not build. */
@@ -740,6 +742,21 @@ public final class Main implements Runnable {
             }
         }
         return values;
+    }
+
+    /**
+     * What the game is about to stop a moment for, so the settings window can say so first: "change" while a
+     * changed shader file waits to be built (reloadChangedShaders), "look" while a new texture pack waits to be
+     * loaded (LiveLook); null if neither.
+     */
+    String changeComing() {
+        if (shaderFolder != null && !vanilla.on()) {
+            for (java.io.File file : shaderFiles()) {
+                Long seen = shaderTimes.get(file.getName());
+                if (seen != null && seen != file.lastModified()) return "change";
+            }
+        }
+        return liveLook.changeComing() ? "look" : null;
     }
 
     private java.io.File[] shaderFiles() {

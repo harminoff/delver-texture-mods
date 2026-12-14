@@ -253,7 +253,7 @@ final class SettingsStore {
     /** What a setup says of itself. */
     String says(String name) {
         if (builtIn(name)) return table.setup(name).says;
-        return "A setup of yours, saved here or in the DelverHD app.";
+        return "A preset of yours, saved here or in the DelverHD app.";
     }
 
     /** Every setting's value under a setup: what the mod comes with, with the setup's own laid over. Null if there is no such setup. */
@@ -343,26 +343,26 @@ final class SettingsStore {
         if (!folder.isDirectory() && !folder.mkdirs()) throw new Exception("could not make " + folder);
         File file = new File(folder, safe + EXTENSION);
         Files.write(file.toPath(), toText(values, false).getBytes("UTF-8"));
-        System.out.println("[Delver HD] settings window: saved the setup " + safe + " as " + file);
+        System.out.println("[Delver HD] settings window: saved the preset " + safe + " as " + file);
         return safe;
     }
 
     /** Deletes one of the player's own setups (never one the app comes with). Says what went wrong, or null. */
     String delete(String name) {
-        if (!saved(name)) return "there is no setup of yours called " + name;
+        if (!saved(name)) return "there is no preset of yours called " + name;
         File file = savedFile(name);
         if (!file.delete()) return "could not delete " + file;
-        System.out.println("[Delver HD] settings window: deleted the setup " + name + " (" + file + ")");
+        System.out.println("[Delver HD] settings window: deleted the preset " + name + " (" + file + ")");
         return null;
     }
 
-    /** A name not used yet, so a setup can be saved without typing: "My setup", then "My setup 2", and so on. */
+    /** A name not used yet, so a preset can be saved without typing: "My preset", then "My preset 2", and so on. */
     String freeName() {
         for (int n = 1; n < 1000; n++) {
-            String name = n == 1 ? "My setup" : "My setup " + n;
+            String name = n == 1 ? "My preset" : "My preset " + n;
             if (!saved(name) && table.setup(name) == null) return name;
         }
-        return "My setup " + System.currentTimeMillis();
+        return "My preset " + System.currentTimeMillis();
     }
 
     // ---- What else the settings depend on ----------------------------------------------------------------
@@ -419,7 +419,7 @@ final class SettingsStore {
                 }
             }
             all.put(key, value.replaceAll("[\\r\\n]", " "));
-            StringBuilder text = new StringBuilder("# What the game's Delver HD window last showed: Simple or Expert, and the setup last chosen.\n");
+            StringBuilder text = new StringBuilder("# What the game's Delver HD window last showed: Simple or Expert, and the preset last chosen.\n");
             for (Map.Entry<String, String> each : all.entrySet()) text.append(each.getKey()).append('=').append(each.getValue()).append('\n');
             Files.write(REMEMBERED.toPath(), text.toString().getBytes("UTF-8"));
         } catch (Throwable unwritable) {

@@ -1,6 +1,7 @@
 package hddelver;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Input;
 import com.badlogic.gdx.Screen;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
@@ -38,12 +39,14 @@ import com.interrupt.dungeoneer.game.Game;
 import com.interrupt.dungeoneer.game.Options;
 import com.interrupt.dungeoneer.gfx.GlRenderer;
 import com.interrupt.dungeoneer.gfx.shaders.ShaderInfo;
+import com.interrupt.dungeoneer.input.Actions;
 import com.interrupt.dungeoneer.input.ControllerState;
 import com.interrupt.dungeoneer.overlays.Overlay;
 import com.interrupt.dungeoneer.overlays.OverlayManager;
 import com.interrupt.dungeoneer.overlays.PauseOverlay;
 import com.interrupt.dungeoneer.overlays.WindowOverlay;
 import com.interrupt.dungeoneer.screens.BaseScreen;
+import com.interrupt.dungeoneer.screens.GameScreen;
 import com.interrupt.dungeoneer.screens.MainMenuScreen;
 import com.interrupt.dungeoneer.screens.OverlayWrapperScreen;
 import com.interrupt.dungeoneer.ui.SpinnerButton;
@@ -89,6 +92,8 @@ final class SettingsMenu {
 
     /** The window's width, and a setting's line: its name, its control, and its number (five characters at most). */
     private static final float WIDTH = 304f, LABEL = 170f, CONTROL = 82f, READING = 40f;
+    /** How long, in seconds, the pointer rests on a setting or button before the hint is about it. */
+    private static final float HOVER_REST = 0.2f;
     // Part headings in a warm brown, not the yellow the game marks the controller's choice with.
     private static final Color GOLD = new Color(0.82f, 0.56f, 0.32f, 1f), DIM = new Color(0.5f, 0.5f, 0.5f, 1f),
             HINT = new Color(0.82f, 0.82f, 0.82f, 1f), WARN = new Color(0.95f, 0.6f, 0.25f, 1f);
@@ -107,6 +112,12 @@ final class SettingsMenu {
     private TextButton pauseButton;
     private Field buttonTableField, buttonOrderField, entriesField;
     private Window open;
+    /** Whether the shortcut key (Tab, or F7) was down last frame: one press, one change. */
+    private boolean shortcutWas;
+    /** Where the window was when it last closed (its page, tab and how far its list was scrolled), to open there again. */
+    private String placePage, placeScrollPage;
+    private SettingsTable.Tab placeTab;
+    private float placeScroll = -1f;
     /** A white pixel, made once, for the scroll bar and nothing else. */
     private static Texture white;
     private ScrollPane.ScrollPaneStyle paneStyle;
@@ -137,9 +148,48 @@ final class SettingsMenu {
             if (screen instanceof MainMenuScreen) onMainMenu((MainMenuScreen) screen);
             Overlay current = OverlayManager.instance == null ? null : OverlayManager.instance.current();
             if (current instanceof PauseOverlay) onPauseMenu((PauseOverlay) current);
+            boolean down = Gdx.input != null && Gdx.input.isKeyPressed(shortcutKey());
+            if (down && !shortcutWas) shortcut(screen, current);
+            shortcutWas = down;
         } catch (Throwable problem) {
             fail("could not add its button to the game's menus", problem);
         }
+    }
+
+    /**
+     * The shortcut key opens the window where it was last left, from play, the pause menu or the main menu, and
+     * closes it again (in a game, straight back to play), so a change can be made, looked at and made again
+     * without going through the menus. Says what it did.
+     */
+    private String shortcut(Screen screen, Overlay current) {
+        if (open != null) {
+            if (open.typing()) return "typing";   // Tab moves on in the name field
+            open.close();
+            return "closed";
+        }
+        if (screen instanceof MainMenuScreen) {
+            if (current != null) return "a menu is up";
+            GameApplication.SetScreen(new OverlayWrapperScreen(new Window(false)));
+            return "opened";
+        }
+        if (!(screen instanceof GameScreen) || Game.inEditor || Game.instance == null || Game.instance.player == null
+                || Game.instance.player.isDead) return "not in a game";
+        // The pause menu gives way to the window, as its button does; the inventory, the map or a message stays.
+        if (current instanceof PauseOverlay) OverlayManager.instance.remove(current);
+        else if (current != null) return "a menu is up";
+        OverlayManager.instance.push(new Window(true));
+        return "opened";
+    }
+
+    /** Tab, or F7 where the player has given Tab to one of the game's actions. */
+    private static int shortcutKey() {
+        for (Integer bound : Actions.keyBindings.values()) if (bound != null && bound == Input.Keys.TAB) return Input.Keys.F7;
+        return Input.Keys.TAB;
+    }
+
+    /** What the hints call the shortcut key. */
+    private static String shortcutName() {
+        return shortcutKey() == Input.Keys.TAB ? "Tab" : "F7";
     }
 
     /** The table where the mod's code is, when the shaders are found somewhere else. */
@@ -424,6 +474,10 @@ final class SettingsMenu {
                 click(target);
                 done = "pressed";
             }
+        } else if (what.equals("shortcut")) {
+            // As a press of the shortcut key (Tab) does.
+            Screen screen = GameApplication.instance == null ? null : GameApplication.instance.getScreen();
+            done = "shortcut: " + shortcut(screen, OverlayManager.instance == null ? null : OverlayManager.instance.current());
         } else if (what.equals("pause")) {
             if (Game.instance == null || Game.instance.player == null) return "{\"error\":\"no game\"}";
             if (OverlayManager.instance.current() != null) return "{\"error\":\"a menu is already up\"}";
@@ -616,6 +670,16 @@ final class SettingsMenu {
         private List<String> hintPages = new ArrayList<String>();
         private int hintPage;
         private float hintClock;
+        /** Whether the player has turned the hint's page by hand, which stops it turning by itself. */
+        private boolean hintHeld;
+        /** A change the game is about to stop a moment for ("change" or "look", from Main), and for how long it has waited. */
+        private String coming;
+        private float comingClock;
+        /** Whether the hint is in the warning colour, as it is while a change is coming. */
+        private boolean hintWarn;
+        /** What the pointer is on and for how long, before the hint is given to it (settleHover). */
+        private Object pendingHover;
+        private float pendingClock;
         private String pageHint = "";
         private String note;
         private float noteClock;
@@ -627,6 +691,8 @@ final class SettingsMenu {
         /** One of the player's setups waiting for its second press of Delete, and one waiting to be saved over. */
         private String deleting, overwriting;
         private boolean keepDeleting;
+        /** Reset all has been pressed once and waits for Sure?; as with Delete, anything else forgets it. */
+        private boolean resetting, keepResetting;
         /** The name typed on the Save as page, and its Save button. */
         private TextField nameField;
         private TextButton saveButton;
@@ -642,6 +708,19 @@ final class SettingsMenu {
             if (inGame) this.align = Align.right;
             String mode = SettingsStore.remembered("mode", null);
             expert = mode == null ? SettingsStore.appExpert() : mode.equals("expert");
+            // It opens where it was last left: the same page, tab and place in the list (Save as: its setups).
+            if (placePage != null) {
+                page = placePage.equals(SAVE) ? SETUPS : placePage;
+                tab = placeTab;
+                if (page.equals(TAB) && tab == null) page = LIST;
+                scrollPage = placeScrollPage;
+                lastScroll = placeScroll;
+            }
+        }
+
+        /** Whether a name is being typed, where Tab belongs to the text field. */
+        boolean typing() {
+            return ui != null && ui.getKeyboardFocus() instanceof TextField;
         }
 
         @Override
@@ -661,10 +740,17 @@ final class SettingsMenu {
         @Override
         public void onHide() {
             super.onHide();
+            placePage = page;
+            placeTab = tab;
+            placeScrollPage = pane != null ? page : null;
+            placeScroll = pane != null ? pane.getScrollY() : -1f;
             safely("could not keep the last change", new Runnable() {
                 @Override
                 public void run() {
                     settle(true);
+                    // Closed (Tab) before a change was applied: the game says it, as the window would have.
+                    String now = inGame ? main.changeComing() : null;
+                    if (now != null) Game.ShowMessage("look".equals(now) ? "Loading the new look..." : "Applying the change...", 1.5f);
                 }
             });
             if (open == this) open = null;
@@ -713,6 +799,7 @@ final class SettingsMenu {
 
         @Override
         public void tick(float delta) {
+            int turn = controllerTurn();
             super.tick(delta);
             if (failed) return;
             try {
@@ -744,7 +831,10 @@ final class SettingsMenu {
                     if (waiting.slider != null && waiting.slider.isDragging()) dragged = true;
                     else if (dragged || waited >= SETTLE) settle(false);
                 }
+                settleHover(delta);
+                watchChange(delta);
                 showHint(delta);
+                if (turn != 0) turnHint(turn, true);
             } catch (Throwable problem) {
                 fail("the window stopped working", problem);
             }
@@ -765,12 +855,15 @@ final class SettingsMenu {
                 pane = null;
                 inner = null;
                 hovered = null;
+                pendingHover = null;
                 waiting = null;
                 nameField = null;
                 saveButton = null;
                 // A second press of Delete must come straight after the first.
                 if (!keepDeleting) deleting = null;
                 keepDeleting = false;
+                if (!keepResetting) resetting = false;
+                keepResetting = false;
                 if (!page.equals(SAVE)) {
                     overwriting = null;
                     typed = null;
@@ -788,9 +881,18 @@ final class SettingsMenu {
                 hint = label("", HINT);
                 hint.setWrap(true);
                 hint.setAlignment(Align.topLeft);
+                // A click on a hint of several pages turns to its next page.
+                hint.setTouchable(Touchable.enabled);
+                hint.addListener(new ClickListener() {
+                    @Override
+                    public void clicked(InputEvent event, float x, float y) {
+                        turnHint(1, true);
+                    }
+                });
                 content.row();
                 content.add(hint).width(WIDTH).height(hintLines() * lineHeight() + 2f).padTop(4f).colspan(2);
                 hintShown = null;
+                hintWarn = false;
                 content.row();
                 content.add(foot()).width(WIDTH).padTop(4f).colspan(2);
                 if (pane != null) {
@@ -818,6 +920,9 @@ final class SettingsMenu {
 
         /** Where the controller starts on a page: its first setting, or its first button. */
         private int firstChoice() {
+            // A button that asked Sure? keeps the controller on it, so the second press is the same press again.
+            String asking = resetting ? "reset" : deleting != null ? "delete:" + deleting : null;
+            if (asking != null) for (int i = 0; i < buttonOrder.size; i++) if (asking.equals(buttonOrder.get(i).getName())) return i;
             if (page.equals(SAVE) && saveButton != null && buttonOrder.indexOf(saveButton, true) >= 0) return buttonOrder.indexOf(saveButton, true);
             if (page.equals(LOOK)) for (int i = 0; i < buttonOrder.size; i++) if (buttonOrder.get(i).getName() != null && buttonOrder.get(i).getName().startsWith("look:")
                     && ((TextButton) buttonOrder.get(i)).getText().toString().trim().endsWith(IN_USE)) return i;
@@ -871,7 +976,8 @@ final class SettingsMenu {
 
         /** The first page: the tabs, Simple or Expert, the setups, the game's own look, and the filter if it isn't chosen. */
         private void listPage(Table content) {
-            pageHint = "Choose what to change. A change shows at once and is kept, as in the DelverHD app.";
+            pageHint = "Choose what to change. A change shows at once and is kept, as in the DelverHD app. " + shortcutName()
+                    + " closes this window and opens it again where it was.";
             content.add(title("Delver HD")).width(WIDTH).colspan(2);
             boolean filterChosen = hdFilterChosen();
             if (!filterChosen) {
@@ -896,13 +1002,13 @@ final class SettingsMenu {
             content.row();
             Table pair = new Table();
             pair.add(modeButton()).width(WIDTH / 2f - 2f).padRight(4f);
-            pair.add(choice("Setups", "setups", new Runnable() {
+            pair.add(choice("Presets", "setups", new Runnable() {
                 @Override
                 public void run() {
                     page = SETUPS;
                     makeLayout();
                 }
-            }, "Ready-made looks: each sets every setting at once, from Off to Infernal, and the setups you saved in the DelverHD app.")).width(WIDTH / 2f - 2f);
+            }, "Ready-made looks: each sets every setting at once, from Off to Infernal, and the presets you saved in the DelverHD app.")).width(WIDTH / 2f - 2f);
             content.add(pair).width(WIDTH).padTop(3f).colspan(2);
             scrolling(content, filterChosen ? 54f : 108f);
             // The Look first: the texture pack, or the game's own textures.
@@ -972,7 +1078,7 @@ final class SettingsMenu {
         private void lookButton(final LookChoice.Pack pack, boolean chosen, String says) {
             String name = pack == null ? "Delver's own textures" : pack.name;
             String tied = LookChoice.tiedSetup(pack);
-            if (tied != null) says += " It brings the setup " + tied + " along, as in the DelverHD app.";
+            if (tied != null) says += " It brings the preset " + tied + " along, as in the DelverHD app.";
             TextButton use = choice(name + (chosen ? IN_USE : ""), "look:" + (pack == null ? "own" : pack.key), new Runnable() {
                 @Override
                 public void run() {
@@ -997,17 +1103,17 @@ final class SettingsMenu {
             String tied = LookChoice.tiedSetup(pack);
             if (tied != null && store.setup(tied) != null) {
                 useSetup(tied);
-                say(name + " is the look, with its setup " + tied + "." + shows);
+                say(name + " is the look, with its preset " + tied + "." + shows);
             } else {
-                say(name + " is the look." + shows + (tied != null ? " Its setup " + tied + " is gone. Tie another to it in the DelverHD app." : ""));
+                say(name + " is the look." + shows + (tied != null ? " Its preset " + tied + " is gone. Tie another to it in the DelverHD app." : ""));
                 makeLayout();
             }
         }
 
         /** Saving the settings as they are now under a name, as the app's Save as does. */
         private void savePage(Table content) {
-            pageHint = "Type a name, or keep the one given, and press Save. The setup is kept among yours here and in the DelverHD app.";
-            content.add(title("Save as a setup")).width(WIDTH).colspan(2);
+            pageHint = "Type a name, or keep the one given, and press Save. The preset is kept among yours here and in the DelverHD app.";
+            content.add(title("Save as a preset")).width(WIDTH).colspan(2);
             content.row();
             if (typed == null) typed = store.freeName();
             nameField = new TextField(typed, fieldStyle());
@@ -1041,13 +1147,13 @@ final class SettingsMenu {
                 return;
             }
             if (store.builtIn(name)) {
-                say(name + " is one of the setups Delver HD comes with. Choose another name.");
+                say(name + " is one of the presets Delver HD comes with. Choose another name.");
                 return;
             }
             if (SettingsStore.saved(name) && !name.equalsIgnoreCase(overwriting)) {
                 overwriting = name;
                 if (saveButton != null) saveButton.setText(" Save over it ");
-                say("You already have a setup called " + name + ". Press Save over it to replace it, or change the name.");
+                say("You already have a preset called " + name + ". Press Save over it to replace it, or change the name.");
                 return;
             }
             try {
@@ -1076,6 +1182,21 @@ final class SettingsMenu {
             say(problem != null ? "Not deleted: " + problem + "." : "Deleted " + name + ". The settings stay as they are.");
         }
 
+        /** Reset all: the first press asks Sure?, the second puts every setting back as the mod comes (the Full setup). */
+        private void resetAll() {
+            if (!resetting) {
+                resetting = true;
+                keepResetting = true;
+                makeLayout();
+                say("Press Sure? to put every setting back as Delver HD comes. Anything else keeps them.");
+                return;
+            }
+            resetting = false;
+            useSetup(SettingsStore.ASCOMES);
+            String chosen = SettingsStore.ASCOMES + " is chosen";
+            if (note != null && note.startsWith(chosen)) say("Every setting is back as Delver HD comes" + note.substring(chosen.length()));
+        }
+
         /** The one line to paste to someone: every setting, as the app's Copy to share writes it. */
         private String shareText() {
             settle(true);
@@ -1097,7 +1218,7 @@ final class SettingsMenu {
             deleting = null;
             if (values.isEmpty()) {
                 makeLayout();
-                say(text == null || text.trim().isEmpty() ? "There is no text on the clipboard." : "What is on the clipboard isn't a Delver HD setup.");
+                say(text == null || text.trim().isEmpty() ? "There is no text on the clipboard." : "What is on the clipboard isn't a Delver HD preset.");
                 return -1;
             }
             String problem = store.apply(values);
@@ -1119,7 +1240,8 @@ final class SettingsMenu {
         /** One tab's settings under their headings. */
         private void tabPage(Table content) {
             pageHint = main.vanilla.on() ? "The game's own look is on (F8): changes are kept, and show once it is off."
-                    : "Point at a setting, or move to it with the controller, to see what it does.";
+                    : "Point at a setting, or move to it with the controller, to see what it does. " + shortcutName()
+                    + " closes this window, to look, and opens it here again.";
             Table top = title(tab.name);
             top.add(modeButton()).align(Align.right);
             content.add(top).width(WIDTH).colspan(2);
@@ -1141,8 +1263,8 @@ final class SettingsMenu {
 
         /** The setups the app comes with, then the ones saved in it. */
         private void setupsPage(Table content) {
-            pageHint = "Choosing a setup sets every setting at once, and shows it now.";
-            content.add(title("Setups")).width(WIDTH).colspan(2);
+            pageHint = "Choosing a preset sets every setting at once, and shows it now.";
+            content.add(title("Presets")).width(WIDTH).colspan(2);
             scrolling(content, 38f);
             String chosen = SettingsStore.remembered("setup", null);
             for (final String name : store.setupNames()) {
@@ -1183,7 +1305,7 @@ final class SettingsMenu {
                     typed = null;
                     makeLayout();
                 }
-            }, "Saves the settings as they are now as a setup of yours, under a name, here and in the DelverHD app.")).expandX().fillX().padRight(3f);
+            }, "Saves the settings as they are now as a preset of yours, under a name, here and in the DelverHD app.")).expandX().fillX().padRight(3f);
             keep.add(choice("Copy to share", "copy", new Runnable() {
                 @Override
                 public void run() {
@@ -1201,7 +1323,7 @@ final class SettingsMenu {
                     }
                     pasteText(text);
                 }
-            }, "Uses a setup someone shared: the one line copied with Copy to share, here or in the DelverHD app, from the clipboard.")).expandX().fillX();
+            }, "Uses a preset someone shared: the one line copied with Copy to share, here or in the DelverHD app, from the clipboard.")).expandX().fillX();
             content.add(keep).width(WIDTH).padTop(4f).colspan(2);
         }
 
@@ -1214,12 +1336,14 @@ final class SettingsMenu {
                         close();
                     }
                 }, "Back to the " + (inGame ? "game." : "main menu."))).align(Align.left).expandX();
-                foot.add(choice("As it comes", "ascomes", new Runnable() {
+                foot.add(choice(resetting ? "Sure?" : "Reset all", "reset", new Runnable() {
                     @Override
                     public void run() {
-                        useSetup(SettingsStore.ASCOMES);
+                        resetAll();
                     }
-                }, "Every setting back to how Delver HD comes (the Full setup).")).align(Align.right);
+                }, resetting ? "Press again to put every setting back as Delver HD comes. Anything else keeps them as they are."
+                        : "Puts every setting, on every page, back as Delver HD comes (the Full preset), after a second press. Save yours first with Presets, Save as, to keep them."))
+                        .align(Align.right);
             } else if (page.equals(SAVE)) {
                 foot.add(choice("Back", "back", new Runnable() {
                     @Override
@@ -1227,7 +1351,7 @@ final class SettingsMenu {
                         page = SETUPS;
                         makeLayout();
                     }
-                }, "Back to the setups, saving nothing.")).align(Align.left).expandX();
+                }, "Back to the presets, saving nothing.")).align(Align.left).expandX();
                 saveButton = choice(overwriting != null ? "Save over it" : "Save", "save", new Runnable() {
                     @Override
                     public void run() {
@@ -1310,8 +1434,14 @@ final class SettingsMenu {
                 @Override
                 public void enter(InputEvent event, float x, float y, int pointer, Actor from) {
                     if (pointer != -1) return;
-                    hovered = about.get(actor);
-                    hoveredAt = frames;
+                    pendingHover = about.get(actor);
+                    pendingClock = 0f;
+                }
+
+                @Override
+                public void exit(InputEvent event, float x, float y, int pointer, Actor to) {
+                    if (pointer != -1 || (to != null && to.isDescendantOf(actor))) return;
+                    if (pendingHover == about.get(actor)) pendingHover = null;
                 }
             });
         }
@@ -1431,12 +1561,12 @@ final class SettingsMenu {
             settle(true);
             Map<String, Double> values = name == null ? null : store.setup(name);
             if (values == null) {
-                say("There is no setup called " + name + ".");
+                say("There is no preset called " + name + ".");
                 return;
             }
             String problem = store.apply(values);
             if (problem == null) SettingsStore.remember("setup", name);
-            System.out.println("[Delver HD] settings window: the " + name + " setup chosen");
+            System.out.println("[Delver HD] settings window: the " + name + " preset chosen");
             say(problem != null ? "Not kept: " + problem + "."
                     : name + " is chosen" + (main.vanilla.on() ? ". It shows once the game's own look (F8) is off." : "."));
             makeLayout();
@@ -1477,30 +1607,90 @@ final class SettingsMenu {
             return buttonOrder.get(gamepadSelectionIndex);
         }
 
+        /**
+         * A change is written at once, but the game builds its shaders again (or loads a new look's textures) a
+         * moment later and stops while it does, for half a second or so. From the moment it is written until it
+         * is done, the hint says so, in the warning colour, so the window is not taken to have frozen: it is
+         * drawn before the game stops, and stays on the screen while it is stopped.
+         */
+        private void watchChange(float delta) {
+            String now = main.changeComing();
+            if (now == null) {
+                coming = null;
+                comingClock = 0f;
+                return;
+            }
+            comingClock += delta;
+            coming = comingClock < 10f ? now : null;   // never left up for good
+        }
+
+        private String comingText() {
+            return "look".equals(coming) ? "Loading the new look... The game stops for a moment while its textures load."
+                    : "Applying the change... The game stops for a moment while its picture is built again.";
+        }
+
         private void showHint(float delta) {
             if (hint == null) return;
+            boolean warn = coming != null;
+            if (warn != hintWarn) {
+                hintWarn = warn;
+                hint.getStyle().fontColor = warn ? WARN : HINT;
+                hint.setStyle(hint.getStyle());
+            }
             Object focus = selectedAt >= hoveredAt && selected() != null ? about.get(selected()) : hovered;
-            String text = note != null && noteClock < 3.5f ? note : focus == null ? pageHint : hintOf(focus);
+            String text = warn ? comingText() : note != null && noteClock < 3.5f ? note : focus == null ? pageHint : hintOf(focus);
             if (!text.equals(hintShown)) {
                 hintShown = text;
                 hintPages = paged(text);
                 hintPage = 0;
                 hintClock = 0f;
+                hintHeld = false;
                 hint.setText(plain(hintPages.get(0)));
                 return;
             }
-            // A hint longer than its lines turns over a page at a time, slowly enough to read, and starts again.
-            if (hintPages.size() < 2) return;
+            // A hint longer than its lines turns over a page at a time and starts again, until the player turns
+            // a page by hand: then it waits for them.
+            if (hintPages.size() < 2 || hintHeld) return;
             hintClock += delta;
-            if (hintClock < readingTime(hintPages.get(hintPage))) return;
+            if (hintClock >= readingTime(hintPages.get(hintPage))) turnHint(1, false);
+        }
+
+        /** The next page of the hint (or the one before), by a click on it, a controller's button, or the clock. */
+        private void turnHint(int by, boolean byHand) {
+            if (hint == null || hintPages.size() < 2) return;
+            hintPage = (hintPage + by + hintPages.size()) % hintPages.size();
             hintClock = 0f;
-            hintPage = (hintPage + 1) % hintPages.size();
+            if (byHand) hintHeld = true;
             hint.setText(plain(hintPages.get(hintPage)));
         }
 
-        /** How long a page of hint stays: a moment, and a little more for each word on it. */
+        /** How long a page of hint stays: a moment, a little more for each word on it, between 3 and 5.5 seconds. */
         private float readingTime(String page) {
-            return 2f + 0.25f * page.split(" ").length;
+            return Math.max(3f, Math.min(5.5f, 1.5f + 0.12f * page.split(" ").length));
+        }
+
+        /**
+         * The controller's map button (Y on an Xbox pad) or its right shoulder button turns the hint to its next
+         * page (1), the left shoulder button back (-1): in the window they do nothing else. Read before the game's
+         * own window ticks, which clears the controller's presses at its end.
+         */
+        private int controllerTurn() {
+            if (failed || Game.gamepadManager == null || Game.gamepadManager.controllerState == null) return 0;
+            Array<Actions.Action> pressed = Game.gamepadManager.controllerState.buttonEvents;
+            if (pressed.contains(Actions.Action.MAP, true) || pressed.contains(Actions.Action.ITEM_NEXT, true)) return 1;
+            return pressed.contains(Actions.Action.ITEM_PREVIOUS, true) ? -1 : 0;
+        }
+
+        /**
+         * The pointer takes the hint to what it rests on, not to everything it crosses: on its way down to the hint
+         * (to turn a page) it passes over other settings, which must not take the hint from the one it was on.
+         */
+        private void settleHover(float delta) {
+            if (pendingHover == null) return;
+            pendingClock += delta;
+            if (pendingClock < HOVER_REST || pendingHover == hovered) return;
+            hovered = pendingHover;
+            hoveredAt = frames;
         }
 
         private String hintOf(Object focus) {
@@ -1520,7 +1710,8 @@ final class SettingsMenu {
 
         /**
          * The words in pages of as many lines as the hint has: one page if they fit, or else each but the last
-         * ending "..." and each but the first starting "...", so nothing of a long hint is lost.
+         * ending "..." and each but the first starting "...", and each ending with its place, "(1/2)", so nothing
+         * of a long hint is lost and it shows there is more.
          */
         private List<String> paged(String text) {
             List<String> pages = new ArrayList<String>();
@@ -1530,21 +1721,28 @@ final class SettingsMenu {
             for (int i = 1; i < hintLines(); i++) most.append("\nA");
             layout.setText(font, most.toString());
             float room = layout.height + 0.5f;
+            if (fits(layout, font, text, room)) {
+                pages.add(text);
+                return pages;
+            }
+            // Each page ends with where it stands, "(1/2)": room is kept for it (the font's figures are all as wide).
+            String mark = " (9/9)";
             String[] words = text.split(" ");
             int from = 0;
             while (from < words.length) {
                 String before = pages.isEmpty() ? "" : "...";
                 String rest = before + join(words, from, words.length);
-                if (fits(layout, font, rest, room)) {
+                if (fits(layout, font, rest + mark, room)) {
                     pages.add(rest);
                     break;
                 }
                 int to = from + 1;   // a word at least, however long
-                while (to < words.length && fits(layout, font, before + join(words, from, to + 1) + "...", room)) to++;
+                while (to < words.length && fits(layout, font, before + join(words, from, to + 1) + "..." + mark, room)) to++;
                 pages.add(before + join(words, from, to) + "...");
                 from = to;
             }
             if (pages.isEmpty()) pages.add(text);
+            if (pages.size() > 1) for (int i = 0; i < pages.size(); i++) pages.set(i, pages.get(i) + " (" + (i + 1) + "/" + pages.size() + ")");
             return pages;
         }
 
@@ -1582,7 +1780,7 @@ final class SettingsMenu {
                 return "tab " + chosen.name;
             }
             if (what.equals("setup")) {
-                if (name == null || store.setup(name) == null) return "!no setup called " + name;
+                if (name == null || store.setup(name) == null) return "!no preset called " + name;
                 useSetup(name);
                 return "setup " + name;
             }
@@ -1634,6 +1832,7 @@ final class SettingsMenu {
                 if (what.equals("hover")) {
                     hovered = about.get(found);
                     hoveredAt = ++frames;
+                    pendingHover = null;
                 } else {
                     int index = buttonOrder.indexOf(found, true);
                     if (index < 0) return "!" + name + " can't be reached with the controller";
@@ -1688,7 +1887,7 @@ final class SettingsMenu {
                     makeLayout();
                 }
                 Actor button = find("delete:" + name);
-                if (button == null) return "!no Delete for " + name + " (only your own setups have one)";
+                if (button == null) return "!no Delete for " + name + " (only your own presets have one)";
                 String words = ((TextButton) button).getText().toString().trim();
                 click(button);
                 return "pressed " + words + " for " + name;
@@ -1718,14 +1917,29 @@ final class SettingsMenu {
                 ui.keyUp(131);
                 return "key escape";
             }
+            if (what.equals("hintclick")) {
+                click(hint);
+                return "clicked the hint";
+            }
+            if (what.equals("key") && ("map".equals(name) || "next".equals(name) || "previous".equals(name))) {
+                // The controller's map button, or its right or left shoulder button, as the game hears them.
+                Game.gamepadManager.controllerState.buttonEvents.add("map".equals(name) ? Actions.Action.MAP
+                        : "next".equals(name) ? Actions.Action.ITEM_NEXT : Actions.Action.ITEM_PREVIOUS);
+                return "button " + name;
+            }
+            if (what.equals("key") && "use".equals(name)) {
+                // The controller's press (A on an Xbox pad), on what it has chosen.
+                Game.gamepadManager.controllerState.buttonEvents.add(Actions.Action.USE);
+                return "button use";
+            }
             if (what.equals("key")) {
                 ControllerState.DPAD way = "up".equals(name) ? ControllerState.DPAD.UP : "down".equals(name) ? ControllerState.DPAD.DOWN
                         : "left".equals(name) ? ControllerState.DPAD.LEFT : "right".equals(name) ? ControllerState.DPAD.RIGHT : null;
-                if (way == null) return "!key needs name=up, down, left or right";
+                if (way == null) return "!key needs name=up, down, left, right, use, map, next or previous";
                 Game.gamepadManager.controllerState.dpadEvents.add(way);
                 return "key " + name;
             }
-            return "!unknown: " + what + " (report, close, press, tab, setup, mode, set, hover, focus, key, look, saveas, delete, copytext, copy, paste)";
+            return "!unknown: " + what + " (report, close, press, tab, setup, mode, set, hover, focus, key, hintclick, look, saveas, delete, copytext, copy, paste)";
         }
 
         private Row rowOf(SettingsTable.Setting setting) {
@@ -1763,6 +1977,8 @@ final class SettingsMenu {
             if (nameField != null) out.append(",\"name\":").append(DevTools.quote(nameField.getText()));
             out.append(",\"note\":").append(DevTools.quote(note));
             out.append(",\"hint\":").append(DevTools.quote(hintShown));
+            out.append(",\"hintShowing\":").append(DevTools.quote(hintPages.isEmpty() ? null : hintPages.get(Math.min(hintPage, hintPages.size() - 1))));
+            out.append(",\"hintHeld\":").append(hintHeld);
             Actor chosen = selected();
             out.append(",\"selected\":").append(DevTools.quote(chosen == null ? null : chosen instanceof TextButton ? ((TextButton) chosen).getText().toString().trim()
                     : about.get(chosen) instanceof SettingsTable.Setting ? ((SettingsTable.Setting) about.get(chosen)).name : chosen.getName()));
