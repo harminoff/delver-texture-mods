@@ -135,20 +135,24 @@ final class Settings {
         add("Water", "Waves in reflections", "c_waves", 0, 0.04, true, "How much the swell disturbs reflections.", WATER);
         add("Water", "Light on the bed", "c_bedLight", 0, 1.2, true, "Rippling light under the surface.", WATER);
         add("Water", "Light off water on walls", "c_waterLight", 0, 2, true, "Water throws its rippling light on the walls and ceiling close over it.", MAIN);
-        add("Water", "Molten lava", "c_lava", 0, 1, false, "Lava as glowing liquid under drifting plates of dark crust, pouring down its falls.", WATER, "shaders/water.vert");
+        add("Water", "Molten lava", "c_lava", 0, 1, false, "Lava as white-hot liquid under thick plates of grey crust that drift, crack and tear open, pouring down its falls with scraps of crust carried in it.", WATER, "shaders/water.vert");
         add("Water", "Size of lava's crust", "c_lavaScale", 0.4, 3, false, "How big the plates of lava's crust and the ropes of its falls are: more makes them smaller.", WATER);
+        add("Water", "Heat of lava", "c_lavaHeat", 0, 2, false, "How hot lava runs: more opens the gaps in its crust into wide rifts of glowing liquid, less crusts it over, down to hairline cracks.", WATER);
+        add("Water", "Thickness of lava's crust", "c_lavaDepth", 0, 2, true, "How thick the crust is: the plates stand up from the liquid as slabs, each to its own height and tipped its own way, and hide the gaps behind them as you move. Also how far the ropes of a fall of lava stand out from its face; 0 lays both flat.", WATER);
         add("Water", "Lava flow speed", "c_lavaFlow", 0.2, 3, false, "How fast lava pours down falls and its crust drifts: 1 as thick lava does, more is runnier.", WATER);
-        add("Water", "Relief on lava's crust", "c_lavaRelief", 0, 2, false, "How much the plates of lava's crust stand out, shaded by the light and catching a dull sheen; 0 leaves them flat.", WATER);
-        add("Water", "Bubbles in lava", "c_bubbles", 0, 2, false, "How often bubbles swell and burst in lava.", WATER);
+        add("Water", "Relief on lava's crust", "c_lavaRelief", 0, 2, false, "How much the plates of lava's crust, and the ropes of a fall of it, stand out, shaded by the light and catching a dull sheen; 0 leaves them flat.", WATER);
+        add("Water", "Bubbles in lava", "c_bubbles", 0, 2, false, "How often liquid wells up under lava's crust, tears it open, swells into a bubble and bursts.", WATER);
         add("Water", "Slime and blood", "c_ooze", 0, 1, false, "Green slime glows from within and bubbles, as Doom's nukage does; blood lies dark, thick and glossy. Told apart by their colour; off draws them as water.", WATER);
         add("Water", "Ripples where things move", "c_rings", 0, 3, true, "Rings spread across water where you, monsters or things thrown go in or wade.", WATER);
         add("Water", "Drips into water", "c_drips", 0, 3, true, "Under a roof, drops fall into water near you now and then and ring it. More is more often.", FILTER);
         add("Water", "Waterfalls", "c_falls", 0, 1, false, "Falling water as a rushing sheet of white streaks.", WATER);
+        add("Water", "Depth of waterfalls", "c_fallDepth", 0, 2, false, "How far a waterfall falls clear of the rock behind it. The water bends over the lip, falls in a curve and parts into strands, with dark wet rock seen between them; 0 leaves it a flat sheet of streaks.", WATER);
+        add("Water", "Speed of waterfalls", "c_fallSpeed", 0.3, 2.5, false, "How fast waterfalls rush down. Less is slower and dreamier, more is wilder.", new String[] {WATER, "shaders/hd-fall.frag"});
         add("Water", "Torch glints", "c_torchGlint", 0, 2, true, "A carried torch and other moving lights glint on the water, broken up by its ripples.", WATER);
         add("Water", "Soft foam at the edges", "c_shore", 0, 2, true, "Where water meets the floor and walls, a soft line of foam laps; 0 is the game's blocky edge.", EDGES);
         add("Water", "Crust at lava's edges", "c_lavaRim", 0, 2, true, "Where lava meets rock, a rim of chilled dark crust with a glowing inner line; 0 gives lava the water's foam.", EDGES);
-        add("Water", "Churning under falls", "c_churn", 0, 2, true, "The pool foams and heaves where a fall lands.", WATER);
-        add("Water", "Spray and mist", "c_spray", 0, 2, true, "Drops thrown up, and mist hanging, where a waterfall lands.", FILTER);
+        add("Water", "Churning under falls", "c_churn", 0, 2, true, "Where a waterfall lands, white water piles up at its foot, wells up in boils, and a lace of foam and waves is carried out across the pool. Where a fall of lava lands it folds into glowing ropes that are carried out, and the crust round them is broken up.", WATER);
+        add("Water", "Spray and mist", "c_spray", 0, 2, true, "A ragged crown of splash along the foot of a waterfall, mist round it, and drops flung out in arcs; glowing gobs of lava where a fall of lava lands.", FILTER);
         add("Water", "Light from lava", "c_lavaLight", 0, 2, true, "Lava lights the walls, floor and figures round it, pulsing with its seams.", FILTER);
         add("Water", "Glints", "c_glint", 0, 1.2, false, "Sparkle where ripples meet.", WATER);
 
@@ -214,10 +218,10 @@ final class Settings {
         {"Water",
             "Reflections: *c_mirror *c_fireMirror c_waves c_offScreen c_mapMirror",
             "On and under the surface: *c_ooze c_shore c_bedLight c_glint c_torchGlint",
-            "Falls, drips and ripples: *c_falls *c_rings c_churn c_spray c_drips",
+            "Falls, drips and ripples: *c_falls c_fallDepth c_fallSpeed *c_rings c_churn c_spray c_drips",
             "Round the water: c_damp c_waterLight"},
         {"Lava",
-            "Lava: *c_lava *c_lavaLight *c_lavaScale c_lavaRelief c_lavaFlow c_bubbles c_lavaRim"},
+            "Lava: *c_lava *c_lavaLight *c_lavaHeat *c_lavaScale c_lavaDepth c_lavaRelief c_lavaFlow c_bubbles c_lavaRim"},
         {"Walls and floors",
             "Depth, from texture maps: *c_depthMap c_depthShadow c_mapRelief c_mapGlow",
             "Relief and shine: *c_torchRelief c_relief c_shine c_torchShine c_wet",
@@ -251,11 +255,11 @@ final class Settings {
             + "c_bedLight c_waterLight c_drips c_torchGlint c_churn c_glint c_side",
         "c_clarity c_canvas c_upscale c_upSharp c_hdr c_hdrBright c_flameGlow c_place c_motion c_horizonAO c_gridShadows "
             + "c_gridModels c_mapShade c_haze c_shimmer c_mist c_ice c_slide c_frost c_soot c_worn c_upLight c_relief c_mapRelief "
-            + "c_mapGlow c_torchRelief c_torchFacing c_torchShine c_shine c_offScreen c_waves c_lavaFlow c_lavaRelief c_bubbles c_ooze "
-            + "c_rings c_falls c_shore c_lavaRim c_solidItems c_puffs c_pieces c_burst c_solidTorches c_looseFlames c_rim c_backlight "
+            + "c_mapGlow c_torchRelief c_torchFacing c_torchShine c_shine c_offScreen c_waves c_lavaFlow c_lavaRelief c_lavaDepth c_bubbles c_ooze "
+            + "c_rings c_falls c_fallDepth c_fallSpeed c_shore c_lavaRim c_solidItems c_puffs c_pieces c_burst c_solidTorches c_looseFlames c_rim c_backlight "
             + "c_pop c_halftone c_monsterTurn c_monsterRight c_monsterWobble c_swaySpeed c_swaySteps c_wallChips c_monsterDepth",
         "c_glow c_film c_colour c_lift c_colourAid c_night c_corners c_occlusion c_shadows c_bounce c_spread c_lightColour "
-            + "c_lightContrast c_depthMap c_depthShadow c_mirror c_fireMirror c_lava c_lavaScale c_lavaLight c_solidPlants c_fireFlames "
+            + "c_lightContrast c_depthMap c_depthShadow c_mirror c_fireMirror c_lava c_lavaScale c_lavaHeat c_lavaLight c_solidPlants c_fireFlames "
             + "c_blasts c_solidPots c_projectiles c_solidHeld c_torchFlames c_cel c_paper c_standee c_solidMonsters c_cubeBurst",
     };
 
@@ -273,7 +277,7 @@ final class Settings {
         "c_monsterWobble c_solidMonsters", "c_swaySteps c_solidMonsters c_monsterWobble", "c_swaySpeed c_solidMonsters c_monsterWobble !c_swaySteps",
         "c_cubeBurst c_solidMonsters", "c_fireMirror c_mirror|c_wet|c_damp", "c_waves c_mirror", "c_offScreen c_mirror",
         "c_mapMirror c_gridShadows c_mirror|c_wet|c_damp",
-        "c_lavaScale c_lava", "c_lavaRelief c_lava", "c_lavaFlow c_lava", "c_bubbles c_lava",
+        "c_lavaScale c_lava", "c_lavaHeat c_lava", "c_lavaDepth c_lava", "c_fallDepth c_falls", "c_fallSpeed c_falls", "c_lavaRelief c_lava", "c_lavaFlow c_lava", "c_bubbles c_lava",
         "c_depthMap maps", "c_depthShadow maps c_depthMap", "c_mapRelief maps", "c_mapGlow pack",
         "c_shafts c_haze", "c_upscale c_canvas<1", "c_upSharp c_canvas<1 c_upscale",
     };
@@ -490,7 +494,7 @@ final class Settings {
         // Every effect at the value that switches it off. Moving lights are still lit pixel by pixel and water still
         // ripples smoothly: no setting reaches those.
         {"Off", "Every effect off, to compare with the game's own look.",
-            "c_pieces=0 c_burst=0 c_soot=0 c_worn=0 c_drips=0 c_damp=0 c_waterLight=0 c_place=0 c_night=0 c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_ooze=0 c_glint=0 c_side=0 c_backlight=0 c_cel=0 c_paper=0 c_standee=0 c_pop=0 c_halftone=0 c_wallChips=0 c_solidMonsters=0 c_cubeBurst=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaLight=0 c_falls=0 c_churn=0 c_fireMirror=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0 c_torchGlint=0 c_shore=0 c_offScreen=0 c_flame=0 c_highlights=0 c_hdr=0 c_hdrGlow=0 c_hdrBright=1 c_flameGlow=0 c_spread=0 c_mapShade=0 c_mapMirror=0 c_taa=0 c_upscale=0 c_solidTorches=0 c_torchFlames=0 c_solidItems=0 c_solidHeld=0 c_gridShadows=0 c_gridModels=0 c_contact=0 c_texelLight=0 c_horizonAO=0 c_temporal=0 c_projectiles=0 c_solidPots=0 c_fireFlames=0 c_blasts=0 c_solidPlants=0 c_puffs=0 c_gameHalos=1"},
+            "c_pieces=0 c_burst=0 c_soot=0 c_worn=0 c_drips=0 c_damp=0 c_waterLight=0 c_place=0 c_night=0 c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_ooze=0 c_glint=0 c_side=0 c_backlight=0 c_cel=0 c_paper=0 c_standee=0 c_pop=0 c_halftone=0 c_wallChips=0 c_solidMonsters=0 c_cubeBurst=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaDepth=0 c_lavaLight=0 c_falls=0 c_fallDepth=0 c_churn=0 c_fireMirror=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0 c_torchGlint=0 c_shore=0 c_offScreen=0 c_flame=0 c_highlights=0 c_hdr=0 c_hdrGlow=0 c_hdrBright=1 c_flameGlow=0 c_spread=0 c_mapShade=0 c_mapMirror=0 c_taa=0 c_upscale=0 c_solidTorches=0 c_torchFlames=0 c_solidItems=0 c_solidHeld=0 c_gridShadows=0 c_gridModels=0 c_contact=0 c_texelLight=0 c_horizonAO=0 c_temporal=0 c_projectiles=0 c_solidPots=0 c_fireFlames=0 c_blasts=0 c_solidPlants=0 c_puffs=0 c_gameHalos=1"},
         // Three quarters of the window each way, for FSR to draw up. Frames are still blended: FSR needs clean edges.
         {"Handheld", "The lightest HD look: a smaller picture drawn up to the screen with FSR, for a handheld or an old laptop.",
             "c_canvas=0.75 c_upscale=1 c_upSharp=1 c_bounce=0 c_shadows=0 c_wet=0 c_shafts=0 c_mirror=0 c_occlusion=0 c_dust=0 c_embers=0 c_focus=0 c_depthMap=0 c_mist=0 c_hdr=0"},

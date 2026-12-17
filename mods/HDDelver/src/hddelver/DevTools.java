@@ -403,6 +403,23 @@ final class DevTools {
                 return true;
             }
         };
+        if (path.equals("/goto")) return new Job(ask) {
+            // To a level by its file (levels/bosslevel.bin, say), as one of the game's portals takes the player
+            // there (the game saves first). For the copy of the game used for pictures and tests.
+            boolean step(DevTools tools) {
+                if (Game.instance == null || Game.instance.player == null || !has("file")) {
+                    json("{\"error\":\"no game, or no file\"}");
+                    return true;
+                }
+                com.interrupt.dungeoneer.entities.triggers.TriggeredWarp warp = new com.interrupt.dungeoneer.entities.triggers.TriggeredWarp();
+                warp.levelToLoad = ask.get("file");
+                warp.travelPath = java.util.UUID.randomUUID().toString();
+                if (has("theme")) warp.levelTheme = ask.get("theme");
+                Game.instance.warpToLevel(warp.travelPath, warp);
+                json("{\"going\":" + quote(warp.levelToLoad) + "}");
+                return true;
+            }
+        };
         if (path.equals("/window")) return new Job(ask) {
             boolean step(DevTools tools) {
                 int w = (int) f("w", 1920), h = (int) f("h", 1080);
@@ -1052,6 +1069,20 @@ final class DevTools {
         return out.append('}').toString();
     }
 
+    /**
+     * How many of the four ways the player can take a step, by the game's own test. 0 is stuck: put by hand
+     * under a low roof, say, where the game lets them turn but not walk.
+     */
+    private static int waysOn(Level level, Player player) {
+        if (level == null) return 0;
+        int ways = 0;
+        for (int i = 0; i < 4; i++) {
+            float x = player.x + (i == 0 ? 0.05f : i == 1 ? -0.05f : 0f), y = player.y + (i == 2 ? 0.05f : i == 3 ? -0.05f : 0f);
+            if (level.isFree(x, y, player.z, player.collision, 0.35f, false, null) && level.checkEntityCollision(x, y, player.z, player.collision, player) == null) ways++;
+        }
+        return ways;
+    }
+
     private String status() {
         StringBuilder out = new StringBuilder("{");
         Player player = Game.instance != null ? Game.instance.player : null;
@@ -1073,7 +1104,8 @@ final class DevTools {
         if (player != null) {
             out.append(",\"player\":{\"x\":").append(num(player.x)).append(",\"y\":").append(num(player.y)).append(",\"z\":").append(num(player.z))
                     .append(",\"rot\":").append(num(player.rot)).append(",\"yrot\":").append(num(player.yrot))
-                    .append(",\"floor\":").append(num(floorAt(player.x, player.y, Float.NaN))).append('}');
+                    .append(",\"floor\":").append(num(floorAt(player.x, player.y, Float.NaN)))
+                    .append(",\"ways\":").append(waysOn(level, player)).append('}');
         }
         PerspectiveCamera camera = GameManager.renderer != null ? GameManager.renderer.camera : null;
         if (camera != null) {

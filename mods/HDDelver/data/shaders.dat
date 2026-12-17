@@ -5,6 +5,11 @@
 		"fragment": "post_filter_hd.frag"
 	},
 	{
+		"name": "hd-fall",
+		"vertex": "hd-fall.vert",
+		"fragment": "hd-fall.frag"
+	},
+	{
 		"name": "hd-figure",
 		"vertex": "sprite.vert",
 		"fragment": "sprite.frag"
