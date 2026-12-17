@@ -23,6 +23,7 @@ import java.lang.reflect.Field;
  *   HDDELVER_VIEW=x,y,h,x,y,h       or the eye's place and the place it looks at, in tiles (h is height)
  *   HDDELVER_FIGURE=n               the monster by the west torch is picture n of entities_dungeon (0, a slime)
  *   HDDELVER_FOG=r,g,b              the colour of the room's fog (black without it), as a place's is
+ *   HDDELVER_NOBEAMS=1              leave out the two beams, which cross in front of the waterfall and light the pool
  *
  * The room is 16 tiles by 12 with a floor at -0.5 and a ceiling at 1.5:
  *   four pillars, a pool three tiles square in the middle, a ledge half a tile high along the east
@@ -325,10 +326,12 @@ final class TestRoom {
         for (float[] f : puffs) flying.add(new StillPuff(f[0], f[1], f[2], (int) f[3], f[4], f[5]));
         // Two beams across the room, held still: the Storm wand's white lightning, and the Demonhorn Staff's
         // purple beam the other way.
-        flying.add(beam(5.0f, 8.4f, 0.15f, 11.5f, 5.2f, 0.3f, com.interrupt.dungeoneer.entities.items.Weapon.DamageType.LIGHTNING,
-                new Color(1f, 1f, 1f, 1f)));
-        flying.add(beam(5.0f, 4.8f, 0.0f, 11.0f, 7.8f, 0.2f, com.interrupt.dungeoneer.entities.items.Weapon.DamageType.MAGIC,
-                new Color(0.6172f, 0.0937f, 0.7695f, 1f)));
+        if (System.getenv("HDDELVER_NOBEAMS") == null) {
+            flying.add(beam(5.0f, 8.4f, 0.15f, 11.5f, 5.2f, 0.3f, com.interrupt.dungeoneer.entities.items.Weapon.DamageType.LIGHTNING,
+                    new Color(1f, 1f, 1f, 1f)));
+            flying.add(beam(5.0f, 4.8f, 0.0f, 11.0f, 7.8f, 0.2f, com.interrupt.dungeoneer.entities.items.Weapon.DamageType.MAGIC,
+                    new Color(0.6172f, 0.0937f, 0.7695f, 1f)));
+        }
         // Pots and spider eggs along the south wall, east of the lava, and an egg hanging above them.
         float[][] pots = {{5.4f, 11.5f, 4f}, {6.0f, 11.7f, 5f}, {6.6f, 11.4f, 6f}};
         for (float[] p : pots) flying.add(pot(p[0], p[1], "dungeon_sprite", (int) p[2], -0.125f));

@@ -158,23 +158,31 @@ void main() {
     float soft_ = max(fwidth(out_) * 1.2, 0.004);
     float crust = 1.0 - smoothstep(rim - soft_, rim + soft_, out_);
     float glow = (1.0 - smoothstep(0.0, 0.05 + soft_, abs(out_ - rim))) * (0.6 + 0.4 * snoise(vec2(along_ * 7.0, seconds * 0.2)));
-    float amount_ = max(crust * 0.92, glow) * smoothstep(0.0, 0.3, whole);
+    // The crust hides the liquid under it altogether: the liquid is so bright that a little of it showing
+    // through would turn the rim a sickly yellow.
+    float amount_ = max(crust, glow) * smoothstep(0.0, 0.3, whole);
     if (amount_ < 0.01) discard;
-    vec3 rock = vec3(0.05, 0.025, 0.018) + v_color.rgb * vec3(0.06, 0.045, 0.04);
+    // The same grey rock as the plates out on the lava (water.frag), rough, lit by the room and, towards its
+    // inner edge, by the liquid beside it, where it is also hot enough to glow a dull red itself.
+    float inRim = max(rim - out_, 0.0);
+    vec3 lit = max(mix(v_color.rgb, vec3(dot(v_color.rgb, vec3(0.3333))), 0.55), vec3(0.15));
+    vec3 stone = vec3(0.092, 0.094, 0.104) * (0.85 + 0.5 * snoise(v_position.xz * 9.0) + 0.25 * snoise(v_position.xz * 27.0 + 5.0));
+    vec3 rock = stone * lit + stone * vec3(7.0, 3.0, 0.6) * 0.6 * exp(-inRim / 0.05) + vec3(0.45, 0.07, 0.006) * exp(-inRim / 0.025);
     vec3 hot = vec3(1.0, 0.42, 0.06) * 1.4;
     vec3 colour_ = mix(rock, hot, glow);
     gl_FragColor = vec4(mix(u_FogColor.rgb, colour_, v_fogFactor), amount_);
     return;
   }
 
-  // Lapping: the line of foam reaches out and draws back slowly, unevenly along the shore. The edges of
-  // falls (u_noise_mod 4) churn more.
+  // Lapping: the line of foam reaches out and draws back slowly, unevenly along the shore. The edge of a
+  // fall (u_noise_mod 4) is its lip, where the water goes over smooth and whole: only a thin, broken line
+  // of white there, or a band of foam would lie across the top of the fall like a lid.
   float along = v_position.x + v_position.z;
   float t = u_time * 0.02;
   float churn = u_noise_mod > 2.0 ? 1.0 : 0.0;
   float swell = sin(t * 0.8 + along * 1.3);
   float wobble = snoise(vec2(along * 2.5, t * 0.2)) * 0.6 + snoise(vec2(along * 6.0 + 5.0, -t * 0.35)) * 0.4;
-  float reach = (0.13 + 0.05 * wobble + 0.035 * swell) * (1.0 + 0.5 * churn) * c_shore * whole;
+  float reach = (0.13 + 0.05 * wobble + 0.035 * swell) * (1.0 - 0.65 * churn) * c_shore * whole;
   float soft = max(fwidth(out_) * 1.2, 0.004);
   float band = 1.0 - smoothstep(reach - soft, reach + soft, out_);
   // Thickest at the shore and thinning towards its edge, broken into bubbles.
@@ -183,7 +191,7 @@ void main() {
   // The last wave, running back out: a fainter, thinner line just beyond.
   float back = reach + (0.06 + 0.04 * sin(t * 0.8 + along * 1.3 + 1.8)) * whole;
   float trail = (1.0 - smoothstep(0.0, soft + 0.012, abs(out_ - back))) * 0.35 * (0.6 + 0.4 * bubbles);
-  float amount = clamp(max(foam, trail), 0.0, 1.0) * 0.9 * smoothstep(0.0, 0.3, whole);
+  float amount = clamp(max(foam, trail * (1.0 - churn)), 0.0, 1.0) * (0.9 - 0.35 * churn) * smoothstep(0.0, 0.3, whole);
   if (amount < 0.01) discard;
 
   // In the colour of the game's band (pale for water), which water lifts towards white.

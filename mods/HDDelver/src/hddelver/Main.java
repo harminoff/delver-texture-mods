@@ -875,6 +875,8 @@ public final class Main implements Runnable {
             Prof.mark("world:monsterModels.drawStarts");
             wallChips.drawStarts(GameManager.renderer.loadedLevel);
             Prof.mark("world:wallChips.drawStarts");
+            fallSheets.drawStarts(GameManager.renderer.loadedLevel, fallDepth(), GameManager.renderer.camera.position);
+            Prof.mark("world:fallSheets.drawStarts");
         }
         addLavaLights();
         Prof.mark("world:addLavaLights");
@@ -1286,7 +1288,15 @@ public final class Main implements Runnable {
     private final float[] fallLight = new float[FALLS * 3];
     private final com.badlogic.gdx.graphics.Color fallColour = new com.badlogic.gdx.graphics.Color();
     private final float[] spraySeen = new float[FALLS * 4];
+    private final float[] sprayLight = new float[FALLS * 3];
     private int fallCount, fallsAge;
+    /** The falls further off than those: the middle of the face across and along, its top and its foot. */
+    private static final int FAR_FALLS = 24;
+    private final float[] fallFar = new float[FAR_FALLS * 4];
+    private final float[] fallFarOff = new float[FAR_FALLS];
+    private int fallFarCount;
+    /** The depth of waterfalls (c_fallDepth) the falls were found with: it says how far out their water lands. */
+    private float fallsDepth = -1f;
     private Level fallsLevel;
     private boolean fallsAnnounced;
 
@@ -1299,7 +1309,11 @@ public final class Main implements Runnable {
         GlRenderer renderer = GameManager.renderer;
         if (renderer == null || renderer.camera == null) return;
         Level level = renderer.loadedLevel;
-        if (level != fallsLevel || ++fallsAge > 600) findFalls(level);
+        float depth = fallDepth();
+        if (level != fallsLevel || depth != fallsDepth || ++fallsAge > 600) {
+            fallsDepth = depth;
+            findFalls(level);
+        }
         Vector3 eye = centreOf(renderer.camera);
         fallCount = 0;
         for (int pick = 0; pick < FALLS; pick++) {
@@ -1322,6 +1336,27 @@ public final class Main implements Runnable {
             for (int c = 0; c < 4; c++) fallFace[fallCount * 4 + c] = fallFaces.get(best + c);
             for (int c = 0; c < 3; c++) fallLight[fallCount * 3 + c] = fallLights.get(best + c);
             fallCount++;
+        }
+        // The next nearest, so that each of them knows its lip too: without it a fall starts again at every tile down.
+        fallFarCount = 0;
+        for (int p = 0; fallCount == FALLS && p < falls.size; p += 4) {
+            boolean taken = false;
+            for (int k = 0; k < fallCount; k++) {
+                taken |= fallAt[k * 4] == falls.get(p) && fallAt[k * 4 + 1] == falls.get(p + 1) && fallAt[k * 4 + 2] == falls.get(p + 2);
+            }
+            if (taken) continue;
+            float d = eye.dst(falls.get(p), falls.get(p + 1), falls.get(p + 2));
+            int at = fallFarCount < FAR_FALLS ? fallFarCount++ : FAR_FALLS;
+            if (at == FAR_FALLS && d >= fallFarOff[--at]) continue;
+            for (; at > 0 && fallFarOff[at - 1] > d; at--) {
+                fallFarOff[at] = fallFarOff[at - 1];
+                System.arraycopy(fallFar, (at - 1) * 4, fallFar, at * 4, 4);
+            }
+            fallFarOff[at] = d;
+            fallFar[at * 4] = fallFaces.get(p);
+            fallFar[at * 4 + 1] = fallFaces.get(p + 1);
+            fallFar[at * 4 + 2] = fallFaces.get(p + 3);
+            fallFar[at * 4 + 3] = falls.get(p + 1);
         }
         if (fallCount > 0 && !fallsAnnounced) {
             fallsAnnounced = true;
@@ -1900,6 +1935,11 @@ public final class Main implements Runnable {
         }
     }
 
+    /** How far waterfalls are thrown clear of their rock (c_fallDepth); 0 with falls left as the game draws them. */
+    private float fallDepth() {
+        return tuned("water.frag", "c_falls", 1f) > 0f ? tuned("water.frag", "c_fallDepth", 1f) : 0f;
+    }
+
     private void findFalls(Level level) {
         fallsLevel = level;
         fallsAge = 0;
@@ -1917,11 +1957,23 @@ public final class Main implements Runnable {
                     int dx = way == 0 ? 1 : way == 1 ? -1 : 0, dy = way == 2 ? 1 : way == 3 ? -1 : 0;
                     Tile below = level.getTileOrNull(x + dx, y + dy);
                     if (below == null || below.blockMotion || below.floorHeight > tile.floorHeight - 0.15f) continue;
-                    // At the foot of the face, a little out from it.
-                    falls.add(x + 0.5f + dx * 0.65f);
+                    // At the foot of the face, a little out from it: where it lands. Water that is a sheet of
+                    // its own (FallSheets) is thrown further out the further it drops. With its kind (1 water,
+                    // 2 lava) go, for water, marks in twentieths: one where the end of the fall its measure
+                    // along the lip is least at is free, two where the other is, and four if it can be a sheet.
+                    float out = 0.15f, kind = lava ? 2f : 1f;
+                    if (!lava) {
+                        if (fallsDepth > 0f && FallSheets.plain(tile)) {
+                            out = FallSheets.throwOf(FallSheets.dropOf(tile, below), fallsDepth);
+                            kind += 0.2f;
+                        }
+                        if (!FallSheets.joined(level, x, y, dx, dy, -1)) kind += 0.05f;
+                        if (!FallSheets.joined(level, x, y, dx, dy, 1)) kind += 0.1f;
+                    }
+                    falls.add(x + 0.5f + dx * (0.5f + out));
                     falls.add(below.floorHeight);
-                    falls.add(y + 0.5f + dy * 0.65f);
-                    falls.add(lava ? 2f : 1f);
+                    falls.add(y + 0.5f + dy * (0.5f + out));
+                    falls.add(kind);
                     fallFaces.add(x + 0.5f + dx * 0.5f);
                     fallFaces.add(y + 0.5f + dy * 0.5f);
                     fallFaces.add(dx != 0 ? 1f : 0f);
@@ -1950,7 +2002,8 @@ public final class Main implements Runnable {
      * Hands the water shader a map of the lava round the eye, one pixel to a tile: which way the lava on
      * each tile flows (red and green, across and along), how hot it runs (blue: hottest where a fall lands,
      * cooling the further it spreads from there) and how far it is from the lip it flows over (alpha, a
-     * sixteenth of a tile to a step; full where it flows to none). Read smoothly, between tile middles.
+     * sixteenth of a tile to a step; full where it flows to none). What is not lava has neither red nor green.
+     * The shader reads the four tiles round a place one by one and blends them itself.
      */
     private void shareLava(ShaderProgram shader) {
         if (lavaMapFailed || !shader.hasUniform("u_lavaOrigin")) return;
@@ -2089,8 +2142,12 @@ public final class Main implements Runnable {
             lavaPixels = new Pixmap(n, n, Pixmap.Format.RGBA8888);
             lavaPixels.setBlending(Pixmap.Blending.None);
         }
+        // What is not lava has no red or green at all, as no lava has (its way is a length of 1 or none, never
+        // -1 both ways): the shader reads the four tiles round a place one by one, and by this leaves out those
+        // that are not lava, so the distance to a lip runs on evenly to the lip's very edge and to the wall at the
+        // top of a run.
         int[] colour = new int[n * n];
-        boolean[] set = new boolean[n * n];
+        java.util.Arrays.fill(colour, 255);
         for (int c = 0; c < n * n; c++) {
             if (!lava[c]) continue;
             float wx = wayX[c], wy = wayY[c];
@@ -2100,36 +2157,15 @@ public final class Main implements Runnable {
             int heat = toLanding[c] == Integer.MAX_VALUE ? 0 : Math.round((float) Math.exp(-toLanding[c] / 2.5) * 255f);
             int lip = toLip[c] == Integer.MAX_VALUE ? 255 : Math.min(toLip[c] * 16, 254);
             colour[c] = r << 24 | g << 16 | heat << 8 | lip;
-            set[c] = true;
         }
-        // Tiles beside lava take a lava neighbour's, so reading between tile middles stays on the lava's: the
-        // one furthest from a lip, which is the run the wall lies along (beside the lip itself the wall would
-        // otherwise take the lip's, and how far along the run is would jump across its width); lava that flows
-        // to no lip only where none beside it does.
-        int[] grown = colour.clone();
-        for (int c = 0; c < n * n; c++) {
-            if (set[c]) continue;
-            int i = c % n, j = c / n;
-            grown[c] = 0x80800000 | 255;
-            int furthest = -2;
-            for (int way = 0; way < 8; way++) {
-                int a = i + (way == 0 || way == 4 || way == 5 ? 1 : way == 1 || way == 6 || way == 7 ? -1 : 0);
-                int b = j + (way == 2 || way == 4 || way == 6 ? 1 : way == 3 || way == 5 || way == 7 ? -1 : 0);
-                if (a < 0 || b < 0 || a >= n || b >= n || !set[b * n + a]) continue;
-                int lip = colour[b * n + a] & 0xFF;
-                if (lip == 255) lip = -1;   // lava that flows to no lip: only if nothing beside it flows
-                if (way >= 4 && furthest > -2) continue;   // corners only where no side touches lava
-                if (lip > furthest) { furthest = lip; grown[c] = colour[b * n + a]; }
-            }
-        }
-        for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) lavaPixels.drawPixel(i, j, grown[j * n + i]);
+        for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) lavaPixels.drawPixel(i, j, colour[j * n + i]);
         String dump = System.getenv("HDDELVER_LAVAMAP");
         if (dump != null) {
             StringBuilder text = new StringBuilder("origin " + lavaX + " " + lavaY + "\n");
             for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) {
-                int v = grown[j * n + i];
-                if ((v & 0xFF) == 255 && !lava[j * n + i]) continue;
-                text.append(lavaX + i).append(',').append(lavaY + j).append(lava[j * n + i] ? " lava" : " edge")
+                int v = colour[j * n + i];
+                if (!lava[j * n + i]) continue;
+                text.append(lavaX + i).append(',').append(lavaY + j).append(" lava")
                     .append(" way ").append(((v >>> 24) & 0xFF)).append(',').append(((v >>> 16) & 0xFF))
                     .append(" heat ").append((v >>> 8) & 0xFF).append(" lip ").append(v & 0xFF).append('\n');
             }
@@ -2745,6 +2781,8 @@ public final class Main implements Runnable {
     private final FigureLooks figureLooks = new FigureLooks();
     private final MonsterModels monsterModels = new MonsterModels(figureLooks);
     final WallChips wallChips = new WallChips(surfaces);
+    /** Waterfalls as sheets of water that fall clear of their rock. */
+    final FallSheets fallSheets = new FallSheets();
 
     {
         pieces.leaveTo = monster -> monsterModels.bursts(monster);
@@ -3172,17 +3210,27 @@ public final class Main implements Runnable {
             if (heatCount > 0) shader.setUniform4fv("u_HeatAt", heatSeen, 0, HEAT * 4);
             shader.setUniformf("u_HeatCount", (float) heatCount);
             int sprays = 0;
+            // Where water lands it throws up drops and mist; where lava lands, gobs of itself, that glow (told
+            // apart by the fourth number: 2 and more for lava). Lava drawn the game's own way throws none. The
+            // fourth number also says which way the fall faces, so the spray is thrown out from it and not back
+            // through it: 0.1 more for east, 0.3 west, 0.5 south, 0.7 north.
+            boolean spatter = tuned("water.frag", "c_lava", 1f) > 0f;
             for (int i = 0; i < fallCount; i++) {
-                if (fallAt[i * 4 + 3] != 1f) continue;   // lava sends up sparks, which are the heat's
+                boolean lava = fallAt[i * 4 + 3] > 1.5f;
+                if (lava && !spatter) continue;
                 seen.set(fallAt[i * 4], fallAt[i * 4 + 1] + 0.05f, fallAt[i * 4 + 2]).sub(camera.position);
                 spraySeen[sprays * 4] = seen.dot(across);
                 spraySeen[sprays * 4 + 1] = seen.dot(upOf(camera));
                 spraySeen[sprays * 4 + 2] = seen.dot(camera.direction);
-                spraySeen[sprays * 4 + 3] = 0.4f;
+                float outX = fallAt[i * 4] - fallFace[i * 4], outY = fallAt[i * 4 + 2] - fallFace[i * 4 + 1];
+                int way = Math.abs(outX) > Math.abs(outY) ? (outX > 0f ? 0 : 1) : (outY > 0f ? 2 : 3);
+                spraySeen[sprays * 4 + 3] = (lava ? 2f : 0f) + 0.1f + 0.2f * way;
+                for (int c = 0; c < 3; c++) sprayLight[sprays * 3 + c] = fallLight[i * 3 + c];
                 sprays++;
             }
             if (shader.hasUniform("u_SprayCount")) {
                 if (sprays > 0) shader.setUniform4fv("u_SprayAt", spraySeen, 0, FALLS * 4);
+                if (sprays > 0 && shader.hasUniform("u_SprayLight[0]")) shader.setUniform3fv("u_SprayLight", sprayLight, 0, FALLS * 3);
                 shader.setUniformf("u_SprayCount", (float) sprays);
             }
             shader.setUniformf("u_eyeAt", camera.position.x, camera.position.y, camera.position.z);
@@ -3374,13 +3422,25 @@ public final class Main implements Runnable {
         }
         if (shader.hasUniform("u_FallCount")) {
             shader.setUniformf("u_FallCount", (float) fallCount);
+            if (shader.hasUniform("u_FallFarCount")) {
+                shader.setUniformf("u_FallFarCount", (float) fallFarCount);
+                if (fallFarCount > 0) shader.setUniform4fv("u_FallFar", fallFar, 0, FAR_FALLS * 4);
+            }
             if (fallCount > 0) shader.setUniform4fv("u_FallAt", fallAt, 0, FALLS * 4);
             if (fallCount > 0 && shader.hasUniform("u_FallFace[0]")) shader.setUniform4fv("u_FallFace", fallFace, 0, FALLS * 4);
             if (fallCount > 0 && shader.hasUniform("u_FallLight[0]")) shader.setUniform3fv("u_FallLight", fallLight, 0, FALLS * 3);
         }
+        // While waterfalls are sheets of their own, the faces behind them are drawn as the wet rock.
+        if (shader.hasUniform("u_fallSheets")) shader.setUniformf("u_fallSheets", fallSheets.drawn ? 1f : 0f);
         shareSheet(shader);
         shareGlints(shader);
         shareLava(shader);
+        // Lava's crust has thickness: where the eye is tells how far down past a plate's edge it sees. Given
+        // whether or not the room is copied for the water.
+        if (shader.hasUniform("u_eyeGiven") && shader.hasUniform("u_eyeAt") && GameManager.renderer != null && GameManager.renderer.camera != null) {
+            shader.setUniformf("u_eyeAt", GameManager.renderer.camera.position);
+            shader.setUniformf("u_eyeGiven", 1f);
+        }
         boolean on = false;
         if (waterFailures < 3) {
             try {

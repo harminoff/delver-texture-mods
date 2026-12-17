@@ -32,15 +32,19 @@ const float c_ripple = 0.03;   // how far ripples bend the picture
 const float c_depth = 0.35;    // how much of the layer underneath shows
 const float c_glint = 0.5;     // how bright the glints are
 const float c_graze = 0.22;    // how much brighter the surface is far away
-const float c_lava = 1.0;      // how molten lava looks: a flowing, glowing liquid with a dark skin; 0 leaves it as it was
+const float c_lava = 1.0;      // how molten lava looks: plates of dark crust afloat on glowing liquid; 0 leaves it as it was
 const float c_hdrBright = 2.0;   // with the HD filter's c_hdr: how many times brighter than its picture a thing that gives light is drawn, so it outshines a lit wall and glows by it; 1 leaves it as bright as its picture
-const float c_lavaScale = 1.0; // how fine its swirls and patches of skin are: more makes them smaller
-const float c_lavaRelief = 1.0; // how much the plates of lava's crust stand out, shaded by the light and catching a dull sheen; 0 leaves them flat
+const float c_lavaScale = 1.0; // how fine the plates of its crust are: more makes them smaller
+const float c_lavaHeat = 1.0;  // how hot lava runs: more opens the gaps in its crust into wide rifts of liquid, less crusts it over to hairline cracks
+const float c_lavaDepth = 1.0; // how thick its crust is: how far the plates stand up from the liquid, each to its own height and tipped its own way, hiding the gaps behind them as you move, and how far the ropes of a fall of lava stand out from its face (needs the code half); 0 lays it flat
+const float c_lavaRelief = 1.0; // how much the plates of lava's crust, and the ropes of a fall of it, stand out, shaded by the light and catching a dull sheen; 0 leaves them flat
 const float c_lavaFlow = 1.0;  // how fast lava pours down falls and its crust drifts: 1 as thick lava does, more is runnier
-const float c_bubbles = 1.0;   // how often bubbles swell and burst in lava; 0 switches them off
+const float c_bubbles = 1.0;   // how often lava wells up, tears its crust open and bursts; 0 switches that off
 const float c_falls = 1.0;     // how much falling water looks like a rushing, foaming sheet; 0 leaves it as it was
-const float c_rings = 1.0;     // how strong the rings are that spread where things move in water (needs the code half); 0 switches them off
-const float c_churn = 1.0;     // how much the water churns and foams where a fall lands (needs the code half); 0 switches it off
+const float c_fallDepth = 1.0; // how far a waterfall falls clear of the rock behind it: the water bends over the lip, falls in a curve, and parts into strands with dark wet rock seen between them (with the code half it is a real sheet of water; without, its shape is only drawn on the face); 0 leaves it a flat sheet of streaks
+const float c_fallSpeed = 1.0; // how fast waterfalls rush down (the same in water.frag and hd-fall.frag; keep the two the same); less is slower and dreamier, more is wilder
+const float c_rings = 1.0;    // how strong the rings are that spread where things move in water (needs the code half); 0 switches them off
+const float c_churn = 1.0;     // how much a fall stirs the pool it lands in: water piles up white at its foot, wells up in boils, and carries a lace of foam and waves out across the pool; lava folds into glowing ropes that are carried out, and its crust is broken up (needs the code half); 0 switches it off
 
 // These need the code half.
 const float c_mirror = 0.9;    // how strong reflections are; 0 switches them off
@@ -69,12 +73,18 @@ uniform mat3 u_toView;         // turns a direction in the level into across, up
 // w is 1 for water, 2 for lava). Without the code half the count stays 0.
 uniform vec4 u_FallAt[8];
 uniform float u_FallCount;
+// The falls further off than those eight: the middle of each one's face across and along (a face that looks along x
+// has a whole number across), its top and its foot. Only so that a fall knows its lip; nothing else is done with them.
+uniform vec4 u_FallFar[24];
+uniform float u_FallFarCount;
 // And the face each pours down: its middle across and along, 1 if it looks along x (0 along z), and the
 // height of its top. With where the eye is, they let falls be seen in the water below them, which is
 // drawn before them and so can't find them in its copy of the room.
 uniform vec4 u_FallFace[8];
 uniform vec3 u_FallLight[8];   // and the light half-way down it, which can be far from that on the water
+uniform float u_fallSheets;    // 1 while the code half draws waterfalls as sheets of their own (hd-fall.frag): their faces here are then the rock behind
 uniform vec3 u_eyeAt;
+uniform float u_eyeGiven;      // 1 when the code half has said where the eye is, whether or not it copies the room
 // Also from the code half: the floors and ceilings round the eye, a texel to a quarter tile (floor in red and
 // green, ceiling in blue and alpha, 1/512 tiles from 64 down; a wall has its floor above its ceiling), and
 // what each tile looks like from afar (the lower half of the spread map), for reflections that leave the screen.
@@ -717,12 +727,18 @@ vec3 fireMirrored(vec3 from, vec3 way, vec3 up, float soft, float reach) {
     return sum;
 }
 
+// The clock the water falls by, in seconds. The game hands water its clock 62 times over, and the models of its
+// level plain seconds: so hd-fall.frag, which draws a model, has this without the 62.
+float fallClock() {
+  return u_time / 62.0 * c_fallSpeed;
+}
+
 // Falling water: a sheet of streaks rushing down, mostly white with the air in it, thinner and darker
 // between the streaks, with glints running down it. White water scatters what light there is, so it
 // shows pale even where the place is dim, and takes less of the light's colour than a wall would.
 // foot is 1 where it strikes the pool, which is whitest.
 vec3 whiteWater(vec2 place, vec3 light, float foot) {
-  float drop = u_time * 0.02 * 2.4;
+  float drop = fallClock() * 2.976;
   float sheet = snoise(vec2(place.x * 14.0, place.y * 0.6 - drop));
   float fine = snoise(vec2(place.x * 32.0 + 3.1, place.y * 1.2 - drop * 1.35));
   float streaks = sheet * 0.6 + fine * 0.4;
@@ -735,8 +751,13 @@ vec3 whiteWater(vec2 place, vec3 light, float foot) {
 }
 
 // A fall of water seen along a mirrored ray (both as seen from the eye), if it meets one before it
-// reaches what mirrored() found: rgb its colour, a 1 where it does. Each fall is the upright face
-// one tile wide between its foot and its top.
+// reaches what mirrored() found: rgb its colour, a how much of it is there. A fall drawn on its face is the
+// upright face one tile wide between its foot and its top. One that is a sheet of its own stands out from
+// that face in a curve, further out the further it has dropped, and the ray is met with that curve, so the
+// fall in the pool starts where the fall itself lands. Either is the same water at the same places as the
+// fall above it, and gives out towards an end that is free as that does.
+vec4 fallLook(float across, float below, float seconds, vec3 light, float foot, float end, bool sheet);
+
 vec4 fallMirrored(vec3 from, vec3 along, float reach) {
   vec3 start = u_eyeAt + from * u_toView;   // the same place and direction, in the level
   vec3 way = along * u_toView;
@@ -747,16 +768,51 @@ vec4 fallMirrored(vec3 from, vec3 along, float reach) {
     if (float(i) < u_FallCount && u_FallAt[i].w < 1.5) {
       vec4 face = u_FallFace[i];
       bool alongX = face.z > 0.5;
-      float toward = alongX ? way.x : way.z;
-      if (abs(toward) > 0.0001) {
-        float t = ((alongX ? face.x : face.y) - (alongX ? start.x : start.z)) / toward;
-        vec3 hit = start + way * t;
-        float aside = alongX ? abs(hit.z - face.y) : abs(hit.x - face.x);
-        if (t > 0.0 && t < nearest && aside < 0.5 && hit.y > u_FallAt[i].y && hit.y < face.w) {
-          nearest = t;
-          float foot = exp(-(hit.y - u_FallAt[i].y) * 5.0);
+      // How far out from the face the ray starts, and how fast it goes that way.
+      float lands = alongX ? u_FallAt[i].x - face.x : u_FallAt[i].z - face.y;
+      float outward = lands < 0.0 ? -1.0 : 1.0;
+      float off = ((alongX ? start.x : start.z) - (alongX ? face.x : face.y)) * outward;
+      float going = (alongX ? way.x : way.z) * outward;
+      float total = max(face.w - u_FallAt[i].y, 0.1);
+      // What the code half says of this fall with its kind: which of its ends are free, and whether it is a sheet.
+      float marks = floor(fract(u_FallAt[i].w) * 20.0 + 0.5);
+      bool sheet = u_fallSheets > 0.5 && marks > 3.5 && c_fallDepth > 0.0;
+      float t = -1.0;
+      if (sheet) {
+        // It has dropped (how far out it is / how far out it lands) squared of its whole drop.
+        float tight = total / max(lands * lands, 0.0004);
+        float a = tight * going * going, b = 2.0 * tight * off * going + way.y, c = tight * off * off + start.y - face.w;
+        if (a < 0.00001) {
+          if (abs(b) > 0.0001) t = -c / b;
+        } else {
+          float inside = b * b - 4.0 * a * c;
+          if (inside >= 0.0) {
+            float root = sqrt(inside);
+            float first = (-b - root) / (2.0 * a), second = (-b + root) / (2.0 * a);
+            // The curve stands only out in front of the face.
+            t = first > 0.0 && off + going * first >= 0.0 ? first : second;
+            if (off + going * t < 0.0) t = -1.0;
+          }
+        }
+      } else if (abs(going) > 0.0001) {
+        t = -off / going;
+      }
+      vec3 hit = start + way * t;
+      float across = alongX ? hit.z : hit.x;
+      float aside = across - (alongX ? face.y : face.x);
+      if (t > 0.0 && t < nearest && abs(aside) < 0.5 && hit.y > u_FallAt[i].y && hit.y < face.w) {
+        nearest = t;
+        float foot = exp(-(hit.y - u_FallAt[i].y) * 5.0);
+        float end = min(mod(marks, 2.0) > 0.5 ? aside + 0.5 : 9.0, mod(floor(marks / 2.0), 2.0) > 0.5 ? 0.5 - aside : 9.0);
+        if (c_fallDepth > 0.0) {
+          // The level's light is all the code half knows of there. Lights that move (a torch in the hand) reach
+          // the water here as they do the fall, so the fall is taken to be lit at least as this is.
+          vec4 look = fallLook(across, face.w - hit.y, fallClock(), max(u_FallLight[i], v_color.rgb), foot, end, sheet);
+          seen = look.rgb;
+          found = look.a;
+        } else {
           seen = whiteWater(vec2(hit.x + hit.z, -hit.y), u_FallLight[i], foot);
-          found = 1.0 - smoothstep(0.42, 0.5, aside);
+          found = smoothstep(0.0, 0.08, end);
         }
       }
     }
@@ -764,206 +820,1144 @@ vec4 fallMirrored(vec3 from, vec3 along, float reach) {
   return vec4(seen, found);
 }
 
-// Lava's crust: a scatter of points, one to a square, that wander slowly. Gives the distance to the
-// nearest and to the second nearest, and a number for the nearest (to vary each plate by); where the two
-// distances are equal is the seam between two plates.
+// ---- Lava ----
+// Pools: a crust of cooled rock broken into plates, near black, afloat on the glowing liquid. The crust has a
+// shape (see "The crust's shape", below): each plate is a slab that stands to its own height, tipped its own
+// way, with steep broken sides that glow at the foot, and the line of sight is followed down to that shape. So
+// a plate that stands high hides the gap behind it, and all of it shifts within itself as the eye moves. The
+// plates drift slowly and all together (they don't turn) and jostle. Where they pull apart the
+// gaps open into rifts of liquid under a thin, torn skin; where they press together only a hairline glows.
+// Each plate is rock: rough, cracked into smaller pieces, some wrinkled into ropes, lit by the room and, along
+// its edges, by the liquid beside it. Here and there the liquid swells up under the crust, tears it open,
+// bursts, and crusts over again. Falls: the same crust pours over the lip and is drawn out and torn apart as
+// the liquid quickens, into long glowing ropes with scraps of crust carried down them. Nothing on a fall ever
+// swirls or is set back.
+
+// Two numbers from 0 to 1 for a square of a grid, and one.
 vec2 scatter(vec2 square) {
   square = vec2(dot(square, vec2(127.1, 311.7)), dot(square, vec2(269.5, 183.3)));
   return fract(sin(square) * 43758.5453);
 }
 
-vec3 plates(vec2 at, float wander) {
-  vec2 square = floor(at);
-  vec2 inside = fract(at);
-  float nearest = 8.0, next = 8.0, which = 0.0;
-  for (int j = -1; j <= 1; j++) {
-    for (int i = -1; i <= 1; i++) {
-      vec2 offset = vec2(float(i), float(j));
-      vec2 seed = scatter(square + offset);
-      vec2 point = offset + 0.5 + 0.38 * sin(wander + 6.2831 * seed);
-      float d = length(point - inside);
-      if (d < nearest) {
-        next = nearest;
-        nearest = d;
-        which = seed.x;
-      } else if (d < next) {
-        next = d;
-      }
-    }
-  }
-  return vec3(nearest, next, which);
+float chanceAt(vec2 square) {
+  return fract(sin(dot(square, vec2(113.5, 271.9))) * 43758.5453);
 }
 
-// ---- Lava ----
-// Pools: a crust of cooled plates, near black, drifting slowly and all together (they don't turn), with
-// the liquid glowing in the seams between them; where plates pull apart the seams open wide. Falls: the
-// liquid pours, every part of it carried straight down at the speed it has reached, faster the further
-// it has fallen, so it is drawn out into long hot ropes; nothing on a fall ever swirls or is set back.
+// Smooth noise from 0 to 1 (z), and how steeply it rises across and along (xy).
+vec3 grain(vec2 at) {
+  vec2 square = floor(at), f = at - square;
+  vec2 u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f);
+  float a = chanceAt(square), b = chanceAt(square + vec2(1.0, 0.0)), c = chanceAt(square + vec2(0.0, 1.0)), d = chanceAt(square + vec2(1.0, 1.0));
+  float k1 = b - a, k2 = c - a, k4 = a - b - c + d;
+  return vec3(du * (vec2(k1, k2) + k4 * u.yx), a + k1 * u.x + k2 * u.y + k4 * u.x * u.y);
+}
 
-// The distance to the nearest seam between plates (the edge of a scatter of cells, worked out exactly as
-// Inigo Quilez does: the nearest cell, then the true distance to the border with each of its neighbours),
-// and a number for the plate.
-vec2 plateEdge(vec2 at) {
+// Noise that runs straight between the corners of a grid and kinks there, from -0.5 to 0.5 each way. A line
+// bent by it runs in short straight bits, as a crack in rock does, where smooth noise would make it wind.
+vec2 kinked(vec2 at) {
+  vec2 square = floor(at), f = at - square;
+  return mix(mix(scatter(square), scatter(square + vec2(1.0, 0.0)), f.x),
+             mix(scatter(square + vec2(0.0, 1.0)), scatter(square + vec2(1.0, 1.0)), f.x), f.y) - 0.5;
+}
+
+// Where in its square of the grid a plate's own point lies: scattered, and wandering a little round that in
+// its own time, so the plates jostle and the gaps between them shift.
+vec2 platePoint(vec2 square, float wander) {
+  vec2 seed = scatter(square);
+  return 0.16 + 0.68 * seed + 0.1 * sin(wander * (0.6 + 0.8 * seed.yx) + 6.2831 * seed.yx);
+}
+
+// The plates of a crust: the distance to the nearest gap between two of them (the edge of a scatter of cells,
+// worked out exactly as Inigo Quilez does: the nearest cell, then the true distance to the border with each
+// of its neighbours), a number for the plate, and in away the way that leads straight from that gap.
+vec2 plateEdge(vec2 at, float wander, out vec2 away) {
   vec2 square = floor(at);
-  vec2 inside = fract(at);
+  vec2 inside = at - square;
   vec2 nearestCell = vec2(0.0), toNearest = vec2(0.0);
   float best = 8.0;
   for (int j = -1; j <= 1; j++) {
     for (int i = -1; i <= 1; i++) {
       vec2 cell = vec2(float(i), float(j));
-      vec2 r = cell + 0.15 + 0.7 * scatter(square + cell) - inside;
+      vec2 r = cell + platePoint(square + cell, wander) - inside;
       float d = dot(r, r);
       if (d < best) { best = d; toNearest = r; nearestCell = cell; }
     }
   }
   float edge = 8.0;
+  away = vec2(0.0, 1.0);
   for (int j = -2; j <= 2; j++) {
     for (int i = -2; i <= 2; i++) {
       vec2 cell = nearestCell + vec2(float(i), float(j));
-      vec2 r = cell + 0.15 + 0.7 * scatter(square + cell) - inside;
+      vec2 r = cell + platePoint(square + cell, wander) - inside;
       vec2 apart = r - toNearest;
-      if (dot(apart, apart) > 0.00001) edge = min(edge, dot(0.5 * (toNearest + r), normalize(apart)));
+      float far = dot(apart, apart);
+      if (far > 0.00001) {
+        vec2 towards = apart * inversesqrt(far);
+        float e = dot(0.5 * (toNearest + r), towards);
+        if (e < edge) { edge = e; away = -towards; }
+      }
     }
   }
-  return vec2(edge, scatter(square + nearestCell).x);
+  return vec2(edge, scatter(square + nearestCell + 0.37).x);
 }
 
-// How rock looks at a heat from 0 (cold crust) to 1 (liquid fresh from deep down): as iron glows, black to
-// dark red, orange, yellow and nearly white, and much brighter the hotter it is, so cooled crust stays dark
-// and only the hot parts glow (the HD filter then makes them bloom).
+// How rock looks at a heat from 0 (cold crust) to 1 (liquid fresh from deep down), as a camera sees it: its
+// light grows very fast with heat, and its red fills up first, then its green, then its blue, so it goes from
+// black through dull red, cherry, orange and yellow to nearly white. Cooled crust stays dark and only the hot
+// parts glow (the HD filter then makes them bloom).
 vec3 heatColour(float hot) {
-  vec3 c = mix(vec3(0.03, 0.012, 0.008), vec3(0.75, 0.08, 0.01), smoothstep(0.08, 0.4, hot));
-  c = mix(c, vec3(1.0, 0.36, 0.04), smoothstep(0.38, 0.68, hot));
-  c = mix(c, vec3(1.0, 0.72, 0.28), smoothstep(0.66, 0.9, hot));
-  c = mix(c, vec3(1.0, 0.92, 0.7), smoothstep(0.9, 1.0, hot));
-  return c * (0.25 + 2.2 * hot * hot * hot);
+  hot = clamp(hot, 0.0, 1.25);
+  float light = 15.0 * hot * hot * hot * (0.3 + 0.7 * hot);
+  float warm = min(hot, 1.0);
+  return 1.0 - exp(-light * vec3(1.0, mix(0.06, 0.25, warm), mix(0.003, 0.045, warm)));
 }
 
-// The crust at a place in its own pattern (moved: where the crust is drawn from, carried as it flows).
-// Gives the colour of liquid and crust as lit by their own heat, how high the crust stands there (for its
-// relief), and how much of it is crust rather than liquid.
-vec3 lavaCrust(vec2 moved, float seconds, float stir, out float height, out float rock) {
-  // Plate edges are ragged, not straight: bent a little by noise that moves with the crust.
-  vec2 ragged = moved + 0.22 * vec2(snoise(moved * 1.3), snoise(moved * 1.3 + 9.1));
-  vec2 plate = plateEdge(ragged);
-  // Where plates pull apart the seams are wide, where they press together thin; that changes slowly. Each
-  // plate's seam also swells and settles a little in its own time.
-  float apart = snoise(moved * 0.45 + vec2(seconds * 0.02, -seconds * 0.015)) * 0.5 + 0.5;
-  float breathe = 0.5 + 0.5 * sin(seconds * 0.6 + plate.y * 40.0);
-  float wide = mix(0.025, 0.13, apart * apart) * (0.8 + 0.4 * breathe) + min(stir, 1.2) * 0.12;
-  float seam = 1.0 - smoothstep(0.0, wide, plate.x);
-  // The liquid in a seam is hottest in its middle, and its heat wavers.
-  float flicker = snoise(moved * 3.0 + vec2(0.0, seconds * 0.3)) * 0.5 + 0.5;
-  float liquid = mix(0.62, 1.0, seam * seam) * (0.88 + 0.12 * flicker);
-  // The crust: cool and dark in the middle of a plate, warmer and glowing faintly towards its edge where
-  // it is thin, with fine hairline cracks, each plate a little different.
-  float hairline = plateEdge(ragged * 3.1 + 5.0).x;
-  float cracks = (1.0 - smoothstep(0.0, 0.03, hairline)) * smoothstep(0.08, 0.3, plate.x);
-  float crustHeat = 0.12 + 0.18 * exp(-plate.x / 0.08) + 0.06 * plate.y + 0.28 * cracks + min(stir, 1.2) * 0.2;
-  float hot = mix(crustHeat, liquid, seam);
-  // Each plate is domed, standing highest in its middle, sunk at its cracks, and rough.
-  float rough = snoise(moved * 9.0) * 0.5 + 0.5;
-  height = smoothstep(0.0, 0.22, plate.x) * 0.75 + rough * 0.25 - cracks * 0.3;
-  rock = 1.0 - seam;
-  return heatColour(clamp(hot, 0.0, 1.0));
+// How runny the lava is here, from 0 (crusted right over) to 1 and past it (open liquid): slow, wide patches
+// that drift, hotter where something stirs it. p: a place in the crust's own pattern.
+float lavaHeat(vec2 p, float seconds, float stir, out float pulse) {
+  float apart = snoise(p * 0.31 + vec2(seconds * 0.011, -seconds * 0.008)) * 0.5 + 0.5;
+  pulse = snoise(p * 0.9 + vec2(-seconds * 0.05, seconds * 0.035) + 4.0) * 0.5 + 0.5;
+  return clamp((0.15 + 0.85 * apart * apart + 0.12 * (pulse - 0.5)) * c_lavaHeat + min(stir, 1.2), 0.0, 1.5);
+}
+
+// How wide the gaps between plates stand open at a heat, as a distance from the middle of a gap.
+float gapWidth(float heat, float plate, float seconds) {
+  // Each plate's edge also gives and takes a little in its own time.
+  float breathe = 0.5 + 0.5 * sin(seconds * 0.5 + plate * 40.0);
+  return min(0.012 + 0.3 * heat * heat * heat, 0.5) * (0.85 + 0.3 * breathe);
+}
+
+// Blisters: now and then, somewhere new each time, liquid wells up under the crust. The crust over it thins and
+// tears open from the middle, a dome of fresh liquid swells in the hole and bursts, a ring runs out from it, and
+// the hole skins over and crusts up again from its edges. Gives how much wider the gaps are torn here (x), how
+// the dome changes the liquid's heat (y), the flash and ring of its bursting (z), and how fresh the liquid in
+// the hole is (w). q: a place in the crust's own pattern.
+vec4 blisters(vec2 q, float seconds, float stir) {
+  vec2 g = q * 0.75;
+  vec2 square = floor(g);
+  vec4 sum = vec4(0.0);
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 cell = square + vec2(float(i), float(j));
+      vec2 seed = scatter(cell + 31.0);
+      float period = 8.0 + 9.0 * seed.x;
+      float turn = seconds / period + seed.y * 9.0;
+      float round_ = floor(turn), life = turn - round_;
+      vec2 own = scatter(cell + round_ * 7.13 + 3.0);
+      if (own.x < 0.28 * c_bubbles * (1.0 + 2.0 * min(stir, 1.0))) {
+        vec2 spot = cell + 0.25 + 0.5 * scatter(cell - round_ * 3.71 + 11.0);
+        float r = length(g - spot) / 0.75;
+        float size = 0.16 + 0.15 * own.y;
+        float swell = smoothstep(0.25, 0.6, life);
+        float burst = (life - 0.6) * period;   // seconds since it burst (before that, below 0)
+        float healed = 1.0 - smoothstep(0.62, 0.98, life);
+        sum.x += 0.7 * swell * healed * (1.0 - smoothstep(size * 0.45, size * 1.2, r));
+        float dome = size * 0.75 * smoothstep(0.38, 0.6, life);
+        if (burst < 0.0) {
+          // Its skin is stretched thin, so it is as bright as the liquid under it, a little duller round its
+          // sides, with a dark line where its foot meets the pool.
+          float out_ = r / max(dome, 0.001);
+          float foot = (out_ - 1.0) / 0.14;
+          sum.w = max(sum.w, 1.0 - smoothstep(0.95, 1.2, out_));
+          sum.y += -0.34 * exp(-foot * foot) - 0.28 * smoothstep(0.2, 1.0, out_) * step(out_, 1.0);
+        } else {
+          // The hole it leaves is fresh liquid for a moment, then skins over.
+          sum.w = max(sum.w, (1.0 - smoothstep(0.3, 2.5, burst)) * (1.0 - smoothstep(dome * 0.7, dome * 1.3, r)));
+          sum.z += exp(-burst / 0.22) * (1.0 - smoothstep(dome * 0.6, dome * 1.5, r)) * 0.5;
+          float off = (r - dome - burst * 0.22) / 0.022;
+          sum.z += exp(-burst / 0.9) * exp(-off * off) * 0.3;
+        }
+      }
+    }
+  }
+  return sum;
+}
+
+// ---- The crust's shape ----
+// A crust is drawn on a flat face, and must not look it. So, as the walls are from their depth maps and a
+// fall of lava is, it is given a shape: every point of it stands at some height, the line of sight is followed
+// down from the height of the tallest plate until it meets that shape, and what it meets is shaded by which
+// way it faces. So a plate that stands high hides the gap behind it and the foot of the next plate, and the
+// whole crust shifts within itself as the eye moves.
+
+// How far, in tiles, the top of the tallest plate stands above the liquid in an open rift, with plates of the
+// usual size: a crust of smaller plates is as much thinner, so it keeps its shape.
+const float CRUST_DEEP = 0.1;
+
+// The four plates that matter round a place: the one it lies on, and the three whose borders with that one
+// are nearest. For each: the way from the place to the plate's own point (xy) and a number for the plate (z).
+// The line of sight is followed only a short way to either side of the place, and all along it the plates are
+// told apart from these four alone: finding them afresh at every step would cost far too much.
+void platesNear(vec2 at, float wander, out vec3 a, out vec3 b, out vec3 c, out vec3 d) {
+  vec2 square = floor(at);
+  vec2 inside = at - square;
+  vec2 nearestCell = vec2(0.0), toNearest = vec2(0.0);
+  float best = 8.0;
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 cell = vec2(float(i), float(j));
+      vec2 r = cell + platePoint(square + cell, wander) - inside;
+      float dist = dot(r, r);
+      if (dist < best) { best = dist; toNearest = r; nearestCell = cell; }
+    }
+  }
+  float e1 = 8.0, e2 = 8.0, e3 = 8.0;
+  vec4 n1 = vec4(0.0), n2 = vec4(0.0), n3 = vec4(0.0);
+  for (int j = -2; j <= 2; j++) {
+    for (int i = -2; i <= 2; i++) {
+      vec2 cell = nearestCell + vec2(float(i), float(j));
+      vec2 r = cell + platePoint(square + cell, wander) - inside;
+      vec2 apart = r - toNearest;
+      float far = dot(apart, apart);
+      if (far > 0.00001) {
+        float e = dot(0.5 * (toNearest + r), apart) * inversesqrt(far);
+        if (e < e3) {
+          vec4 n = vec4(r, cell);
+          if (e < e1) { e3 = e2; n3 = n2; e2 = e1; n2 = n1; e1 = e; n1 = n; }
+          else if (e < e2) { e3 = e2; n3 = n2; e2 = e; n2 = n; }
+          else { e3 = e; n3 = n; }
+        }
+      }
+    }
+  }
+  a = vec3(toNearest, scatter(square + nearestCell + 0.37).x);
+  b = vec3(n1.xy, scatter(square + n1.zw + 0.37).x);
+  c = vec3(n2.xy, scatter(square + n2.zw + 0.37).x);
+  d = vec3(n3.xy, scatter(square + n3.zw + 0.37).x);
+}
+
+// Smooth noise from 0 to 1, as grain gives, without its slopes.
+float grainOnly(vec2 at) {
+  vec2 square = floor(at), f = at - square;
+  vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(chanceAt(square), chanceAt(square + vec2(1.0, 0.0)), u.x),
+             mix(chanceAt(square + vec2(0.0, 1.0)), chanceAt(square + vec2(1.0, 1.0)), u.x), u.y);
+}
+
+// How high the crust stands at a place: 0 at the liquid in an open rift, 1 at the top of the tallest plate.
+// q: where the four plates round it (a to d) were found, and off: how far from there the place is. Each plate
+// is a slab of rock with a top of its own: some stand higher than others, each is tipped its own way, each is
+// lumpy, and some are wrinkled into ropes that follow their edges. A plate's edge is a rounded shoulder that
+// goes down to the liquid in the gap beside it. In a wide rift that is the whole thickness of the crust; where
+// two plates press together the liquid stands high in the crack between them, so a hairline is a shallow
+// groove. on: how far in from the plate's edge the place is, below 0 in a gap (x); the plate's number (y); how
+// far the place is from the middle of the nearest gap (z); how high it stands above the liquid beside the
+// plate (w). away: the way that leads straight from that gap. whole: with its small lumps and its ropes too,
+// which the steps down the line of sight do without (they are too slight to hide anything).
+float crustHigh(vec2 off, vec2 q, vec3 a, vec3 b, vec3 c, vec3 d, float heat, float torn, float seconds, bool whole, out vec4 on, out vec2 away) {
+  vec2 ra = a.xy - off, rb = b.xy - off, rc = c.xy - off, rd = d.xy - off;
+  float da = dot(ra, ra), db = dot(rb, rb), dc = dot(rc, rc), dd = dot(rd, rd);
+  vec2 own = ra;
+  float od = da, plate = a.z;
+  if (db < od) { own = rb; od = db; plate = b.z; }
+  if (dc < od) { own = rc; od = dc; plate = c.z; }
+  if (dd < od) { own = rd; od = dd; plate = d.z; }
+  float edge = 8.0, e;
+  away = vec2(0.0, 1.0);
+  vec2 apart = ra - own;
+  float far = dot(apart, apart);
+  if (far > 0.00001) { far = inversesqrt(far); e = 0.5 * (da - od) * far; if (e < edge) { edge = e; away = -apart * far; } }
+  apart = rb - own;
+  far = dot(apart, apart);
+  if (far > 0.00001) { far = inversesqrt(far); e = 0.5 * (db - od) * far; if (e < edge) { edge = e; away = -apart * far; } }
+  apart = rc - own;
+  far = dot(apart, apart);
+  if (far > 0.00001) { far = inversesqrt(far); e = 0.5 * (dc - od) * far; if (e < edge) { edge = e; away = -apart * far; } }
+  apart = rd - own;
+  far = dot(apart, apart);
+  if (far > 0.00001) { far = inversesqrt(far); e = 0.5 * (dd - od) * far; if (e < edge) { edge = e; away = -apart * far; } }
+
+  float wide = gapWidth(heat, plate, seconds) + torn;
+  float rim = edge - wide;
+  float inEdge = max(rim, 0.0);
+  vec2 at = q + off;
+  float g0 = grainOnly(at * 1.3 + plate * 11.0);
+  float open = smoothstep(0.015, 0.13, wide);
+  float top = 0.38 + 0.22 * fract(plate * 13.71) - 0.8 * dot(vec2(fract(plate * 57.31), fract(plate * 91.37)) - 0.5, own)
+            + 0.26 * (g0 - 0.5);
+  if (whole) {
+    top += 0.26 * (grainOnly(at * 6.0 + plate * 37.0) - 0.5)
+         + 0.06 * smoothstep(0.3, 0.55, plate) * smoothstep(0.02, 0.12, inEdge) * sin(60.0 * (inEdge * 0.5 + 0.4 * g0));
+  }
+  // Where two plates press together their edges are pushed up, here and there, into a lip.
+  top += 0.16 * (1.0 - open) * exp(-inEdge / 0.05) * smoothstep(0.35, 0.75, g0);
+  // (Never quite as high as the line of sight comes in at.)
+  top = top < 0.75 ? max(top, 0.1) : 1.0 - 0.25 * exp((0.75 - top) * 4.0);
+  float foot = top * 0.6 * (1.0 - open);
+  // The broken side of a slab is steep, and rounds over into its top.
+  float s = 1.0 - clamp(rim / 0.04, 0.0, 1.0);
+  float rise = (top - foot) * (1.0 - s * s * s);
+  on = vec4(rim, plate, edge, rise);
+  return foot + rise;
+}
+
+// The crust at a place in its own pattern (p: where the crust is drawn from, carried as it flows), as the eye
+// sees it. jx and jz: how far p moves for a tile across the level and a tile along it, which carry slopes and
+// the line of sight from the level into the pattern. look: how far across and along the line of sight goes
+// for each tile it goes down. fine: how much of the pattern one pixel covers.
+vec3 lavaCrust(vec2 p, vec2 jx, vec2 jz, vec2 look, vec3 toEye, float seconds, float stir, vec3 lightHere, float fine) {
+  // How far across the pattern the line of sight goes on its way down from the height of the tallest plate to
+  // the liquid: never more than half a plate, so that the four plates found below are all it can meet. Too far
+  // off for that to be told, the crust is laid flat.
+  vec2 reach = (jx * look.x + jz * look.y) * (CRUST_DEEP / max(c_lavaScale, 0.05)) * c_lavaDepth;
+  float across = length(reach);
+  reach *= min(1.0, 0.5 / max(across, 0.0001)) * clamp(across / max(fine, 0.0001) - 0.5, 0.0, 1.0);
+  // What changes slowly is worked out once, half way down, and taken to hold all along the line of sight.
+  vec2 mid = p + 0.5 * reach;
+  // Cracks run straight a little way and then kink.
+  vec2 q = mid + kinked(mid * 2.3) * 0.2 + kinked(mid * 6.1 + 3.7) * 0.07;
+  vec3 pa, pb, pc, pd;
+  platesNear(q, seconds * 0.1, pa, pb, pc, pd);
+  float pulse;
+  float heat = lavaHeat(mid, seconds, stir, pulse);
+  vec4 pop = c_bubbles > 0.0 ? blisters(q, seconds, stir) : vec4(0.0);
+
+  // Down the line of sight in even steps (fewer where it goes steeply down, and so not far across) until it is
+  // under the crust, then to where it went under, taking the crust to run straight between the last two steps.
+  vec4 skip;
+  vec2 skipped;
+  float t = 0.5;
+  if (dot(reach, reach) > 0.0000001) {
+    float before = 0.0, clear = 1.0;
+    float steps = clamp(ceil(length(reach) / 0.03), 3.0, 8.0);
+    t = 1.0;
+    for (int i = 1; i <= 8; i++) {
+      float now = float(i) / steps;
+      float left = 1.0 - now - crustHigh(reach * (now - 0.5), q, pa, pb, pc, pd, heat, pop.x, seconds, false, skip, skipped);
+      if (i == 1) clear = left + now;
+      if (left <= 0.0) {
+        t = before + (now - before) * clear / max(clear - left, 0.0001);
+        break;
+      }
+      before = now;
+      clear = left;
+    }
+  }
+  vec2 off = reach * (t - 0.5);
+  vec4 on;
+  vec2 away;
+  float high = crustHigh(off, q, pa, pb, pc, pd, heat, pop.x, seconds, true, on, away);
+  vec2 at = q + off;                            // where in the pattern the line of sight ends
+  float rim = on.x, plate = on.y, edge = on.z;
+  float wide = edge - rim;
+
+  float soft = fine * 0.8 + 0.002;
+  float onTop = smoothstep(-soft, soft, rim);
+
+  // A finer scatter of cells does two jobs. On a plate it is the cracks that break it into smaller pieces,
+  // which keep to the plate. On the liquid it is the thin skin that forms on it, torn into pieces with the
+  // hottest liquid showing between them, drifting by under the crust.
+  bool liquid = rim < 0.0;
+  float sharp = 1.0 - smoothstep(0.03, 0.09, fine);   // how much of the fine detail can still be told this far off
+  vec2 fineAway = vec2(0.0, 1.0), small = vec2(1.0, 0.5);
+  // (Too far off to tell, it is not worked out at all.)
+  if (sharp > 0.0) small = plateEdge(liquid ? at * 3.1 + vec2(0.13, -0.08) * seconds + 5.0 : at * 3.1 + 5.0, liquid ? seconds * 0.4 : 0.0, fineAway);
+
+  vec3 gap = vec3(0.0), top = vec3(0.0);
+  if (onTop < 1.0) {
+    // The liquid wells up along the middle of a gap, nearly white, and cools as it is carried out to the plates
+    // on either side: a skin forms on it, orange, then red, thicker the further it has come, torn into pieces
+    // with the hot liquid bright in the tears. So a hairline is all fresh liquid, and a wide rift has a bright
+    // middle and darkening shores.
+    float aged = smoothstep(0.02, 0.3, edge) * (1.0 - pop.w);
+    vec3 drift = grain(at * 4.3 + vec2(0.3, -0.2) * seconds);
+    float tears = (1.0 - smoothstep(0.0, 0.015 + 0.1 * drift.z * drift.z, small.x)) * sharp;
+    float liquidHeat = mix(0.98, 0.66 - 0.1 * small.y * sharp - 0.2 * (1.0 - pulse) * (1.0 - pulse), aged) + (drift.z - 0.5) * 0.1 * aged
+                     + tears * (0.1 + 0.3 * aged) + 0.06 * (pulse - 0.5) + pop.y + pop.z;
+    gap = heatColour(liquidHeat);
+  }
+  if (onTop > 0.0) {
+    // A plate: its top, or the shoulder that goes down from it to the liquid. Which way it faces comes from its
+    // shape, a step across and a step along (wider steps far off, where a finer one would only glitter). On
+    // top of that it is rough and pitted, and, in patches, cracked into small pieces, each tilted its own way.
+    float inEdge = max(rim, 0.0);
+    float span = max(0.012, fine);
+    vec2 slope = vec2(crustHigh(off + vec2(span, 0.0), q, pa, pb, pc, pd, heat, pop.x, seconds, true, skip, skipped),
+                      crustHigh(off + vec2(0.0, span), q, pa, pb, pc, pd, heat, pop.x, seconds, true, skip, skipped)) - high;
+    slope *= CRUST_DEEP * 1.5 / span;
+    float g0 = grainOnly(at * 1.3 + plate * 11.0), g1 = grainOnly(at * 6.0 + plate * 37.0);
+    vec3 g2 = grain(at * 17.0 + 9.0);
+    slope += g2.xy * 0.24 * sharp;
+    if (sharp > 0.0) slope += grain(at * 41.0 + 3.0).xy * 0.16 * sharp * sharp;
+    float cracked = smoothstep(0.35, 0.6, g0 + 0.3 * exp(-inEdge / 0.1) + 0.3 * heat - 0.12) * sharp;
+    const float crackWide = 0.03;
+    float ct = clamp(small.x / crackWide, 0.0, 1.0);
+    float crack = (1.0 - ct * ct * (3.0 - 2.0 * ct)) * cracked;
+    slope += fineAway * (6.0 * ct * (1.0 - ct) / crackWide * 0.0124) * cracked;
+    slope += (vec2(small.y, fract(small.y * 57.31)) - 0.5) * 0.2 * cracked;
+    vec2 tilt = vec2(dot(slope, jx), dot(slope, jz)) / (1.5 * c_lavaScale) * c_lavaRelief;
+    vec3 facing = normalize(vec3(-tilt.x, 1.0, -tilt.y));
+
+    // How hot it is: cold on top, and hotter the nearer the liquid, so a shoulder glows at its foot and the
+    // walls of a crack glow all the way up. Its cracks are dark grooves where it is cold and glow where it is
+    // hot: near its edge, and, on thin plates, in patches where the liquid runs hot beneath.
+    float above = on.w;
+    float underGlow = smoothstep(0.55, 0.9, pulse) * (0.3 + 0.7 * plate);
+    float topHeat = 0.06 + 0.05 * plate + (0.56 + 0.2 * max(heat - 0.5, 0.0)) * exp(-above / 0.045) + 0.14 * underGlow + 0.22 * heat * exp(-inEdge / 0.2)
+                  + crack * (0.04 + 0.36 * exp(-inEdge / 0.1) + 0.3 * max(heat - 0.3, 0.0) + 0.25 * underGlow) + pop.z * 0.5;
+
+    // It is rock, grey against the glow, lit by what lights the room (less of that reaches down into a gap),
+    // with the dull silver sheen cooled lava has when seen at a low angle, and along its edges by the liquid
+    // beside it: that light comes from the gap and from below, so it catches the shoulder and whatever is
+    // turned towards it.
+    vec3 room = mix(lightHere, vec3(dot(lightHere, vec3(0.3333))), 0.55) * (0.45 + 0.55 * smoothstep(0.0, 0.3, above));
+    vec3 stone = vec3(0.11, 0.112, 0.122) * (0.75 + 0.5 * small.y * cracked) * (0.55 + 0.9 * g1) * (0.8 + 0.4 * g2.z * sharp);
+    vec3 sun = normalize(vec3(0.55, 0.75, 0.35));
+    top = stone * room * (0.1 + 1.3 * max(dot(facing, sun), 0.0));
+    float sheen = pow(max(dot(facing, normalize(toEye + sun)), 0.0), 18.0);
+    float glance = 1.0 - max(dot(facing, toEye), 0.0);
+    glance *= glance;
+    top += room * (sheen * 0.3 + glance * glance * 0.09) * c_lavaRelief * (0.5 + 0.5 * plate);
+    vec2 awayLevel = vec2(dot(away, jx), dot(away, jz));
+    awayLevel /= max(length(awayLevel), 0.0001);
+    float seamLit = max(dot(facing, normalize(vec3(-awayLevel.x, -0.25, -awayLevel.y))) + 0.3, 0.0) / 1.3;
+    top += stone * vec3(7.0, 3.0, 0.6) * min(wide / 0.06, 1.5) * seamLit * exp(-inEdge / (0.22 + 0.5 * wide));
+    top += heatColour(topHeat);
+  }
+  return mix(gap, top, onTop);
+}
+
+// What the code half's map says of the lava at a place: which way it runs (xy), how far it has still to run to
+// the edge of the lip it pours over (z, in tiles), and how hot a fall landing near by keeps it (w). runs: how
+// much it runs to a lip at all. The map has a pixel to a tile. Each of the four tiles round the place says how
+// far it is from the lip at its middle and which way it runs, and so how far the place itself must be; the
+// four are blended. Tiles that are not lava, and lava of another pool (beside it but higher or lower, so not
+// one step nearer or further from the lip), have no say: so the distance runs on evenly to the very edge of
+// the lip and to the wall at the top of the run, with no jump at either.
+vec4 lavaRun(vec2 place, out float runs) {
+  runs = 0.0;
+  if (u_lavaOrigin.z < 0.5) return vec4(0.0);
+  vec2 onMap = place - u_lavaOrigin.xy - 0.5;
+  vec2 corner = floor(onMap), f = onMap - corner;
+  if (corner.x < 0.0 || corner.y < 0.0 || corner.x > 62.0 || corner.y > 62.0) return vec4(0.0);
+  vec2 mine = step(0.5, f);
+  vec4 own = texture2D(u_lavaMap, (corner + mine + 0.5) / 64.0);
+  if (own.r + own.g < 0.02) return vec4(0.0);
+  float ownLip = own.a * 16.0;
+  vec2 way = vec2(0.0);
+  float lip = 0.0, heat = 0.0, total = 0.0;
+  for (int j = 0; j < 2; j++) {
+    for (int i = 0; i < 2; i++) {
+      vec2 tap = vec2(float(i), float(j));
+      vec4 t = texture2D(u_lavaMap, (corner + tap + 0.5) / 64.0);
+      float tapLip = t.a * 16.0;
+      vec2 off = abs(tap - mine);
+      vec2 share = mix(1.0 - f, f, tap);
+      float weight = share.x * share.y * step(0.02, t.r + t.g) * step(abs(tapLip - ownLip), 0.3 + off.x + off.y);
+      vec2 tapWay = t.rg * 2.0 - 1.0;
+      way += weight * tapWay;
+      lip += weight * (tapLip + 0.5 - dot(place - (u_lavaOrigin.xy + corner + tap + 0.5), tapWay));
+      heat += weight * t.b;
+      total += weight;
+    }
+  }
+  if (total <= 0.0) return vec4(0.0);
+  way /= total;
+  lip = max(lip / total, 0.0);
+  if (ownLip < 15.9) runs = smoothstep(0.25, 0.5, length(way)) * (1.0 - smoothstep(9.0, 14.5, lip));
+  return vec4(way, lip, heat / total);
 }
 
 // A pool or channel of lava. seconds: the game's clock in seconds. stir: how much a fall landing here
 // breaks the crust up and heats it.
 vec3 lavaPool(vec2 place, float seconds, float stir, vec3 lightHere) {
-  vec2 at = place * 1.5 * c_lavaScale;
+  float scale = 1.5 * c_lavaScale;
+  vec2 at = place * scale;
+  float fine = max(length(dFdx(at)), length(dFdy(at)));
+  // Which way the eye looks down into it; without the code half, taken to look straight down.
+  vec3 toEye = u_eyeGiven > 0.5 ? normalize(u_eyeAt - v_position.xyz) : vec3(0.0, 1.0, 0.0);
+  vec2 look = -toEye.xz / max(toEye.y, 0.05);
+  look *= min(1.0, 2.5 / max(length(look), 0.001));   // seen from very low, no deeper than this
   // Where nothing carries it, the whole crust creeps one way, slowly, without ever being set back.
   vec2 moved = at - vec2(0.031, 0.019) * seconds;
-  vec2 runsX = moved, runsZ = moved;   // drawn for a run along x, and for one along z
-  float turning = 0.0;                 // how far it runs along z rather than x
-  // Where the lava runs to a lip (the code half's map says), the crust is carried along the run towards
-  // the lip, quickening and drawn out as it nears it: how far along is the distance to the lip, and only it
-  // moves, so nothing is ever set back. Across the run is simply where it is across the level: runs follow
-  // the tiles, and the crust is drawn once for a run along x and once for one along z, and blended by how
-  // much it runs each way, so where a run turns nothing shears (only there are both drawn).
-  if (u_lavaOrigin.z > 0.5) {
-    vec4 flow = texture2D(u_lavaMap, (place - u_lavaOrigin.xy) / 64.0);
-    vec2 way = flow.rg * 2.0 - 1.0;
-    float runs = (1.0 - smoothstep(0.96, 0.99, flow.a)) * smoothstep(0.25, 0.5, length(way));
-    if (runs > 0.0) {
-      float toLip = flow.a * 16.0;
-      float along = (toLip + 0.55 * exp(-toLip / 0.7) + 0.12 * seconds) * 1.5 * c_lavaScale;
-      runsX = mix(moved, vec2(place.y * 1.5 * c_lavaScale, along), runs);
-      runsZ = mix(moved, vec2(place.x * 1.5 * c_lavaScale, along), runs);
-      turning = smoothstep(0.3, 0.7, way.y * way.y / max(dot(way, way), 0.0001));
-      // Sheared near the lip, the crust thins and tears.
-      stir += 0.6 * exp(-toLip / 0.8) * runs;
+  float runs;
+  vec4 run = lavaRun(place, runs);
+  // Hot where a fall lands, cooling fast as it spreads: a tile or two on, the crust has formed again.
+  stir += 0.8 * run.w * run.w * run.w;
+  if (runs <= 0.0) return lavaCrust(moved, vec2(scale, 0.0), vec2(0.0, scale), look, toEye, seconds, stir, lightHere, fine);
+
+  // Where the lava runs to a lip (the code half's map says), the crust is carried along the run towards the
+  // lip, quickening and drawn out as it nears it: how far along is the distance to the lip, and only it moves,
+  // so nothing is ever set back. Across the run is simply where it is across the level: runs follow the tiles,
+  // and the crust is drawn once for a run along x and once for one along z, and blended by how much it runs
+  // each way, so where a run turns nothing shears (only there are both drawn).
+  float toLip = run.z;
+  float eased = 0.55 * exp(-toLip / 0.7);
+  float along = (toLip + eased + 0.12 * seconds) * scale;
+  // How along changes for a tile across the level and a tile along it: it falls towards the lip, less steeply near it.
+  vec2 down = -run.xy / max(length(run.xy), 0.001) * (1.0 - eased / 0.7) * scale;
+  // Sheared near the lip, the crust thins and tears.
+  stir += 0.3 * exp(-toLip / 0.6) * runs;
+  float turning = smoothstep(0.3, 0.7, run.y * run.y / max(dot(run.xy, run.xy), 0.0001));
+  vec3 colour = vec3(0.0);
+  if (turning < 0.99) {
+    colour = lavaCrust(mix(moved, vec2(place.y * scale, along), runs), mix(vec2(scale, 0.0), vec2(0.0, down.x), runs),
+                       mix(vec2(0.0, scale), vec2(scale, down.y), runs), look, toEye, seconds, stir, lightHere, fine);
+  }
+  if (turning > 0.01) {
+    vec3 other = lavaCrust(mix(moved, vec2(place.x * scale, along), runs), mix(vec2(scale, 0.0), vec2(scale, down.x), runs),
+                           mix(vec2(0.0, scale), vec2(0.0, down.y), runs), look, toEye, seconds, stir, lightHere, fine);
+    colour = turning < 0.99 ? mix(colour, other, turning) : other;
+  }
+  return colour;
+}
+
+// ---- Lava falls ----
+// A fall is drawn on a flat face, and must not look it. So it is given a shape, as the walls are from their
+// depth maps: every point of it stands some way back from the face, the line of sight is followed in from the
+// face until it meets that shape, and what it meets is shaded by which way it faces. The lava comes over a
+// rounded lip as a whole sheet. It quickens as it falls, up to the speed at which the rock holds it back as hard
+// as its weight pulls (without that, ropes and crust on a tall fall were drawn out into long smooth lines, like
+// the grain of wood), so the sheet thins (as much goes by each moment,
+// faster) and parts into tongues and ropes that stand out, with the dark rock it runs down showing between
+// them, and it piles up where it plunges into the pool. All of it is drawn from when each part came over the
+// lip, so each part moves at exactly its speed and nothing is ever set back.
+const float FALL_V0 = 0.56;     // tiles a second over the lip, as fast as the pool brings it there: lava is thick
+const float FALL_VT = 1.7;      // the speed it settles to
+const float FALL_K = 0.58;      // and how soon it does: it has nearly got there after two tiles
+const float FALL_C = 0.3421;    // atanh(FALL_V0 / FALL_VT)
+const float FALL_COSH = 1.0591; // and cosh of that
+const float FALL_DEEP = 0.15;   // tiles from the thickest of a tongue back to the rock behind
+const float FALL_LIP = 0.1;     // how far down the lip's rounding reaches, in tiles
+
+// When the lava now this far under the lip came over it, and its speed now. Held back by the square of its
+// speed, it runs at VT tanh(K VT t + C), and has come ln(cosh(K VT t + C) / cosh(C)) / K down.
+float fallLeft(float below, float seconds, out float speed) {
+  float grown = FALL_COSH * exp(min(FALL_K * below, 30.0));
+  speed = FALL_VT * sqrt(max(1.0 - 1.0 / (grown * grown), 0.0));
+  return seconds - (log(grown + sqrt(max(grown * grown - 1.0, 0.0))) - FALL_C) / (FALL_K * FALL_VT);
+}
+
+// And the other way about: how far down lava is that came over the lip this long ago.
+float fallDepth(float age) {
+  if (age <= 0.0) return FALL_V0 * age;
+  float u = min(FALL_K * FALL_VT * age + FALL_C, 40.0);
+  return log(0.5 * (exp(u) + exp(-u)) / FALL_COSH) / FALL_K;
+}
+
+// How far back from its face a fall's surface stands at a place on it: 0 at the thick middle of a rope, 1 at
+// the rock behind, and more than that round the lip. thick: how thick the lava is there (x), below 0 where the
+// sheet has parted, how far into the crease between two ropes the place is (y), and how much of a lump is
+// passing (z).
+float fallBack(float across, float below, float total, float seconds, out vec3 thick) {
+  below = clamp(below, 0.0, total);
+  float speed;
+  float left = fallLeft(below, seconds, speed);
+  float x = across * 1.5 * c_lavaScale;
+  // Tongues as wide as a plate. On them ropes, side by side, each round, with a crease between it and the
+  // next: they wander from side to side as they come, and split and join. A thick tongue is smooth and a thin
+  // one all ropes. And lumps and folds, carried down.
+  float wide = grain(vec2(x * 1.1, left * 0.33) + 3.0).z;
+  float wander = grain(vec2(x * 0.9 + 7.0, left * 1.3)).z;
+  float lumps = grain(vec2(x * 2.3 + 3.0 * wander, left * 3.1) + 19.0).z;
+  float rope = x * 2.6 + 1.5 * wander + 0.7 * wide;
+  float ropes = abs(sin(3.14159 * rope));
+  float ropy = 1.15 - 0.8 * wide;
+  float body = 0.42 * wide + (0.3 * ropes + 0.12 * abs(sin(3.14159 * (rope * 2.7 + 0.9 * wide)))) * ropy + 0.2 * lumps;
+  // The sheet thins as it quickens.
+  thick = vec3(body - mix(-0.3, 0.55, 1.0 - FALL_V0 / speed), (1.0 - ropes) * ropy, lumps);
+  // Where it plunges into the pool it piles up in a welling mound, uneven and always shifting.
+  float toPool = total - below;
+  if (toPool < 0.2) {
+    vec3 boil = grain(vec2(across * 5.0, seconds * 0.9));
+    float pile = 1.0 - smoothstep(0.0, 0.07 + 0.11 * boil.z, toPool);
+    thick.x = mix(thick.x, 0.6 + 0.25 * boil.z, pile * pile * (3.0 - 2.0 * pile));
+    thick.y *= 1.0 - pile;
+  }
+  float t = clamp(thick.x / 0.85, 0.0, 1.0);
+  float inLip = max(FALL_LIP - below, 0.0) / FALL_LIP;
+  return 1.0 - t * (2.0 - t) + (1.0 - sqrt(max(1.0 - inLip * inLip, 0.0))) * (FALL_LIP / FALL_DEEP);
+}
+
+// The scraps of crust on a fall. Rock can't be drawn out as the liquid under it is: over the lip each plate of
+// the pool's crust breaks into scraps, and every scrap keeps its shape as it falls. It turns a little, melts
+// slowly from its edges, and the scraps draw apart as they quicken. Each is followed from when it left the
+// lip to where it has got to by now. Gives how far outside the nearest scrap's edge a place is (x, below 0
+// inside it), a number for that scrap (y), and where on the scrap (zw); away: the way straight out from its edge.
+vec4 fallScraps(float across, float below, float seconds, out vec2 away) {
+  float scale = 1.5 * c_lavaScale;
+  float speed;
+  float left = fallLeft(max(below, 0.0), seconds, speed);
+  // The pool's crust as it was at the lip then: the very pattern the pool is drawn from there, so a plate comes
+  // to the lip and goes over it where it was.
+  vec2 p = vec2(across * scale, (0.55 + 0.12 * left) * scale);
+  vec2 q = p + kinked(p * 2.3) * 0.2 + kinked(p * 6.1 + 3.7) * 0.07;
+  vec2 fromGap;
+  vec2 plate = plateEdge(q, seconds * 0.1, fromGap);
+  float pulse;
+  float wide = gapWidth(lavaHeat(p, seconds, 0.3, pulse), plate.y, seconds);
+
+  float room = 0.2 / max(c_lavaScale, 0.05);   // tiles from one scrap to the next along the lip
+  const float every = 0.3;          // seconds from one to the next over the lip
+  vec2 square = floor(vec2(across / room, left / every));
+  vec4 nearest = vec4(1.0, 0.0, 0.0, 0.0);
+  away = vec2(0.0, 1.0);
+  for (int j = -1; j <= 1; j++) {
+    for (int i = -1; i <= 1; i++) {
+      vec2 cell = square + vec2(float(i), float(j));
+      vec2 seed = scatter(cell + 17.0), more = scatter(cell + 61.0);
+      float went = (cell.y + 0.2 + 0.6 * seed.y) * every;
+      float age = seconds - went;
+      float depth = fallDepth(age);
+      vec2 off = vec2(across - (cell.x + 0.2 + 0.6 * seed.x) * room, below - depth);
+      // Was there crust at the lip there and then? Told from the plate here: how far that is from its edge.
+      float crusted = abs(plate.x + dot(fromGap, vec2(-off.x * scale, (went - left) * 0.12 * scale))) - wide;
+      float melt = clamp(age / (1.0 + 3.5 * more.y), 0.0, 1.0);
+      float r = room * (0.17 + 0.41 * more.x * sqrt(more.x)) * smoothstep(-0.02, 0.05, crusted) * (1.0 - 0.9 * melt * melt);
+      if (r > 0.006) {
+        // Its shape: six sides, broken unevenly, no two scraps alike.
+        float turn = 6.2831 * more.y + (seed.x - 0.5) * 1.4 * max(age, 0.0);
+        vec2 d1 = vec2(cos(turn), sin(turn));
+        float lean = 0.1 + 0.65 * seed.y;
+        vec2 d2 = (d1 * lean + vec2(-d1.y, d1.x)) * inversesqrt(1.0 + lean * lean);
+        float len3 = max(length(d1 - d2), 0.01);
+        vec2 d3 = (d1 - d2) / len3;
+        float r2 = r * (0.6 + 0.4 * more.x);
+        vec3 on = vec3(dot(off, d1), dot(off, d2), dot(off, d3));
+        vec3 past = abs(on) - vec3(r, r2, 0.72 * (r + r2) / len3);
+        float d = max(max(past.x, past.y), past.z);
+        vec2 side = past.x >= past.y && past.x >= past.z ? d1 * sign(on.x) : past.y >= past.z ? d2 * sign(on.y) : d3 * sign(on.z);
+        d += (grain(on.xy / r * 1.7 + more * 31.0).z - 0.5) * 0.4 * r;
+        if (d < nearest.x) { nearest = vec4(d, more.x, on.xy); away = side; }
+      }
     }
-    // Hot where a fall lands, cooling as it spreads.
-    stir += flow.b * 0.9;
   }
-  float height = 0.0, rock = 0.0;
-  vec3 colour;
-  if (turning < 0.01) {
-    colour = lavaCrust(runsX, seconds, stir, height, rock);
-  } else if (turning > 0.99) {
-    colour = lavaCrust(runsZ, seconds, stir, height, rock);
-  } else {
-    float heightZ, rockZ;
-    colour = mix(lavaCrust(runsX, seconds, stir, height, rock), lavaCrust(runsZ, seconds, stir, heightZ, rockZ), turning);
-    height = mix(height, heightZ, turning);
-    rock = mix(rock, rockZ, turning);
+  return nearest;
+}
+
+// A fall of lava. at: where along the lip and how far under it; total: how far it falls. view: the way to the
+// eye, as the face sees it (across it, down it, and out from it).
+vec3 lavaFall(vec2 at, float total, vec3 view, float seconds, vec3 lightHere) {
+  float scale = 1.5 * c_lavaScale;
+  at.y = max(at.y, 0.0);
+  float fine = max(length(dFdx(at)), length(dFdy(at)));
+  float sharp = 1.0 - smoothstep(0.02, 0.07, fine);   // how much of the fine detail can still be told this far off
+  float soft = fine * 0.8 + 0.002;
+
+  // Follow the line of sight in from the face until it meets the fall's shape (see fallBack).
+  float deep = FALL_DEEP * c_lavaDepth;
+  vec2 slide = -view.xy / max(view.z, 0.25);
+  slide *= min(1.0, 2.5 / max(length(slide), 0.001));
+  vec3 thick;
+  float back = fallBack(at.x, at.y, total, seconds, thick);
+  float sunk = 0.0;
+  if (deep > 0.0 && dot(slide, slide) > 0.0001) {
+    const float reach = 1.0 + FALL_LIP / FALL_DEEP;   // the most it ever stands back
+    float before = 0.0, backBefore = back;
+    sunk = reach;
+    for (int i = 1; i <= 9; i++) {
+      float d = reach * float(i) / 9.0;
+      float b = fallBack(at.x + slide.x * d * deep, at.y + slide.y * d * deep, total, seconds, thick);
+      if (d >= b) {
+        // Between the last step and this one: where the two cross, taken as straight between.
+        float over = backBefore - before, gone = d - b;
+        sunk = mix(before, d, over / max(over + gone, 0.0001));
+        break;
+      }
+      before = d;
+      backBefore = b;
+    }
   }
-  // The crust is rock, lit by what lights the room: its relief, from how its height changes across the
-  // screen, turns it towards or away from the light, and its smooth tops catch a dull sheen.
-  vec3 dx = dFdx(v_position.xyz), dy = dFdy(v_position.xyz);
-  vec3 up = vec3(0.0, 1.0, 0.0);
-  vec3 r1 = cross(dy, up), r2 = cross(up, dx);
-  float det = dot(dx, r1);
-  vec3 tilt = abs(det) > 1e-8 ? (dFdx(height) * r1 + dFdy(height) * r2) / det : vec3(0.0);
-  vec3 facing = normalize(up - tilt * 0.035 * c_lavaRelief);
-  float lit = clamp(dot(facing, normalize(vec3(0.35, 1.0, 0.25))) * 1.15, 0.3, 1.2);
+  vec2 met = at + slide * sunk * deep;
+  met.y = clamp(met.y, 0.0, total);
+  back = fallBack(met.x, met.y, total, seconds, thick);
+  // Which way the surface faces there, as the face sees it, from how its shape changes a little way on each way.
+  const float step_ = 0.012;
+  vec3 thickAcross, thickDown;
+  vec2 slope = vec2(fallBack(met.x + step_, met.y, total, seconds, thickAcross) - back,
+                    fallBack(met.x, met.y + step_, total, seconds, thickDown) - back) / step_ * FALL_DEEP * c_lavaRelief;
+  vec3 facing = normalize(vec3(clamp(slope, -4.0, 4.0), 1.0));
+  float towards = max(dot(facing, view), 0.0);
+  // The room's light on it, greyed, and never more than a lit wall has: right over the pool the lava's own
+  // light is far stronger than that, and a shine that strong on the skin showed as a pale pink patch.
+  vec3 lit = min(mix(lightHere, vec3(dot(lightHere, vec3(0.3333))), 0.55), vec3(1.0));
+  // What lights the room comes from above: up the face, and out from it.
+  vec3 sun = normalize(vec3(0.15, -0.8, 0.58));
+  float under = total - met.y;
+
+  float speed;
+  float left = fallLeft(met.y, seconds, speed);
+  float fallen = seconds - left;
+  float x = met.x * scale;
+  float t = clamp(thick.x / 0.85, 0.0, 1.0);
+  float out_ = t * (2.0 - t);   // how far the surface stands out here: 1 on top of a rope
+
+  // The liquid: yellow along the top of a rope, where it is thick, orange down its sides and red in the creases
+  // between ropes, cooling a little as it falls. It gives its own light, but a skin is always forming on it,
+  // and seen edge on there is more skin in the way: so a rope is bright along its middle and duller down its
+  // sides, which is what shows it is round.
+  float hot = 0.44 + 0.3 * out_ * out_ - 0.05 * smoothstep(0.0, 1.5, fallen) + 0.08 * (thick.z - 0.5);
+  float glance = 1.0 - towards;
+  hot -= 0.25 * glance * glance * c_lavaRelief * smoothstep(0.0, FALL_LIP, met.y);
+  // In the air the skin thickens: dark red, first in the creases, then in rafts on the ropes themselves. The
+  // fall goes on drawing it out, so a raft tears across, again and again, and the liquid shows hot in the
+  // tears.
+  // The middle of a rope runs ahead of its sides, so the skin on it wrinkles and tears in bows, not straight
+  // across: fold is the same along one such bow.
+  vec3 streak = grain(vec2(x * 4.6, left * 0.55) + 31.0);
+  float fold = left * 6.0 + 1.5 * (1.0 - thick.y) + 0.8 * thick.z;
+  float bands = grain(vec2(x * 2.1 + 2.0 * streak.z, fold) + 47.0).z;
+  float creased = smoothstep(0.5, 0.85, thick.y) * smoothstep(0.0, 0.45, fallen);
+  float rafts = smoothstep(0.1, 0.9, fallen) * smoothstep(0.5, 0.6, 0.62 * streak.z + 0.3 * (1.0 - out_) + 0.22 * (thick.z - 0.5) + 0.14)
+              * mix(0.6, smoothstep(0.38, 0.5, bands), sharp);
+  // Further down a tall fall the skin has set into a crust again, and it goes on breaking: plates about as long
+  // again as they are wide, dark, each riding down at the speed of the lava under it, with the liquid hot in the
+  // gaps between them and melting their edges. Along the thick of a rope, where it runs hottest, few hold.
+  float set_ = smoothstep(0.55, 1.5, fallen);
+  float skinned = max(creased * 0.85, rafts) * (1.0 - 0.8 * set_);
+  hot = mix(hot, 0.31 + 0.08 * streak.z - 0.08 * glance + 0.035 * sin(6.2832 * fold * 2.3) * sharp, skinned);
+  float crust = 0.0;
+  if (set_ > 0.0) {
+    vec2 q = vec2(x * 3.1, left * FALL_VT * scale * 1.9 + 0.2 * (1.0 - thick.y));
+    q += (grain(q * 0.6 + 5.0).z - 0.5) * vec2(1.3, 0.9) + kinked(q * 1.9 + 11.0) * 0.34 + kinked(q * 5.3 + 3.0) * 0.12 * sharp;
+    vec2 gap;
+    vec2 plate = plateEdge(q, 0.0, gap);
+    // Some plates have gone under, and the gaps stand wider where the rope is thick and hot.
+    float open = 0.07 + 0.16 * out_ * thick.z + 0.5 * smoothstep(0.6, 0.85, plate.y + 0.3 * (out_ - 0.5));
+    float inPlate = plate.x - open;
+    crust = smoothstep(-0.02 - fine * 2.0, 0.03 + fine * 2.0, inPlate) * set_;
+    vec3 rough = grain(q * 4.7 + plate.y * 19.0);
+    hot += set_ * (0.07 + 0.12 * (1.0 - smoothstep(0.0, 0.3, abs(inPlate))));
+    hot = mix(hot, 0.1 + 0.08 * plate.y + 0.07 * rough.z * sharp + 0.3 * exp(-max(inPlate, 0.0) / 0.07), crust);
+    // A plate stands up from the liquid, and its edge and its roughness catch the light.
+    facing = normalize(facing + vec3(-gap * 0.9 * exp(-max(inPlate, 0.0) / 0.09) + rough.xy * 0.16 * sharp, 0.0) * crust * c_lavaRelief);
+  }
+  // Hottest over the lip, where the crust tears open, and where it plunges into the pool.
+  hot += 0.2 * exp(-met.y * 11.0) + 0.1 * exp(-under * 7.0);
+  vec3 colour = heatColour(hot);
+  colour += vec3(0.092, 0.094, 0.104) * lit * (0.5 + 1.3 * max(dot(facing, sun), 0.0)) * crust;
+  // The skin is glossy, and what it mirrors is mostly the lava round it: a warm shine, where the liquid
+  // doesn't outshine it.
+  float sheen = pow(max(dot(facing, normalize(sun + view)), 0.0), 26.0);
+  colour += vec3(0.9, 0.5, 0.2) * (0.4 + 0.6 * dot(lit, vec3(0.3333))) * sheen * 0.3 * skinned * c_lavaRelief;
+
+  // Where the sheet has parted, the rock behind: dark, rough, lit by the lava running down either side of it,
+  // with dribbles left on it that still glow.
+  float parted = 1.0 - smoothstep(0.0, 0.05, thick.x);
+  if (parted > 0.0) {
+    vec3 rough = grain(met * 13.0 + 7.0), finer = grain(met * 37.0);
+    float beside = smoothstep(-0.3, 0.0, thick.x);
+    float dribble = 1.0 - smoothstep(0.0, 0.1, abs(grain(vec2(met.x * 11.0, met.y * 1.3 - seconds * 0.05)).z - 0.5));
+    vec3 stone = vec3(0.092, 0.094, 0.104) * (0.5 + 0.7 * rough.z + 0.3 * finer.z * sharp);
+    vec3 behind = stone * lit * (0.35 + 0.5 * max(dot(normalize(vec3(rough.xy * 0.5, 1.0)), sun), 0.0))
+                + stone * vec3(7.0, 3.0, 0.6) * (0.25 + 1.1 * beside * beside)
+                + heatColour(0.16 + 0.2 * beside * beside + 0.34 * dribble * rough.z + 0.08 * exp(-under * 7.0));
+    colour = mix(colour, behind, parted);
+  }
+
+  // The scraps of crust ride on the liquid and stand a little proud of it: the line of sight meets a scrap's
+  // top before it gets down to the liquid, or its side, past the edge of its top.
+  float proud = min(0.035 * c_lavaDepth, sunk * deep);
+  vec2 ride = at + slide * (sunk * deep - proud);
+  ride.y = max(ride.y, 0.0);
+  vec2 away;
+  vec4 scrap = fallScraps(ride.x, ride.y, seconds, away);
+  // No scraps on bare rock: there they would only be more rock.
+  float carried = 1.0 - parted;
+  float onTop = (1.0 - smoothstep(-soft, soft, scrap.x)) * carried;
+  float atFoot = scrap.x + dot(away, slide * proud);   // how far outside its edge the line of sight is, down at the liquid
+  float onSide = (scrap.x > 0.0 && atFoot < 0.0 ? 1.0 : 0.0) * carried;
+  // The liquid wells up hot against a scrap.
+  colour += heatColour(0.55) * 0.5 * exp(-max(atFoot, 0.0) / 0.02) * carried;
+  if (onTop > 0.0 || onSide > 0.0) {
+    float inEdge = max(-scrap.x, 0.0);
+    vec3 rough = grain(scrap.zw * 31.0 + scrap.y * 23.0);
+    vec3 stone = vec3(0.092, 0.094, 0.104) * (0.55 + 0.9 * rough.z) * (0.75 + 0.5 * scrap.y);
+    // Its top: rough, bevelled at its edge, lit from above, and round its edge by the liquid, where it melts.
+    vec3 top = normalize(vec3(away * 1.2 * exp(-inEdge / 0.012) + rough.xy * 0.25 * c_lavaRelief, 1.0));
+    vec3 rock = stone * lit * (0.35 + 1.1 * max(dot(top, sun), 0.0))
+              + lit * pow(max(dot(top, normalize(sun + view)), 0.0), 30.0) * 0.12 * c_lavaRelief
+              + stone * vec3(7.0, 3.0, 0.6) * exp(-inEdge / 0.03)
+              + heatColour(0.08 + 0.06 * scrap.y + 0.4 * exp(-inEdge / 0.012) + 0.1 * exp(-under * 7.0));
+    // Its side: rock too hot to be dark, hotter the nearer the liquid.
+    float down = clamp(scrap.x / max(scrap.x - atFoot, 0.0001), 0.0, 1.0);
+    vec3 side = stone * vec3(5.0, 2.0, 0.4) * (0.4 + 0.6 * down) + heatColour(0.3 + 0.36 * down * down);
+    colour = mix(mix(colour, side, onSide), rock, onTop);
+  }
+  return colour;
+}
+
+// ---- A waterfall's shape ----
+// A fall of water is drawn on a flat face, and must not look it. So it is given a shape, as the lava fall is:
+// every point of it stands some way back from the face, the line of sight is followed in from the face until
+// it meets that shape, and what it meets is shaded by which way it faces. The water comes over the lip as one
+// smooth, glassy sheet, more of it in some places along the lip than in others. It falls free, so it quickens
+// fast, and as much water spread over more of the fall is thinner: the sheet parts into strands that stand
+// out, with the dark wet rock showing between them, and whitens with the air it takes in. It comes over in
+// surges, which are drawn out longer the further they have fallen. All of it is drawn from when each part came
+// over the lip, so each part moves at exactly its speed.
+const float WFALL_V0 = 1.0;      // tiles a second over the lip, by fallClock
+const float WFALL_G = 6.0;       // and how fast it quickens
+const float WFALL_DEEP = 0.13;   // how far the thickest strand stands out from the rock behind, in tiles
+
+// Where on a fall's face the point being drawn is: how far along the face and how far under its lip (at), and
+// how far the fall drops in all (total), and what the code half says of it with its kind (marks: 1 and 2 for
+// each end that is free, 4 if it can be a sheet of its own). The answer is the way to the eye as the face sees
+// it: across it, down it, and out from it. The code half says which fall this is. Without it, the fall is taken to start at the
+// tile line above, which way its face looks is told from how the place changes across the screen (a face keeps
+// to one x or to one z), and the eye is taken to look straight at it.
+vec3 onFall(out vec2 at, out float total, out float marks) {
+  float below = fract(-v_position.y);
+  total = 1.0;
+  marks = 0.0;
+  bool faceX = abs(dFdx(v_position.x)) + abs(dFdy(v_position.x)) < abs(dFdx(v_position.z)) + abs(dFdy(v_position.z));
+  bool known = false;
+  for (int i = 0; i < 8; i++) {
+    if (float(i) < u_FallCount && !known) {
+      vec4 face = u_FallFace[i];
+      bool alongX = face.z > 0.5;
+      float off = alongX ? abs(v_position.x - face.x) : abs(v_position.z - face.y);
+      float aside = alongX ? abs(v_position.z - face.y) : abs(v_position.x - face.x);
+      if (off < 0.3 && aside < 0.6 && v_position.y < face.w + 0.5 && v_position.y > u_FallAt[i].y - 0.5) {
+        below = max(face.w - v_position.y, 0.0);
+        total = max(face.w - u_FallAt[i].y, 0.1);
+        faceX = alongX;
+        marks = floor(fract(u_FallAt[i].w) * 20.0 + 0.5);
+        known = true;
+      }
+    }
+  }
+  if (!known && u_FallFarCount > 0.0) {
+    for (int i = 0; i < 24; i++) {
+      if (float(i) < u_FallFarCount && !known) {
+        vec4 far = u_FallFar[i];
+        bool alongX = abs(fract(far.x) - 0.5) > 0.25;
+        float off = alongX ? abs(v_position.x - far.x) : abs(v_position.z - far.y);
+        float aside = alongX ? abs(v_position.z - far.y) : abs(v_position.x - far.x);
+        if (off < 0.3 && aside < 0.6 && v_position.y < far.z + 0.5 && v_position.y > far.w - 0.5) {
+          below = max(far.z - v_position.y, 0.0);
+          total = max(far.z - far.w, 0.1);
+          faceX = alongX;
+          known = true;
+        }
+      }
+    }
+  }
+  at = vec2(faceX ? v_position.z : v_position.x, below);
   vec3 toEye = normalize(u_eyeAt - v_position.xyz);
-  float sheen = pow(max(dot(facing, normalize(toEye + up)), 0.0), 28.0) * smoothstep(0.4, 0.8, height);
-  colour += rock * lightHere * vec3(0.10, 0.075, 0.065) * (0.4 + 0.8 * height) * lit;
-  colour += rock * (lightHere * 0.5 + vec3(0.35, 0.12, 0.04)) * sheen * 0.22 * c_lavaRelief;
-  return colour;
+  return u_eyeGiven < 0.5 ? vec3(0.0, 0.0, 1.0)
+       : faceX ? vec3(toEye.z, -toEye.y, abs(toEye.x)) : vec3(toEye.x, -toEye.y, abs(toEye.z));
 }
 
-// A fall of lava. across: along the face; below: how far under its lip; total: how far it falls.
-vec3 lavaFall(float across, float below, float total, float seconds, vec3 lightHere) {
-  // Every part of it has been falling for a while, and is carried down at the speed it has reached: a
-  // slow pour over the lip, faster further down (v = sqrt(v0^2 + 2 g d)). Drawn at how long it took to
-  // get here, less the time, each feature moves at exactly its speed and is drawn out the faster it goes.
-  float v0 = 0.8;    // tiles a second over the lip: lava is thick
-  float g = 1.5;
-  float fallen = (sqrt(v0 * v0 + 2.0 * g * max(below, 0.0)) - v0) / g;
-  float along = (fallen - seconds) * v0;            // in tiles, as at the lip
-  // Ropes of hot liquid side by side, drawn out down the fall; a slower, finer set over them. The sheet
-  // only sways from side to side: bending it up and down is what makes lava seem to swirl.
-  float sway = 0.06 * snoise(vec2(along * 0.7, seconds * 0.05 + across));
-  float x = (across + sway) * c_lavaScale;
-  float ropes = snoise(vec2(x * 5.0, along * 2.2)) * 0.65 + snoise(vec2(x * 11.0 + 3.1, along * 3.6 - seconds * 0.1)) * 0.35;
-  float ridge = 1.0 - abs(ropes);
-  // Between the ropes the sheet has cooled a little: dark orange and red, the ropes yellow.
-  float hot = 0.4 + 0.56 * ridge * ridge;
-  // Pieces of crust carried down with it: small dark plates, drawn out the same way, few of them (the
-  // crust breaks up going over the lip).
-  vec2 piece = plateEdge(vec2(x * 2.2, along * 1.3) + 3.0);
-  float dark = smoothstep(0.08, 0.2, piece.x) * step(0.72, piece.y);
-  hot = mix(hot, 0.16 + 0.1 * piece.y, dark * 0.85);
-  // Over the lip the pool's crust pours with it: plates carried over the edge that tear apart as the
-  // lava quickens, their seams widening into the ropes, gone a little way down.
-  float lip = exp(-below * 3.5);
-  if (lip > 0.02) {
-    vec2 plate = plateEdge(vec2(x * 1.5, along * 1.5) + 11.0);
-    float tear = 0.04 + below * 0.9;
-    float crust = smoothstep(tear * 0.6, tear, plate.x) * lip;
-    hot = mix(hot, 0.14 + 0.18 * exp(-plate.x / 0.08) + 0.05 * plate.y, crust);
-    dark = max(dark, crust);
+// How far back from the front of the fall its surface stands at a place on its face: 0 at the thickest of a
+// strand, 1 at the rock behind, where there is no water to speak of. what: how far it stands out (x), how
+// white it is with air (y), and its fine grain (z). whole: with the fine grain, which is too slight to hide
+// anything, so the steps along the line of sight leave it out.
+float waterBack(float across, float below, float seconds, bool whole, out vec3 what) {
+  below = max(below, 0.0);
+  float speed = sqrt(WFALL_V0 * WFALL_V0 + 2.0 * WFALL_G * below);
+  float left = seconds - (speed - WFALL_V0) / WFALL_G;   // when this water came over the lip
+  float thin = WFALL_V0 / speed;
+  // Where the lip lets more over and where less: the same places all the time.
+  float notch = grainOnly(vec2(across * 4.3, 7.7));
+  // And the surges it comes over in, wide ones and narrow.
+  float big = grainOnly(vec2(across * 2.6 + 11.0, left * 1.5));
+  float mid = grainOnly(vec2(across * 9.0 + 3.1, left * 3.2));
+  float water = (0.45 + 0.5 * notch) * (0.55 + 0.9 * big) * (0.6 + 0.8 * mid);
+  float grainy = 0.5;
+  if (whole) {
+    // Narrow strands within those, each a thin ridge, and the grain of the water itself.
+    float strands = grainOnly(vec2(across * 23.0 + 5.0, left * 2.4));
+    strands = 1.0 - abs(2.0 * strands - 1.0);
+    grainy = grainOnly(vec2(across * 47.0, left * 9.0));
+    // White gouts rushing down among them: what the eye follows, so it is by these that the fall looks fast.
+    float gout = grainOnly(vec2(across * 12.0 + 21.0, left * 6.5));
+    grainy = 0.4 * grainy + 0.6 * gout * gout * (3.0 - 2.0 * gout);
+    water *= (0.6 + 0.7 * strands * strands) * (0.85 + 0.3 * grainy);
   }
-  // Hottest over the lip, where the crust tears open, and glowing where it lands.
-  hot += 0.08 * exp(-below * 8.0) + 0.1 * exp(-max(total - below, 0.0) * 6.0);
-  vec3 colour = heatColour(clamp(hot, 0.0, 1.0));
-  colour += dark * lightHere * vec3(0.10, 0.075, 0.065);
-  return colour;
+  // Thinned by its speed, less than this is no more than a wet film on the rock.
+  float none = 0.45 * (1.0 - thin) - 0.2;
+  float out_ = clamp((water - none) / 0.75, 0.0, 1.0);
+  out_ *= 2.0 - out_;
+  what = vec3(out_, clamp(smoothstep(0.0, 0.18, below) * smoothstep(0.0, 0.35, out_) + 0.4 * (1.0 - thin), 0.0, 1.0), grainy);
+  return 1.0 - out_;
 }
 
+// A fall of water. at: how far along its face, and how far under the lip. total: how far it drops in all.
+// view: the way to the eye as the face sees it (across, down, out). foot: 1 where it strikes the pool.
+vec3 waterFall(vec2 at, float total, vec3 view, float seconds, vec3 light, float foot) {
+  at.y = max(at.y, 0.0);
+  float fine = max(length(dFdx(at)), length(dFdy(at)));
+  float sharp = 1.0 - smoothstep(0.02, 0.07, fine);   // how much of the fine detail can still be told this far off
+
+  // Follow the line of sight in from the face until it meets the fall's shape.
+  float deep = WFALL_DEEP * c_fallDepth;
+  vec2 slide = -view.xy / max(view.z, 0.25);
+  slide *= min(1.0, 2.5 / max(length(slide), 0.001));
+  vec3 what;
+  float back = waterBack(at.x, at.y, seconds, false, what);
+  float sunk = 0.0;
+  if (dot(slide, slide) > 0.0001) {
+    float before = 0.0, backBefore = back;
+    sunk = 1.0;
+    for (int i = 1; i <= 8; i++) {
+      float d = float(i) / 8.0;
+      float b = waterBack(at.x + slide.x * d * deep, at.y + slide.y * d * deep, seconds, false, what);
+      if (d >= b) {
+        // Between the last step and this one: where the two cross, taken as straight between.
+        float over = backBefore - before, gone = d - b;
+        sunk = mix(before, d, over / max(over + gone, 0.0001));
+        break;
+      }
+      before = d;
+      backBefore = b;
+    }
+  }
+  vec2 met = at + slide * sunk * deep;
+  met.y = clamp(met.y, 0.0, total);
+  back = waterBack(met.x, met.y, seconds, true, what);
+  // Which way the surface faces there, from how its shape changes a little way on each way (further down
+  // than across: it is drawn out downwards).
+  vec3 spare;
+  vec2 slope = vec2((waterBack(met.x + 0.012, met.y, seconds, true, spare) - back) / 0.012,
+                    (waterBack(met.x, met.y + 0.04, seconds, true, spare) - back) / 0.04) * WFALL_DEEP * (0.35 + 0.65 * sharp);
+  vec3 facing = normalize(vec3(clamp(slope * 2.2, -4.0, 4.0), 1.0));
+  // It rounds over the lip.
+  facing = normalize(facing + vec3(0.0, -1.0, 0.0) * exp(-met.y / 0.022));
+  float towards = max(dot(facing, view), 0.0);
+  // What lights the room comes from above: up the face, and out from it.
+  vec3 sun = normalize(vec3(0.15, -0.8, 0.58));
+  float lightOn = max(dot(facing, sun), 0.0);
+  float shine = max(dot(facing, normalize(sun + view)), 0.0);
+  shine *= shine; shine *= shine; shine *= shine; shine *= shine; shine *= shine;
+  float glance = 1.0 - towards;
+  glance *= glance * glance;
+
+  // White water scatters what light there is, so it shows pale even where the place is dim.
+  float amount = dot(light, vec3(0.3333));
+  vec3 lit = mix(vec3(max(amount * 1.6, 0.18)), light * 1.6, 0.35);
+  float stands = what.x, airy = what.y;
+  // Where it is full of air it is white, brighter where it faces the light and where it stands out. Where
+  // it is not, it is glass: dark, with the room's light glancing off it.
+  vec3 white = vec3(0.85, 0.9, 0.95) * lit * (0.6 + 0.4 * lightOn) * (0.68 + 0.32 * stands) * (0.5 + what.z) + lit * shine * 0.3;
+  vec3 glass = vec3(0.09, 0.16, 0.19) * lit * (0.5 + 0.5 * stands) + lit * (0.45 * glance + 1.3 * shine);
+  vec3 rock = vec3(0.09, 0.115, 0.13) * lit * (0.6 + 0.8 * what.z) + lit * (0.12 * glance + 0.2 * shine);
+  vec3 colour = mix(rock, mix(glass, white, airy), smoothstep(0.0, 0.12, stands));
+  // Glints running down it.
+  float glint = what.z * what.z;
+  colour += lit * glint * glint * what.z * 0.7 * airy * sharp;
+  // Whitest at its foot, where it strikes the pool and is all air.
+  return mix(colour, vec3(0.85, 0.9, 0.95) * lit, foot * 0.6);
+}
+
+// The rock a waterfall has left. With the code half the water is a sheet of its own that falls clear of the
+// rock (FallSheets, hd-fall.frag), and this face behind it is what it fell clear of: dark wet stone, rough and
+// in courses, with a little water still running down it where the fall is thickest, and the room's light
+// glancing off the wet. It shows between the strands of the sheet and past its ends.
+vec3 fallRock(vec2 at, vec3 view, float seconds, vec3 light) {
+  float lump = grainOnly(vec2(at.x * 3.1, at.y * 5.3 + 2.0));
+  float rough = grainOnly(vec2(at.x * 17.0 + 4.0, at.y * 23.0));
+  float course = grainOnly(vec2(at.x * 1.7 + 9.0, at.y * 11.0));
+  vec3 what;
+  waterBack(at.x, at.y, seconds, true, what);
+  float runs = smoothstep(0.82, 1.0, what.x) * what.y;
+  float glance = 1.0 - clamp(view.z, 0.0, 1.0);
+  glance *= glance * glance;
+  vec3 lit = light * 1.3 + 0.02;
+  vec3 rock = vec3(0.075, 0.09, 0.1) * (0.4 + 0.65 * lump + 0.55 * rough * course) * lit;
+  rock += lit * (0.1 * glance + 0.05 * rough * rough);
+  return mix(rock, vec3(0.5, 0.56, 0.6) * lit, runs * 0.45);
+}
+
+// A waterfall as the pool's mirror shows it: the same water at the same places, without the working out of
+// which way it faces. end: how far the place is from the nearest end of the fall that is free. sheet: it is a
+// sheet of its own. The last number is how much of the fall is there.
+vec4 fallLook(float across, float below, float seconds, vec3 light, float foot, float end, bool sheet) {
+  vec3 what;
+  waterBack(across, below, seconds, true, what);
+  float amount = dot(light, vec3(0.3333));
+  vec3 lit = mix(vec3(max(amount * 1.6, 0.18)), light * 1.6, 0.35);
+  vec3 white = vec3(0.85, 0.9, 0.95) * lit * 0.8 * (0.68 + 0.32 * what.x) * (0.5 + what.z);
+  vec3 glass = vec3(0.09, 0.16, 0.19) * lit * (0.5 + 0.5 * what.x) + lit * 0.12;
+  vec3 rock = vec3(0.075, 0.09, 0.1) * lit * (0.6 + 0.8 * what.z);
+  // A sheet parts into strands as it quickens, and its free end draws in (as hd-fall.frag has it).
+  float thin = WFALL_V0 / sqrt(WFALL_V0 * WFALL_V0 + 2.0 * WFALL_G * max(below, 0.0));
+  float cut = sheet ? 0.55 * (1.0 - thin) : 0.0;
+  float stands = clamp((what.x - cut) / (1.0 - cut), 0.0, 1.0);
+  vec3 colour = mix(rock, mix(glass, white, what.y), smoothstep(0.0, 0.12, stands));
+  colour = mix(colour, vec3(0.85, 0.9, 0.95) * lit, foot * 0.6);
+  float there = sheet ? smoothstep(0.0, 0.16, end - (0.012 + 0.1 * (1.0 - thin))) : smoothstep(0.0, 0.08, end);
+  return vec4(colour, there);
+}
+
+// ---- Where a fall lands ----
+// A fall lands along a line, the foot of its face, and what it does to the pool is set out from that line (the
+// code half says where each fall's face is). Water does three things there, as at the foot of any weir. Right
+// at the foot lies a pile of white water, full of air. A little way out the air comes back up: the boil line,
+// where domes of clear water well up one after another, push the foam aside into a ring, spread and fade. Past
+// that the water runs away from the fall, slowing as it goes, and carries the foam with it: a raft of bubbles
+// that opens into a net, then breaks into scraps and is gone. Wave after wave runs out ahead of it.
+
+// Where a place in a pool lies by a fall: how far out from the foot of its face (x), a measure along the foot
+// and on round its ends (y), and the way that leads straight out from it (zw). The ends of the foot are
+// rounded, so what a fall does spreads round its corners.
+vec4 footOf(vec2 place, vec4 fall, vec4 face) {
+  vec2 out_ = fall.xz - face.xy;
+  out_ /= max(length(out_), 0.0001);
+  vec2 side = vec2(-out_.y, out_.x);
+  vec2 rel = place - face.xy;
+  float along = dot(rel, side), off = dot(rel, out_);
+  // (Behind the face is the far side of the tile it falls from: another fall's water, or none.)
+  if (off < -0.02) return vec4(99.0, 0.0, out_);
+  off = max(off, 0.0);
+  float past = max(abs(along) - 0.5, 0.0);
+  float far = length(vec2(past, off));
+  vec2 lead = past > 0.0 ? vec2(sign(along) * past, off) / max(far, 0.0001) : vec2(0.0, 1.0);
+  float round_ = past > 0.0 ? sign(along) * (0.5 + atan(past, max(off, 0.0001)) * 0.45) : along;
+  return vec4(far, round_, side * lead.x + out_ * lead.y);
+}
+
+// Foam is a raft of bubbles. This is how far a place is from the middle of the nearest of them, in a scattered
+// grid of them.
+float bubbleFrom(vec2 at) {
+  vec2 square = floor(at), f = at - square;
+  float nearest = 8.0;
+  for (int k = -1; k <= 1; k++) {
+    for (int j = -1; j <= 1; j++) {
+      vec2 cell = vec2(float(j), float(k));
+      vec2 to = cell + 0.1 + 0.8 * scatter(square + cell) - f;
+      nearest = min(nearest, dot(to, to));
+    }
+  }
+  return sqrt(nearest);
+}
+
+// How much of a place foam covers, where there is so much of it (amount, 0 to 1), and how bright it is there
+// (lump). Plenty is a white sheet. Less, and each bubble opens into a round hole, big ones with small ones
+// between, and leaves a lace of the foam between them; less still, and only scraps are left where three
+// bubbles met.
+float froth(vec2 at, float amount, out float lump) {
+  float big = bubbleFrom(at), small = bubbleFrom(at * 2.9 + 5.3);
+  float hole = 0.98 * (1.0 - amount) - 0.1;
+  float cover = smoothstep(hole - 0.12, hole + 0.04, big) * (0.5 + 0.5 * smoothstep(hole - 0.14, hole + 0.08, small * 1.15));
+  lump = 0.4 + 0.6 * smoothstep(0.1, 0.6, small) * (0.7 + 0.3 * smoothstep(hole, hole + 0.3, big));
+  return cover * smoothstep(0.0, 0.08, amount);
+}
+// What falls of water do to the pool at a place: how much of it is white (the answer), how bright that white is
+// there, from 0 to 1 (lump.x), how pale the water itself is with the air beaten into it (lump.y), and the waves
+// running out from the falls: their slope across and along the level, and their height (wave). much: c_churn.
+// fine: how much of the level one pixel covers.
+float waterLanding(vec3 pos, float much, float fine, out vec2 lump, out vec3 wave) {
+  lump = vec2(0.5, 0.0);
+  wave = vec3(0.0);
+  float seconds = u_time / 62.0;
+  // Each fall near by sends its waves; the foam is worked out once, for the fall that puts most of it here.
+  float most = 0.0, pileOf = 0.0, dOf = 0.0, roundOf = 0.0, forceOf = 1.0, idOf = 0.0;
+  for (int i = 0; i < 8; i++) {
+    if (float(i) < u_FallCount && u_FallAt[i].w < 1.5 && abs(pos.y - u_FallAt[i].y) < 0.3) {
+      vec4 foot = footOf(pos.xz, u_FallAt[i], u_FallFace[i]);
+      float d = foot.x, round_ = foot.y;
+      // A taller fall strikes harder: more foam, further out.
+      float force = clamp(u_FallFace[i].w - u_FallAt[i].y, 0.4, 1.6) * min(much, 1.5);
+      float reach = 1.45 * force;
+      if (d > reach * 1.3) continue;
+      float id = float(i) * 7.3;
+      // It carries its foam further in some places than in others, and those places shift.
+      reach *= 0.75 + 0.5 * (snoise(vec2(round_ * 1.6 + id, seconds * 0.12 - 4.0)) * 0.5 + 0.5);
+      // The pile at the foot: its edge bulges and draws back. Past it there is less and less.
+      float edge = (0.2 + 0.22 * (snoise(vec2(round_ * 2.6 + id, seconds * 0.7)) * 0.5 + 0.5)) * force;
+      float pile = 1.0 - smoothstep(edge * 0.5, edge * 1.25, d);
+      float left = 1.0 - smoothstep(0.0, reach, d);
+      float amount = max(pile, 0.85 * left * sqrt(left));
+      if (amount > most) { most = amount; pileOf = pile; dOf = d; roundOf = round_; forceOf = force; idOf = id; }
+
+      // Waves running out, two trains of them, dying away with distance.
+      float strong = force * smoothstep(0.02, 0.3, d) * exp(-d * 1.2);
+      float a = d * 24.0 - seconds * 11.0 + id, b = d * 39.0 - seconds * 15.0 - id;
+      wave.z += strong * (0.6 * sin(a) + 0.4 * sin(b));
+      wave.xy += foot.zw * strong * (0.6 * cos(a) + 0.65 * cos(b));
+    }
+  }
+  if (most <= 0.0) return 0.0;
+  float amount = most;
+
+  // The boil line: domes of clear water well up, each somewhere new, push the foam aside, spread and fade.
+  float ring = 0.0;
+  if (dOf < 0.95 * forceOf) {
+    // (One to a square of a grid along the foot, small enough to stay inside its square.)
+    vec2 on = vec2(roundOf, dOf);
+    vec2 cell = floor(on / 0.3);
+    vec2 seed = scatter(cell + idOf + 17.0);
+    float turn = seconds / (1.1 + 1.3 * seed.x) + seed.y * 7.0;
+    float count = floor(turn), life = turn - count;
+    vec2 spot = (cell + 0.36 + 0.28 * scatter(cell + count * 3.17 + idOf)) * 0.3;
+    float line = spot.y / max(forceOf, 0.01);
+    float here = smoothstep(0.1, 0.25, line) * (1.0 - smoothstep(0.5, 0.75, line));
+    if (here > 0.0) {
+      float r = length(on - spot);
+      float size = (0.02 + 0.085 * sqrt(life)) * (0.7 + 0.3 * seed.x);
+      float fade = (1.0 - life) * smoothstep(0.0, 0.1, life) * here;
+      float rim = (r - size) / 0.018;
+      amount *= 1.0 - 0.85 * fade * (1.0 - smoothstep(size * 0.6, size, r));
+      ring = fade * exp(-rim * rim);
+    }
+  }
+  // The foam, carried out from the fall, slower the further it has gone, and drawn out along its way.
+  float white = 0.0, bright = 0.5;
+  if (amount > 0.0) {
+    // (Too far off to tell the bubbles apart, as much white spread evenly, and nothing worked out.)
+    float far = smoothstep(0.03, 0.09, fine);
+    if (far < 1.0) {
+      float run = dOf * (1.0 + 0.2 * dOf) - seconds * 0.4;
+      vec2 at = vec2(roundOf * 7.5 + idOf, run * 4.4);
+      at += 0.4 * vec2(snoise(at * 0.3 + 3.0), snoise(at * 0.3 - 7.0));
+      white = froth(at, amount, bright);
+    }
+    white = mix(white, amount * amount, far);
+  }
+  white = max(white, ring * 0.9);
+  lump = vec2(mix(bright, 0.75 + 0.25 * bright, max(pileOf, ring)), 0.55 * amount * amount);
+  return white;
+}
+// Where a fall of lava lands in a pool. Lava is thick, so it neither splashes nor foams: the sheet that comes
+// down folds as it lands, back and forth, and each fold is carried out across the pool as a rope lying along
+// the foot, bowed where the middle runs ahead of the ends. The ropes crowd together as the lava slows, and
+// cool as they go: white-hot at the foot, then yellow, then a skin darkening on the back of every rope with
+// the glow left in the thin seams between them, until the crust takes over. Just out from the foot the
+// lava the fall drives under wells back up in a bright swell, and it all brightens and dims as the fall
+// comes down in surges. rgb: its colour; a: how much of it shows over the crust. stirred: how much the
+// landing breaks up the crust round it, for a tile or so. fine: how much of the level one pixel covers.
+vec4 lavaLanding(vec3 pos, float seconds, float fine, out float stirred) {
+  stirred = 0.0;
+  vec4 best = vec4(0.0);
+  float sharp = 1.0 - smoothstep(0.03, 0.1, fine);
+  for (int i = 0; i < 8; i++) {
+    if (float(i) < u_FallCount && u_FallAt[i].w > 1.5 && abs(pos.y - u_FallAt[i].y) < 0.3) {
+      vec4 foot = footOf(pos.xz, u_FallAt[i], u_FallFace[i]);
+      float d = foot.x, round_ = foot.y;
+      // A taller fall drives in harder.
+      float force = clamp(u_FallFace[i].w - u_FallAt[i].y, 0.5, 1.4);
+      float reach = 0.95 * force;
+      if (d > reach * 1.7) continue;
+      float id = float(i) * 7.3;
+      stirred = max(stirred, 1.0 - smoothstep(0.0, reach * 1.7, d));
+      float ragged = snoise(vec2(round_ * 2.3 + id, seconds * 0.08)) * 0.5 + 0.5;
+      float shown = 1.0 - smoothstep(0.5 * reach, (0.8 + 0.4 * ragged) * reach, d);
+      if (shown <= 0.0) continue;
+
+      // How far the lava here has come from the foot, as the folds count it: it slows as it spreads, so they
+      // crowd together, and the middle runs ahead of the ends, so they bow.
+      float gone = d * (1.0 + 0.8 * d) + 0.3 * round_ * round_;
+      gone += (grain(vec2(round_ * 3.0 + id, gone * 2.0 - seconds * 0.2)).z - 0.5) * 0.22;
+      float phase = (gone - seconds * 0.1) * 5.0;
+      float which = floor(phase), fold = phase - which;
+      // Each fold is a rope: a broad rounded back, and a thin seam where it lies against the next. Some are
+      // thick, some slight, and each changes along its length.
+      float back = smoothstep(0.06, 0.45, sin(3.14159 * fold));
+      float thick = 0.4 + 0.6 * grain(vec2(round_ * 2.6 + which * 7.1 + id, which * 3.3)).z;
+      float cool = smoothstep(0.0, reach, d);
+      float heat = 1.06 - 0.34 * cool;
+      heat -= back * thick * (0.05 + 0.6 * cool) * sharp;
+      // (Lit a little from one side, so the ropes stand up.)
+      heat += 0.06 * cos(3.14159 * fold) * back * thick * cool * sharp;
+      // The swell, and the surges.
+      float out_ = (d - 0.14 * force) / (0.08 * force);
+      heat += 0.1 * exp(-out_ * out_) + 0.045 * sin(seconds * 1.7 + round_ * 4.0 + id) * (1.0 - cool);
+      if (shown > best.a) best = vec4(heatColour(heat), shown);
+    }
+  }
+  return best;
+}
 void main() {
   // The game draws falls (the face below a raised pool, where it spills down) in a pass of their own,
   // flowing. A fall stands upright, so its place is taken across it and down it.
@@ -982,6 +1976,14 @@ void main() {
       }
     }
     churn = min(churn, 1.0) * c_churn;
+  }
+  // And it foams, and waves run out from the foot of the fall (see "Where a fall lands", above).
+  float foam = 0.0;
+  vec2 foamLump = vec2(0.5, 0.0);
+  vec3 landWave = vec3(0.0);
+  if (!falling && c_churn > 0.0 && u_FallCount > 0.0) {
+    foam = waterLanding(v_position.xyz, c_churn, length(dFdx(v_position.xz)) + length(dFdy(v_position.xz)), foamLump, landWave);
+    landWave *= c_churn;
   }
 
   // Rings spreading from where things went into or moved through the water: a few crests that run
@@ -1008,6 +2010,8 @@ void main() {
     rings *= c_rings * 3.0;
     ringSlope *= c_rings * 3.0;
   }
+  rings += landWave.z * 0.9;
+  ringSlope += landWave.xy * 0.9;
 
   // Two sets of ripples moving across each other, the first carried along by flowing water.
   float slow = snoise(place * 1.8 + vec2(u_time * 0.0015, u_time * 0.003 + flow * 1.2 + v_position.y * 0.6));
@@ -1049,20 +2053,23 @@ void main() {
         foot = max(foot, exp(-max(off.y, 0.0) * 5.0) * (1.0 - smoothstep(0.6, 0.9, length(off.xz))));
       }
     }
-    vec3 sheet = whiteWater(place, v_color.rgb, foot);
+    vec3 sheet;
+    if (c_fallDepth > 0.0) {
+      vec2 onFace;
+      float drop, marks;
+      vec3 view = onFall(onFace, drop, marks);
+      // A fall that is a sheet of its own has left this face: it is the wet rock behind.
+      sheet = u_fallSheets > 0.5 && marks > 3.5 ? fallRock(onFace, view, fallClock(), v_color.rgb)
+            : waterFall(onFace, drop, view, fallClock(), v_color.rgb, foot);
+    } else {
+      sheet = whiteWater(place, v_color.rgb, foot);
+    }
     // Slime and blood fall in their own colour, not white.
     float thick = v_liquid > 0.5 ? c_ooze : 0.0;
     sheet = mix(sheet, sheet * body * 1.8, thick);
     colour = mix(colour, sheet, c_falls);
   }
 
-  // Foam where a fall churns the pool, broken up and drifting.
-  if (churn > 0.0 && isLava < 0.5) {
-    float stir = u_time * 0.02;
-    float froth = snoise(place * 5.0 + vec2(stir * 0.4, -stir * 0.3)) * 0.6 + snoise(place * 11.0 - stir * 0.7) * 0.4;
-    float foam = smoothstep(0.2, 0.7, froth * 0.5 + 0.25 + churn * 0.35) * churn;
-    colour = mix(colour, vec3(0.8, 0.86, 0.92) * max(v_color.rgb, vec3(0.15)), foam * 0.8);
-  }
 
   // Slime and blood: water.vert says which they are, from their colour. Slime is thick, green and lit
   // from within, as Doom's nukage is: it swells and dims slowly in patches, and bubbles well up through
@@ -1090,52 +2097,37 @@ void main() {
     colour = mix(colour, dark + shine * vec3(0.9, 0.35, 0.3), blood);
   }
 
-  // Lava: water.vert says which tiles are lava. It is drawn as a thick, glowing liquid. How hot each
-  // part is comes from swirling noise, carried along by a slow current that turns over the pool, and
-  // down the channel where lava flows. The hottest parts glow yellow, cooler ones orange and red, and
-  // where it has cooled most a dark skin forms, wrinkled into ropes by the pull of the current and lit
-  // at its torn edges by the liquid under it. It gives its own light, so the level's isn't applied.
+  // Lava: water.vert says which tiles are lava. It is drawn as plates of dark crust afloat on glowing
+  // liquid (see Lava, above). It gives its own light; the level's only lights its crust.
   float molten = isLava * c_lava;
   if (molten > 0.0) {
     float seconds = u_time / 62.0;   // the game hands water and lava its clock 62 times over
     vec3 lightHere = max(v_color.rgb, vec3(0.15));
     vec3 lava;
     if (falling) {
-      // Which fall this is, from the code half: how far under its lip this point is, and how far it falls.
-      float below = 0.0, total = 1.0;
-      bool known = false;
-      for (int i = 0; i < 8; i++) {
-        if (float(i) < u_FallCount && !known) {
-          vec4 face = u_FallFace[i];
-          bool alongX = face.z > 0.5;
-          float off = alongX ? abs(v_position.x - face.x) : abs(v_position.z - face.y);
-          float aside = alongX ? abs(v_position.z - face.y) : abs(v_position.x - face.x);
-          if (off < 0.3 && aside < 0.6 && v_position.y < face.w + 0.5 && v_position.y > u_FallAt[i].y - 0.5) {
-            below = max(face.w - v_position.y, 0.0);
-            total = max(face.w - u_FallAt[i].y, 0.1);
-            known = true;
-          }
-        }
-      }
-      // Without it, the fall is taken to start at the tile line above.
-      if (!known) below = fract(-v_position.y);
-      lava = lavaFall(place.x, below, total, seconds * c_lavaFlow, lightHere);
+      // Where on its face this is, and the way to the eye from there (see onFall).
+      vec2 onFace;
+      float drop;
+      float marks;
+      vec3 view = onFall(onFace, drop, marks);
+      lava = lavaFall(onFace, drop, view, seconds * c_lavaFlow, lightHere);
     } else {
-      lava = lavaPool(place, seconds * c_lavaFlow, churn, lightHere);
+      // Where a fall lands in it, it folds into ropes that are carried out across the pool, and the crust
+      // round them is broken up (see "Where a fall lands").
+      float landed = 0.0;
+      vec4 landing = vec4(0.0);
+      if (c_churn > 0.0 && u_FallCount > 0.0) {
+        landing = lavaLanding(v_position.xyz, seconds * c_lavaFlow, length(dFdx(v_position.xz)) + length(dFdy(v_position.xz)), landed);
+      }
+      lava = lavaPool(place, seconds * c_lavaFlow, churn + 0.25 * landed * landed * c_churn, lightHere);
+      lava = mix(lava, landing.rgb, landing.a * min(c_churn, 1.0));
     }
-    // Bubbles, here and there in pools: each swells slowly, then bursts and shows the hot liquid under it.
-    if (!falling && c_bubbles > 0.0) {
-      float beat = u_time * 0.02;
-      vec3 spot = plates(place * 2.2 - vec2(0.031, 0.019) * seconds * 1.5 + 17.0, 0.0);
-      float life = fract(beat * 0.11 + spot.z * 7.0);
-      float some = step(spot.z, 0.12 * c_bubbles);
-      float size = 0.06 + 0.2 * life;
-      float inside = 1.0 - smoothstep(size - 0.05, size, spot.x);
-      float bursting = smoothstep(0.88, 0.95, life) * (1.0 - smoothstep(0.95, 1.0, life));
-      lava = mix(lava, heatColour(0.55 + 0.2 * life + 0.4 * bursting), some * inside * (0.35 + 0.65 * bursting));
-    }
-    // The glowing liquid is brighter than full where the picture can keep it; the dark crust is not.
-    lava *= 1.0 + (c_hdrBright - 1.0) * u_hdr * smoothstep(0.3, 0.8, dot(lava, vec3(0.299, 0.587, 0.114)));
+    // The glowing liquid is brighter than full where the picture can keep it; the dark crust is not. Only the
+    // hottest of it, yellow and whiter. The rest is drawn a little darker than without: the HD filter adds the
+    // glow of every bright thing on top, and from a whole fall or a wide rift at full brightness that glow
+    // washed the picture out to one pale sheet and turned the dark crust on it red.
+    float hottest = smoothstep(0.7, 1.0, dot(lava, vec3(0.299, 0.587, 0.114)));
+    lava *= 1.0 + u_hdr * ((c_hdrBright - 1.0) * hottest - 0.24 * (1.0 - hottest));
     colour = mix(colour, lava, min(molten, 1.0));
   }
 
@@ -1182,9 +2174,11 @@ void main() {
     vec4 mirror = c_mirror > 0.0 ? mirrored(here + level * 0.02, reflect(look, facing)) : vec4(0.0);
     mirror.rgb = mix(mirror.rgb, mirror.rgb * mix(vec3(1.0), body * 2.0, 0.6), max(slime, blood));
     // Falls are drawn after the water, so they aren't in its copy of the room: each is looked for here.
+    float white = 0.0;
     if (c_mirror > 0.0 && c_falls > 0.0 && u_FallCount > 0.0) {
       vec4 fall = fallMirrored(here + level * 0.02, reflect(look, facing), mirror.a > 0.0 ? mirrorReach : 1000.0);
       mirror = vec4(mix(mirror.rgb, fall.rgb, fall.a), max(mirror.a, fall.a));
+      white = fall.a;
     }
     // What the player holds is drawn after the water too, and the water shows the underside of it.
     if (c_mirror > 0.0 && u_heldOn.x > 0.5 && abs(v_position.y - u_heldOn.y) < 0.05) {
@@ -1195,7 +2189,8 @@ void main() {
     }
     // A third more than glance: the HD filter used to mirror the room in the water a second time, as in a wet
     // floor, and water that stopped at its own reflection looked dull beside what it had been.
-    float mirroring = min(glance * 1.35, 1.0) * mirror.a * c_mirror * (1.0 - solid);
+    // White water is by far the brightest thing about in a dim place, and shows in the pool when little else does.
+    float mirroring = min(glance * (1.35 + 1.0 * white), 1.0) * mirror.a * c_mirror * (1.0 - solid);
 
     // Set past 1 (c_mirror can be), the reflection is brighter, but takes no more from the water than all there is.
     colour = (under + shine) * (1.0 - min(mirroring, 1.0)) + mirror.rgb * mirroring;
@@ -1238,6 +2233,18 @@ void main() {
       gl_FragColor = vec4(colour, 1.0);
       return;
     }
+  }
+
+  // Foam where a fall lands. It is white with the air in it, so it shows pale even where the place is dim, and
+  // it hides the water under it and whatever that mirrors. Slime and blood foam in their own colour.
+  if (foam + foamLump.y > 0.0 && isLava < 0.5) {
+    float amount = dot(v_color.rgb, vec3(0.3333));
+    vec3 lit = mix(vec3(max(amount * 1.6, 0.18)), v_color.rgb * 1.6, 0.35);
+    vec3 white = vec3(0.85, 0.9, 0.95) * lit;
+    white = mix(white, white * body * 1.8, v_liquid > 0.5 ? c_ooze : 0.0);
+    // The water under it is pale too, near the foot, with the air beaten into it.
+    colour = mix(colour, white * 0.5, foamLump.y);
+    colour = mix(colour, white * (0.62 + 0.38 * foamLump.x), foam);
   }
 
   gl_FragColor = mix(u_FogColor, vec4(colour, surface.a), v_fogFactor);

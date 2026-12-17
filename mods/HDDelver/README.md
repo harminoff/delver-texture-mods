@@ -150,20 +150,33 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   needs no code). The light round each torch wavers with its flame, each torch in its own time; only the light
   the mod adds wavers, over the level's steady baked light. Sparks rise from flames, fires and lava and fade.
   Lava lies still and flush with the floor (the game lifts and rolls it like water); see Lava, below.
-- **Lava.** Pools and channels are crusted over: plates of cooled rock, near black, with the liquid glowing
-  in the seams between them. The plates drift slowly, all together, and never turn; their edges are ragged,
-  the seams open wide where plates pull apart and close where they press together, the crust glows faintly
-  where it thins towards a seam, and fine hairline cracks run through it. Heat sets the colour as it does for
-  hot iron, from dark red through orange and yellow to nearly white, and the brightness climbs steeply with
-  it, so the crust stays dark and only the liquid glows. Now and then a bubble swells and bursts. With the
+- **Lava.** Pools and channels are crusted over: thick plates of cooled grey rock afloat on the glowing
+  liquid. The crust has a shape, as the walls have from their depth maps. Each plate is a slab that stands to
+  its own height and is tipped its own way, lumpy on top, with steep broken sides that go down to the liquid
+  and glow at the foot; where two plates press together their edges are pushed up, here and there, into a
+  lip, and the crack between them is only a shallow groove. The line of sight is followed down to that shape,
+  so a plate that stands high hides the gap behind it and the foot of the next plate, and the whole crust
+  shifts within itself as you move (`c_lavaDepth`; it needs the code half, which says where the eye is; 0
+  lays it flat, still shaded). The plates drift slowly, all together, and never turn, and the cracks between
+  them run straight a little way and then kink, as cracks in rock do. Where the lava runs hot the plates pull
+  apart into wide rifts of
+  liquid: nearly white along the middle, where it wells up, and cooling to orange and red towards the plates
+  under a thin skin that tears. Where it runs cool they press together and only a hairline glows
+  (`c_lavaHeat`: more opens the rifts, less crusts it over). Each plate is rock: rough and pitted, cracked in
+  patches into smaller pieces, some wrinkled into ropes, shaded by which way each part of it faces, lit by
+  the room with a dull silver sheen and, along its edges, by the liquid beside it (`c_lavaRelief`; 0 leaves
+  them flat).
+  Heat sets the colour as a camera sees it, from black through dull red, orange and yellow to nearly white,
+  and the brightness climbs steeply with it, so the crust stays dark and only the liquid glows. Now and then
+  liquid wells up under the crust, tears it open, swells into a bubble and bursts; a ring runs out from it
+  and the hole skins over and crusts up again (`c_bubbles`). With the
   code half the lava follows the level: it maps the lava round you tile by tile, finds each lip it spills
   over and how far every tile is from one, and the crust is carried along the run towards its lip, quicker
   and torn wider as it nears the edge (only how far along it is moves, so it is never set back, however
   the run turns). Where a fall lands the crust breaks up and runs hottest, and it cools and closes over
   again the further it spreads from there. Lava that flows to no lip creeps slowly as before. Across a run
   the crust is drawn by where it lies across the level, once for runs along each axis and blended where a
-  run turns, so it never shears at a bend. The plates stand in relief, domed and rough, shaded by the
-  light and catching a dull sheen on their tops (`c_lavaRelief`; 0 leaves them flat).
+  run turns, so it never shears at a bend.
 - **Solid plants.** Grass, weeds and hanging plants (the game's Foliage: one flat picture turned to the
   eye) near you are two layers of their picture crossed at right angles, each solid pixel a little block,
   so a tuft is the same from every side and stands where it grows as you go round it. Each is turned its
@@ -207,13 +220,29 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   A beam bursts where it hits and dims away after. Their light and
   halo stay the game's. Nothing of it is saved with a game (`c_projectiles`, needs the
   code half; 0 leaves them flat).
-- **Lava falls** pour. Each part of the fall is carried straight down at the speed it has reached, a slow
-  pour over the lip that quickens as it falls (worked out from how long each part has been falling, so it
-  never has to be set back), which draws it out into long hot ropes with cooler, darker sheet between them
-  and the odd piece of crust carried down. Over the lip the pool's crust pours with it, plates that tear
-  apart as the lava quickens until only the ropes are left. It only sways from side to side. With the code half each fall
-  knows its lip and where it lands; without it, it is taken to start at the tile above. None of the lava
-  needs code otherwise (`c_lava`, `c_lavaScale`, `c_lavaFlow` for how fast it pours and drifts, `c_bubbles`).
+- **Lava falls** pour, and have a shape. The game draws a fall on a flat face, so it is given a shape as
+  the walls are from their depth maps: every point of it stands some way back from the face, the line of
+  sight is followed in until it meets that shape, and what it meets is shaded by which way it faces. The
+  lava comes over a rounded lip, runs down in round ropes with creases between them, which slide past one
+  another as you move, and piles up where it plunges into the pool (`c_lavaDepth` for how far it stands
+  out, 0 lays it flat; `c_lavaRelief` for the shading). Each part of the fall is carried straight down at
+  the speed it has reached, a slow pour over the lip that quickens as it falls and settles to a steady
+  speed after a tile or two, held back by the rock (worked out from how long each part has been falling, so
+  it never has to be set back). As it quickens the sheet thins, and lower
+  down a tall fall parts into tongues with the dark rock it runs down showing between them, lit by the lava
+  beside it. The liquid is yellow along the top of a rope and orange down its sides. In the air a skin
+  forms on it, dark red, first in the creases, and wrinkles and tears in bows across each rope (its middle
+  runs ahead of its sides), with the hot liquid bright in the tears. Rock can't be drawn out: over the lip
+  each plate of the pool's crust breaks into scraps where it stood, and every scrap keeps its shape as it
+  falls, standing a little proud of the liquid so that its glowing side shows, turning a little and
+  melting slowly, the scraps drawing apart as they quicken. Further down a tall fall the skin sets into a
+  crust of its own, dark plates riding down with hot gaps between them. With the code half each fall knows its lip and
+  where it lands, and where the eye is gives the shape its depth; without it, the fall is taken to start
+  at the tile above and is shaded but flat. None of the lava needs code otherwise (`c_lava`, `c_lavaScale`,
+  `c_lavaHeat`, `c_lavaFlow` for how fast it pours and drifts, `c_bubbles`). With the HD filter keeping
+  light brighter than full (`c_hdr`), only the hottest lava, yellow and whiter, is drawn brighter than full
+  and the rest a little darker than without: the filter adds the glow of every bright thing on top, and a
+  whole fall at full brightness washed out to one pale sheet and turned its dark crust red.
   The research behind it is in `docs/research/lava-research.md`.
 - **Slime and blood.** A liquid's kind comes from its texture's colour: green well above red and blue is slime,
   red with hardly any green is blood (lava's green is about half its red). Slime is lit from within, swells and
@@ -227,10 +256,23 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
 - **Waterfalls and lava falls.** Where a pool stands higher than the floor beside it, the game draws water or
   lava spilling down the face between. Falling water is now a rushing sheet of fine white streaks, thinner
   and darker between them, glinting, and whitest at its foot; it shows pale even in a dim place, as white
-  water does (`c_falls`, no code needed). Lava falls are the lava described above, drawn out into long
-  tongues as they fall. With the code half, the pool under a fall foams and heaves (`c_churn`), lava under a
-  lava fall glows hotter, and spray is thrown up with a little mist hanging over the place (`c_spray`, part
-  of the HD filter). The pool mirrors the fall above it: the game draws falls after pools, so the pool's copy
+  water does (`c_falls`, no code needed). It has a shape too, as the lava fall has (`c_fallDepth`): the water comes
+  over the lip as one smooth sheet, thins as it quickens and parts into strands that stand out from the dark wet
+  rock behind them, each surge of it drawn out longer the further it has fallen, and 0 leaves
+  it the flat sheet. With the code half the water is a real sheet of its own: it bends over the lip and falls
+  clear of the rock in a curve, goes round outer corners, frays at its free ends, and the pool mirrors it
+  (`FallSheets.java`, drawn by `hd-fall.vert` and `hd-fall.frag`); `c_fallSpeed` is how fast it all rushes down (slime
+  and blood keep their flat faces). Only a thin broken line of foam
+  lies along the lip now, where a band of it lay across the top of the fall like a lid. Lava falls are the lava described above, drawn out into long
+  ropes with scraps of its crust carried down them. With the code half, a fall stirs the pool it lands in (`c_churn`), all along
+  the foot of its face. Water piles up white there, wells back up a little way out in boils that push the foam
+  aside, and carries the foam out across the pool as a raft of bubbles that opens into a lace, breaks into
+  scraps and is gone, with wave after wave running out ahead of it. Lava is too thick to splash or foam: the
+  sheet folds as it lands, and each fold is carried out as a glowing rope lying along the foot, white-hot
+  there, its back darkening as it goes until the crust takes over, broken small at first. Over the place
+  (`c_spray`, part of the HD filter) a ragged crown of splash stands along the foot of a waterfall and hides
+  the line where it meets the pool, with mist round it and drops flung out in arcs; where a fall of lava
+  lands it is gobs of the lava itself, glowing, thrown up and out and falling back. The pool mirrors the fall above it: the game draws falls after pools, so the pool's copy
   of the room has no falls in it, and the code half tells the water where each nearby fall is instead, and how well
   it is lit.
 - **Soft edges to water.** Where water meets the floor and walls the game draws a strip of pixel art pushed
@@ -238,7 +280,7 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   the shore instead, smooth at the screen's own resolution, rising and falling slowly with a fainter line of
   the last wave running back (`c_shore` in `water-edges.frag`; 0 is the game's edge). Where a bank turns away from the
   water the foam narrows to nothing, where the game's strip ends square. Lava has no foam:
-  where it meets rock it is chilled into a rim of dark crust, with a thin line glowing along its inner edge
+  where it meets rock it is chilled into a rim of crust, the same grey rock as its plates, with a thin line glowing along its inner edge
   where the liquid begins, and the edges of its falls are left to the fall (`c_lavaRim`; 0 gives lava the
   water's foam).
 - **Torchlight on water.** With the code half, a carried torch, a fireball and other moving lights glint on
@@ -491,7 +533,7 @@ F8 switches Delver HD back.
 For checking effects without playing, the code half can put a purpose-made room behind the menus: pillars, a
 pool, a ledge, a low beam, lava, three torches and a blue lamp. Start the game from its folder with
 `HDDELVER_ROOM=1` set, and `HDDELVER_VIEW` set to `hall`, `torch`, `pool`, `pillar`, `ledge`, `lamp`, `figures`, `backlit`, `lava`, `fire`, `waterfall`, `lavafall`, `ice`, `waterlight` or `all` (or six
-numbers: the eye's x, y and height, then the same for where it looks). `HDDELVER_FOG=r,g,b` gives the room a place's fog. `HDDELVER_SHOT=<folder>` saves five
+numbers: the eye's x, y and height, then the same for where it looks). `HDDELVER_FOG=r,g,b` gives the room a place's fog. `HDDELVER_NOBEAMS=1` leaves out the two beams that cross in front of the waterfall. `HDDELVER_SHOT=<folder>` saves five
 pictures there and closes the game; `HDDELVER_DEBUG=ao|shadow|haze|wet|bounce|mist|dust|focus` shows one effect alone. The room is
 described at the top of `src/hddelver/TestRoom.java`. None of this does anything in normal play.
 
@@ -520,7 +562,8 @@ Every strength is a named number at the top of its file:
 | `shaders/sprite-fullbrite.frag` | `c_flames`, `c_hdrBright` (also in `main.frag`, `main-transparent.frag`, `water.frag` and `post_filter_hd.frag`; keep them the same) |
 | `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |
 | `shaders/sprite.frag` | `c_side`, `c_rim`, `c_round`, `c_soft` (need the code half); `c_backlight`, `c_cel`, `c_paper`, `c_standee`, `c_pop`, `c_halftone` (enemies only, need the code half, which also hands them, `c_side` and `c_rim` to solid monsters); `c_spriteSmooth`, `c_highlights`, `c_spread`, `c_mapShade`; `c_lightColour`, `c_lightContrast` (keep them the same as in main.frag) |
-| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_ooze`, `c_lava`, `c_lavaScale`, `c_lavaFlow`, `c_lavaRelief`, `c_bubbles`, `c_falls`; with the code half `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_fireMirror`, `c_torchFlames` (keep it the same as in `post_filter_hd.frag`), `c_offScreen`, `c_mapMirror`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
+| `shaders/water.frag` | `c_ripple`, `c_depth`, `c_glint`, `c_graze`, `c_ooze`, `c_lava`, `c_lavaScale`, `c_lavaHeat`, `c_lavaFlow`, `c_lavaRelief`, `c_bubbles`, `c_falls`, `c_fallDepth`, `c_fallSpeed` (also in `hd-fall.frag`; keep them the same); with the code half `c_lavaDepth`, `c_rings`, `c_churn`, `c_torchGlint`, `c_mirror`, `c_fireMirror`, `c_torchFlames` (keep it the same as in `post_filter_hd.frag`), `c_offScreen`, `c_mapMirror`, `c_waves`, `c_bed`, `c_bedLight`, `c_bedDark` |
+| `shaders/hd-fall.frag` | `c_fallSpeed` (also in `water.frag`; keep them the same) |
 
 After a change, run `tools\check-shaders.ps1` from the repo: a shader with a mistake in it makes the game draw
 plain magenta, and the check finds the mistake first.

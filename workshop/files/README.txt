@@ -3,13 +3,13 @@ Delver HD
 
 Light, shadow, water, lava and solid things for Delver, made with shaders and a little code.
 
-WHAT'S NEW (December 13, 2026)
+WHAT'S NEW (December 17, 2026)
 
-- Every setting can be changed in the game: the Delver HD button in the main menu or the pause menu, or
-  Tab while you play. Tab again goes back to play, so you can change something, look, and change it again.
-- Presets (the app's configs) there too: choose, save, delete, copy to share and paste. Reset all puts
-  every setting back as the mod comes.
-- The textures (Delver's own or a converted pack) can be chosen in the game, and change at once.
+- Lava has a crust with thickness: slabs of rock afloat on glowing liquid, drifting, cracking and tearing
+  open. Its falls pour in ropes with scraps of crust in them, and fold where they land.
+- Waterfalls bend over the lip, fall clear of the rock and part into strands, with foam carried out across
+  the pool below.
+- New settings: Heat of lava, Thickness of lava's crust, Depth of waterfalls and Speed of waterfalls.
 
 The full list is in CHANGELOG.txt.
 

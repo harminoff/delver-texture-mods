@@ -90,3 +90,97 @@ Gaps remain. The Portal 2 PDF text and Neyret's 2003 advected-textures parameter
 The research reframes the problem. "Swirling" is not a tuning issue with the current fBm. It is the signature of the technique itself, which uses rotation, a warp with no net transport, and a periodic reset on an emissive surface. Lava needs the opposite of water's isotropic distortion: rigid things (plates) carried by transport, with light coming only from where they tear apart. The same principle covers the fall. If the crust function is evaluated in a flow coordinate whose speed grows with depth, "pouring over the lip" and "stretching as it falls" fall out of the maths rather than being painted on, and the hotter fall is just the crust tearing faster.
 
 One implication matters beyond lava. The kinematic remap and the 1D flow coordinate give Delver HD a reset-free way to animate any fall, water included. The baked flow texture is also the natural place to put future per-tile data such as heat, crust age and landing zones, so the single 16 KB texture is worth building even before the pool rewrite. The one open engineering risk is shear at channel bends. It should be prototyped early on a level with a turning lava channel before the plate layer is committed to pure translation.
+
+## What was built on this (December 2026)
+
+The second pass on the shader kept the plan above (plates and seams, rigid drift, a fall that only moves down, one flow coordinate) and added what the pictures showed was still missing.
+
+- **The crust has thickness, with no stepping through a height field.** The true edge distance and the way that leads straight from the edge describe a gap as a trench: flat floor, upright walls. Where the line of sight meets the far wall or the floor follows from those two numbers and how wide the gap stands, so the liquid sits below the plates and slides behind their edges as the eye moves, for a few multiplications. (Since replaced: see "The crust, the same way" below.)
+- **Cracks kink.** Warping the pattern by noise that runs straight between the corners of a grid (not smoothed) makes cracks run in short straight bits. Smooth noise made them wind like rivers, which read as paint.
+- **Heat decides the width of a gap, and the liquid in a gap has an age.** Nearly white along the middle, where it wells up, then a skin that thickens and tears towards the plates. A wide rift that is one flat yellow reads as a sticker.
+- **Colour as a camera sees it.** Each channel fills as `1 - exp(-light * k)`, red first, then green, then blue, with the light climbing steeply with heat (between its cube and its fourth power). So it runs smoothly from black through red, orange and yellow to nearly white, and the crust stays dark.
+- **Scraps on a fall are followed one by one.** Stretching the pool's pattern down the fall drew every plate out into a long tooth. Now each scrap is given the moment it left the lip, and where it has got to since follows from that, so scraps keep their shape and only draw apart. Whether there was crust at the lip there and then is told from the pool's own pattern, so a plate goes over the lip where it stood.
+- **The map is read tile by tile.** Letting the card blend the flow map between tiles squeezed the pattern into a band at each lip and smeared it at the head of each run. The shader now reads the four tiles round a place itself, drops those that are not lava or belong to another pool, and lets each say how far the place is from the lip.
+
+Measured on the development machine in a 2752 by 1152 window: with lava filling most of the view, 147 frames a second against 160 before (about half a millisecond a frame more); in the test room's `lavafall` view, 187 against 198.
+
+### The fall, a third time: a shape, not a picture
+
+The fall above still read as a wall with a lava picture on it: the pattern filled a flat face edge to edge, nothing stood out from it or hid anything behind it, and the net of bright lines on it had the shape cracked stone has, not the shape a flow has.
+
+- **The walls' depth technique, with a shape that is worked out, not read from a map.** Every point of the fall stands some way back from its face: nothing at the top of a rope, the whole depth at the rock behind, more round the lip. The line of sight is stepped in from the face (nine steps, then where it crossed, taken as straight between the last two) and the surface it meets is shaded by which way it faces. The shape is a few noises in "when it left the lip", so all of it moves at the fall's own speed.
+- **Ropes show they are round by their light, not by shadow.** Lava gives its own light, so there is no shading as on a wall. What tells a rope is round: yellow along its top, where it is thick, orange down its sides and dark red in the crease, and duller still where it is seen edge on.
+- **A flow's marks run with the flow or bow across it.** The skin's streaks are stretched down the fall; its wrinkles and tears follow bows, because the middle of a rope runs ahead of its sides. Anything shaped the same in every direction (the polygon net) reads as stone.
+- **Scraps stand proud.** The line of sight meets a scrap's top a little before it would meet the liquid, so past the edge of its top its glowing side shows.
+- **The landing.** A welling mound where it plunges in, and gobs of lava thrown up by the HD filter where water has its spray.
+
+Tricks seen in games that this leaves out, because the game gives a fall only a flat face: a real curved mesh over the lip with the stream narrower than the ledge, layers of sheets at different depths, soft-edged cards of smoke and heat at the foot, a flickering light of its own.
+
+**Judge lava with the HD filter on.** The first two passes were tuned in a test copy whose options had no filter chosen, so nothing of the filter ran. With it, every bright thing glows, and lava bright all over glowed so much that a whole fall washed out to pale yellow and the dark scraps on it went red. Now only the hottest lava (yellow and whiter) is drawn brighter than full, the rest about a quarter darker when the filter keeps light brighter than full, and the body of a fall is cooler, so that most of it is below what glows.
+
+Measured with the filter on, the fall filling much of a 2752 by 1152 window (drawn at 4096 by 2048): 6.1 to 6.4 ms for the world on the graphics card against 5.7 before any of this, and 6.0 against 5.4 face on.
+
+### The crust, the same way
+
+The pools' crust had depth only in its gaps, worked out for one upright wall. The tops of the plates were flat, so from a standing height it still read as dark tiles with bright lines between them. It is now given a shape and stepped through, as the walls and the fall are.
+
+- **The shape.** Each plate is a slab with its own height and its own tilt, lumpy on top, with a steep broken side that rounds over into the top. Where two plates press together their edges are pushed up into a lip in places. The line of sight comes in at the height of the tallest plate and is stepped down (three to eight steps, by how far across it goes) until it is under the crust.
+- **Finding the plates once.** Telling plates apart is the dear part (a scatter of cells, 34 of them looked at). So the four plates that matter are found once, half way down the line of sight: the one there and the three whose borders with it are nearest. Every step tells the plates apart from those four alone, which is a few multiplications. The line of sight is never followed further across than half a plate (it is held to that, and a crust of smaller plates is made as much thinner), so four are enough.
+- **The steps use a lighter shape.** The small lumps and the ropes are too slight to hide anything, so the steps leave them out and only the last look, which shades the plate, has them.
+- **A hairline is a shallow groove.** With every gap as deep as the crust, a crack between two pressed plates is hidden by the nearer plate from any standing height, and the crust went dark a few tiles off: the bright lines are what says lava. So the liquid stands high in a narrow crack, and only a wide rift goes the whole depth.
+- **Heat by height.** A slab's side is hottest at its foot and cold at the top, so each side shows a glowing foot under a dark edge. The first try let it glow too far up and every plate had a wide yellow border.
+- **Tops need light from the side.** Shaded from above, lumps on a dark plate do not show. A lower light, a broader and stronger sheen, and the liquid's light reaching further in from the edges make the top read as rough rock.
+
+Measured with the filter on, the crust filling about half of a 2752 by 1152 window (drawn at 4096 by 2048), three rounds in turn: 6.3 ms for the world on the graphics card with the old crust, 6.7 with the new one laid flat (`c_lavaDepth` 0), 7.0 with it stepped. From further off, with the pool a small part of the view, there was no difference to measure (5.3 either way). Between frames a twentieth of a second apart, as many pixels change as with the old crust (about 2% by a quarter of full or more, from the liquid's skin and the heat shimmer), so the steps add no flicker.
+
+### Where the falls land
+
+Both landings were a round patch at one point: a blot of drifting noise for water's foam, a hotter patch for lava, and a dozen dots thrown from the middle. Neither said that a sheet a tile wide was coming down along a line.
+
+What the real things do:
+
+- **Water** (river rescue guides on weirs and low-head dams, and work on plunging jets). Three things, in order out from the foot. A pile of white water, full of air, lies against the fall. A little way out is the boil line, where the air the fall carried under comes back up and the water "boils". Past that is the outwash, where the water runs away and carries the foam with it. Effects artists split the same place into splash (water thrown by the blow), foam (on the surface, spreading) and mist (hanging over it), and build each apart.
+- **Lava** (the Hawaiian Volcano Observatory's photographs of falls into lava lakes, and work on how thick sheets fold). No splash and no foam: it is too thick. The stream plunges in and breaks up the crust round it; the crust is pulled apart by the lava moving under it; at the bottom of a cascade there can be a standing wave, as in rapids; gobs are thrown up. A thick sheet landing on a surface folds back and forth at a steady rate, and the folds laid one on another are what pahoehoe's ropes are. Nothing was found on which way the pool's surface then moves, so it is taken to carry the folds straight out from the foot.
+
+What was built:
+
+- **The foot is a line.** The code half already told the water where each fall's face is. Every place in the pool is measured from that line: how far out, and how far along (and on round its ends, so the effect goes round the corners). Only the side the fall faces counts; the first try left that out and a fall on the far side of a raised tile whitened the whole pool.
+- **Water's foam is a raft of bubbles.** Lines along the crossings of a noise looked like scribble, and the walls between scattered cells like a cracked window. What reads as foam is a white sheet with a round hole opening at each cell's middle, wider where there is less foam: a sheet, then a lace, then scraps where three bubbles met. Small bubbles the same way between the big ones. It is carried out from the foot, slower the further it has gone, drawn out a little along its way, and laid over the mirrored room, which it hides. A try at drawing the small bubbles from plain noise came out as polka dots and saved nothing that could be measured.
+- **Boils and waves.** One boil to a square of a grid along the boil line: a dome that opens the foam and pushes it into a ring. Two trains of waves run out from the foot through the slopes the rings already use.
+- **Water's splash stands up.** In the filter, an upright sheet a little out from the face, ragged along its top and changing fast, hides the line where the fall meets the pool; mist round it; sixteen drops thrown from all along the foot, out from the face, each drawn from where it was a moment ago. The code half now says which way each fall faces (in the fourth number of its place) and how it is lit. The spray is lit by that or by what is seen behind it, whichever is brighter: the test room reports only its dim surrounding light for a fall, and spray lit by that alone was grey.
+- **Lava folds.** Folds counted out from the foot, crowding as the lava slows and bowed where the middle runs ahead; each a rope with a broad back and a thin seam against the next, white-hot at the foot, the backs darkening with distance until the plates take over. A bright swell just out from the foot, and slow surges. Twice as many thin folds looked like ripples on water. The gobs are now thrown from along the foot and out from the face.
+
+Both are under the settings that were there (`c_churn` on the pool, `c_spray` over it), and all of it needs the code half.
+
+Measured with the filter on in the test room, the waterfall's pool filling the lower half of a 2752 by 1152 window, in turn: the world took 7.7 to 8.4 ms on the graphics card with churning off, 8.4 to 8.7 with churning on but none of the new foam, and 9.0 with it; so about half a millisecond for the foam, among readings that wander by as much. The filter took about 0.6 ms more with the spray on than off. Not tried in a level of the game: the save has no fall in it.
+
+Sources: [USGS, Kilauea, June 2, 2011](https://www.usgs.gov/volcanoes/kilauea/news/photo-and-video-chronology-kilauea-june-2-2011), [USGS, lava falls into Halemaumau, January 25, 2022](https://www.usgs.gov/media/images/lava-falls-halemaumau-lava-lake-january-25-2022), [USGS, lava cascades, Kilauea Iki](https://www.usgs.gov/media/images/lava-cascades-east-crater-kilauea-iki-kilauea-vol-hawaii), [Ribe, the folding of viscous sheets](https://www.staff.uni-bayreuth.de/~bt303373/website_dgg/Workshop.2005/PDF/ribe.pdf), [Boreal River, reading rivers](https://rescue.borealriver.com/?p=6568), [Boat-Ed, low-head dams](https://boat-ed.com/waterrescue/studyGuide/Low-Head-Dams/191099_55419), [Kiger and Duncan, air entrainment in plunging jets](https://data-ww3.ifremer.fr/BIB/Kiger_Duncan_ARFM2012.pdf), [Roblox, creating waterfalls](https://create.roblox.com/docs/tutorials/use-case-tutorials/vfx/create-waterfalls), [80 Level, a waterfall from League of Legends](https://80.lv/articles/waterfall-from-league-of-legends-breakdown).
+
+### Tall lava falls
+
+All of the above was judged on the test room's fall, half a tile high. Yithidia (`levels/bosslevel.bin`) has falls of five tiles, and there the lava looked like polished wood: long smooth grain, dark red all the way down.
+
+- **Lava settles to a speed.** Falling freely it was going seven times as fast at the foot as at the lip, and everything drawn from when it came over the lip was drawn out by as much. Thick lava running down rock is held back by it, so it now quickens to 1.7 tiles a second and stays there. The time from a depth and the depth from a time can both still be worked out exactly (`fallLeft`, `fallDepth`).
+- **The crust sets again, and breaks.** The skin covered the whole fall after a second, and hid the glow. Below that it now gives way to plates, as on the pool, that ride down at the lava's speed with the liquid hot in the gaps. Bending their rows along each rope's bow made them look like fish scales; a wide, uneven warp broke the rows up.
+- **Cost.** Close to a tall fall, five rounds turn about: the world took 6.4 to 6.6 ms before and 7.0 to 7.6 after (one round of 9.7 left out), so about 0.8 ms, nearly all of it for finding the plates. A short fall never gets that far down and is spared it.
+
+### The waterfall itself
+
+With its landing rebuilt, the fall above it still looked like a wall with streaks painted on it. It is given a shape and stepped through, as the lava fall is (`c_fallDepth`; 0 leaves the flat sheet).
+
+- **Drawn from when each part came over the lip.** Water falls free, so it quickens fast (here from 1 tile a second to about 3.6 a tile down). How much water there is at a place is a pattern along the lip and in the time it came over, so every surge moves at exactly its speed and is drawn out longer the further it has fallen. Some places along the lip always let more over than others, so the strands keep their places.
+- **Thinner as it quickens.** As much water spread over more of the fall is thinner. Below a thickness that rises with the speed there is none to speak of, and the wet rock shows: one sheet at the lip, strands further down.
+- **Shaded by its shape.** Glassy and dark where it comes over smooth, with the room's light glancing off it; white where it has taken in air, brighter where it stands out and faces the light. The first try let too little through and was a dark wall with pale threads on it: a fall is mostly white, with a gap here and there.
+- **The lid.** The band of foam the edges shader lays along every shore also lay along the lip of a fall, a fifth of a tile deep across its whole top. That was what made the top of it look like a box. On a fall's lip it is now a thin broken line.
+- The steps along the line of sight (eight) leave out the narrow strands and the grain, which are too slight to hide anything.
+
+#### Its outline
+
+Stepping into a flat face gives it depth inside, but its outline is still the face's: a box. Nothing is drawn behind the face either, so its edges can't be cut away. So with the code half the water is a sheet of its own (`FallSheets.java`, `hd-fall.frag`), and the face behind it is drawn as wet rock.
+
+- **The curve.** Water thrown level over the lip and then falling free is further out by the square root of how far it has dropped, whatever the height of the fall, so falls of different heights side by side still join. It lands about 0.17 of a tile out from a drop of half a tile, and the splash stands where it lands.
+- **Ends and corners.** Where the fall goes on next door the sheets join. A free end draws in and frays. Where a pool spills over both sides of an outer corner a fan of water goes round it, going over from the one side's pattern to the other's; without it the sheets hung like separate curtains.
+- **Not cloth.** The first sheets looked like satin: smooth folds with a sheen. White water scatters light, so its shape should show little, and it is full of drops. Weaker shading where it is white, and a fine spatter drawn out downwards that also tears small holes in it, made it water.
+- **Its clock.** At first the sheet hung all but still, and it took a player to see it: the game hands water its clock 62 times over but a level's models plain seconds, and the sheet, a model, still divided by 62. Pictures a tenth of a second apart had looked alike, and that was passed over. To check a flow, follow one mark from picture to picture and work out its speed.
+- **The mirror.** The pool meets each mirrored ray with the same curve, so the fall in the pool starts where the fall lands. It is lit at least as the pool is, as lights that move are not in the level's own light. The water round corners is not mirrored.
+- **Cost.** Test room, close to the fall, three rounds turn about: the world took 4.92 to 4.98 ms with the flat fall and 5.08 ms with the sheet.

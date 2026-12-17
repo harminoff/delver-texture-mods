@@ -149,6 +149,7 @@ uniform float u_HeatCount;
 // From the code half: where the nearest waterfalls land, as the eye sees them (across, up, away).
 uniform vec4 u_SprayAt[8];
 uniform float u_SprayCount;
+uniform vec3 u_SprayLight[8];   // the light on each of those falls, which its spray takes
 
 // The strength of each effect. 0 switches one off.
 const float c_clarity = 0.30;     // local contrast: the picture against its narrow blur
@@ -220,7 +221,7 @@ const float c_projectiles = 1.0;   // 1 makes arrows and thrown things solid, po
 const float c_solidTorches = 1.0; // 1 makes torches solid little models with depth, lit like the walls; 0 leaves them flat pictures; read by the code half
 const float c_slide = 0.8;        // how slippery ice is to walk on, 0 not at all; read by the code half, which sets it
 const float c_frost = 1.0;        // how much frost grows on walls in cold places (needs the code half); 0 switches it off
-const float c_spray = 1.0;        // how much spray and mist rise where waterfalls land (needs the code half); 0 switches them off
+const float c_spray = 1.0;        // how much spray rises where waterfalls land (a ragged crown of splash along the foot, mist round it, drops flung out in arcs), and how bright the gobs thrown up where a fall of lava lands (needs the code half); 0 switches them off
 const float c_embers = 1.0;       // how bright the sparks rising from flames and lava are (needs the code half); 0 switches them off
 const float c_lavaLight = 1.0;    // how brightly lava lights what is round it; read by the code half, which gives the light
 const float c_flicker = 0.18;     // how much torchlight wavers; read by the code half, which does the wavering
@@ -748,37 +749,123 @@ float patchy(vec3 at) {
     return mix(mix(a, b, inside.y), mix(c, d, inside.y), inside.z);
 }
 
-// Spray where a waterfall lands: drops thrown up and out that fall back, and a little mist hanging
-// over the place. Like sparks, they have their places in the level and stay put as the eye moves.
-vec3 spray(vec2 at, float reachOfSight) {
+// Spray where a fall lands. Like sparks, it has its place in the level and stays put as the eye moves. The
+// fourth number of a fall's place says what it is and which way it faces (see the code half), so everything
+// here is thrown from along the foot of its face and out from it, not back through it.
+// Water: a crown of splash standing along the foot, ragged along its top and never still, which hides the
+// line where the fall meets the pool; a billow of mist round it, rising and thinning; and drops flung out in
+// arcs, each drawn out along its way. All of it is white with the air in it, and lit as the fall is or as
+// what is seen behind it (seen), whichever is brighter.
+// rgb is the light to add, a how much of the picture behind it the spray hides.
+// Lava (2 and more) has no mist: it is gobs of the lava itself, fewer and slower, thrown less far, yellow as
+// they leave and orange, then red, before they are back. They glow, so they show against the walls and the
+// fall's dark crust, not against the bright pool.
+vec4 spray(vec2 at, float reachOfSight, vec3 seen) {
     vec3 sight = normalize(vec3((at * 2.0 - 1.0) * u_lens.zw, 1.0));
     vec3 east = vec3(u_toWorld[0].x, u_toWorld[1].x, u_toWorld[2].x);
     vec3 south = vec3(u_toWorld[0].z, u_toWorld[1].z, u_toWorld[2].z);
-    vec3 sum = vec3(0.0);
+    vec4 sum = vec4(0.0);
     for (int i = 0; i < 8; i++) {
         if (float(i) < u_SprayCount) {
             vec3 source = u_SprayAt[i].xyz;
             float along = dot(source, sight);
-            if (along < 0.2 || length(source) > reachOfSight + 0.6) continue;
+            if (along < 0.2 || length(source) > reachOfSight + 0.9) continue;
             vec3 from = sight * along - source;
             float rise = dot(from, u_up);
             float aside = length(from - u_up * rise);
-            if (rise < -0.2 || rise > 0.9 || aside > 1.1) continue;
-            // Mist: thickest just over the water, thinning upward and outward.
-            sum += vec3(0.55, 0.6, 0.65) * 0.05 * exp(-aside * aside * 5.0) * exp(-max(rise, 0.0) * 3.0);
-            for (int j = 0; j < 14; j++) {
+            if (rise < -0.3 || rise > 1.0 || aside > 1.3) continue;
+            float kind = u_SprayAt[i].w;
+            bool lava = kind > 1.0;
+            float way = floor((kind - (lava ? 2.0 : 0.0)) * 5.0);
+            vec3 outward = way < 0.5 ? east : (way < 1.5 ? -east : (way < 2.5 ? south : -south));
+            vec3 wide = way < 1.5 ? south : east;
+            if (lava) {
+                // A glow hangs over the place, where water has its mist.
+                sum.rgb += vec3(1.0, 0.36, 0.06) * 0.06 * exp(-aside * aside * 7.0) * exp(-max(rise, 0.0) * 4.0);
+                for (int j = 0; j < 9; j++) {
+                    float id = float(i) * 17.0 + float(j) + 300.0;
+                    float size = chance(vec3(id, 7.0, 8.0));
+                    float turn = u_clock * (0.4 + 0.3 * chance(vec3(id, 1.0, 2.0))) + chance(vec3(id, 3.0, 4.0));
+                    float count = floor(turn), life = turn - count;
+                    // Thrown up and out, and back down into the pool: the big ones not so far.
+                    float thrown = 1.5 + 0.9 * chance(vec3(id, 5.0, 6.0)) - 0.6 * size;
+                    float up = life * thrown - life * life * 2.3;
+                    if (up < 0.0) continue;
+                    float angle = (chance(vec3(id, count, 9.0)) - 0.5) * 2.8;
+                    vec3 out_ = (outward * cos(angle) + wide * sin(angle)) * (0.4 - 0.15 * size);
+                    vec3 gob = source + wide * (chance(vec3(id, count, 10.0)) - 0.5) * 0.8 - outward * 0.08
+                             + u_up * up * 0.5 + out_ * (0.1 + life);
+                    float away = length(gob);
+                    if (away > reachOfSight + 0.05) continue;
+                    // Where it was a moment ago: it is drawn from there to here.
+                    vec3 tail = (u_up * (thrown - 4.6 * life) * 0.5 + out_) * 0.05;
+                    vec3 off = gob - sight * dot(gob, sight);
+                    vec3 across = tail - sight * dot(tail, sight);
+                    off -= across * clamp(dot(off, across) / max(dot(across, across), 0.000001), 0.0, 1.0);
+                    float shown = max(0.007 + 0.013 * size, away * u_lens.w / 650.0);
+                    float seen = (1.0 - smoothstep(shown * 0.3, shown, length(off))) * smoothstep(0.0, 0.04, life);
+                    // The small ones cool sooner.
+                    float cooled = clamp(life * (2.2 - 1.2 * size), 0.0, 1.0);
+                    sum.rgb += mix(vec3(2.0, 1.4, 0.45), vec3(0.9, 0.2, 0.03), cooled * (2.0 - cooled)) * seen;
+                }
+                continue;
+            }
+            // White water scatters what light there is, so it shows pale even where the place is dim.
+            vec3 light = u_SprayLight[i];
+            float amount = dot(light, vec3(0.3333));
+            vec3 white = vec3(0.85, 0.9, 0.95)
+                       * min(max(mix(vec3(max(amount * 1.6, 0.18)), light * 1.6, 0.35), mix(vec3(dot(seen, vec3(0.299, 0.587, 0.114))), seen, 0.3) * 2.0 + 0.12), vec3(1.15));
+            float fog = 0.0;
+
+            // The mist, at the place on the line of sight nearest the foot (or where the line ends, if sooner).
+            vec3 in_ = sight * min(along, reachOfSight - 0.03) - source;
+            float up = dot(in_, u_up), beside = max(abs(dot(in_, wide)) - 0.4, 0.0), before = dot(in_, outward) + 0.08;
+            float billow = patchy(vec3(dot(in_, wide) * 5.0, up * 5.0 - u_clock * 1.1, before * 5.0) + float(i) * 9.0);
+            fog += exp(-(beside * beside + before * before) * 9.0) * exp(-max(up, 0.0) * (6.5 - 4.0 * billow))
+                 * smoothstep(-0.1, 0.0, up) * (0.25 + 0.75 * billow) * 0.8;
+
+            // The crown: an upright sheet of splash along the foot, just in front of where the water lands
+            // (which, thrown clear of the rock, stands between that place and the rock). Where the line of
+            // sight goes through it.
+            vec3 middle = source + outward * 0.03;
+            float facing = dot(sight, outward);
+            if (abs(facing) > 0.03) {
+                float t = dot(middle, outward) / facing;
+                vec3 hit = sight * t - middle;
+                float high = dot(hit, u_up), across = dot(hit, wide);
+                if (t > 0.0 && t < reachOfSight + 0.03 && abs(across) < 0.56 && high > -0.06 && high < 0.4) {
+                    float jag = patchy(vec3(across * 8.0 + float(i) * 5.0, u_clock * 2.6, 1.0));
+                    float top = (0.07 + 0.5 * jag * jag * jag + 0.08 * patchy(vec3(across * 23.0, u_clock * 5.0, 7.0)))
+                              * (1.0 - smoothstep(0.36, 0.55, abs(across)));
+                    float strands = patchy(vec3(across * 38.0, high * 7.0 - u_clock * 5.0, 3.0));
+                    fog += (1.0 - smoothstep(top * 0.3, top, high)) * smoothstep(-0.01, 0.03, high) * (0.5 + 0.5 * strands)
+                         * 0.85 * smoothstep(0.03, 0.2, abs(facing));
+                }
+            }            fog = min(fog, 0.8);
+            sum.rgb += white * fog;
+            sum.a = 1.0 - (1.0 - sum.a) * (1.0 - fog);
+
+            // Drops flung out in arcs.
+            for (int j = 0; j < 16; j++) {
                 float id = float(i) * 17.0 + float(j);
-                float life = fract(u_clock * (0.9 + 0.5 * chance(vec3(id, 1.0, 2.0))) + chance(vec3(id, 3.0, 4.0)));
-                float turn = id * 2.4;
-                float up = life * (1.1 + 0.6 * chance(vec3(id, 5.0, 6.0))) - life * life * 1.6;
-                vec3 drop = source + u_up * max(up, 0.0) * 0.5
-                          + (east * cos(turn) + south * sin(turn)) * (0.1 + 0.45 * life);
+                float turn = u_clock * (0.9 + 0.6 * chance(vec3(id, 1.0, 2.0))) + chance(vec3(id, 3.0, 4.0));
+                float count = floor(turn), life = turn - count;
+                float thrown = 0.9 + 1.0 * chance(vec3(id, count, 6.0));
+                float high = life * thrown - life * life * 1.9;
+                if (high < 0.0) continue;
+                float angle = (chance(vec3(id, count, 7.0)) - 0.5) * 2.6;
+                vec3 go = (outward * cos(angle) + wide * sin(angle)) * (0.2 + 0.4 * chance(vec3(id, count, 9.0)));
+                vec3 drop = source + wide * (chance(vec3(id, count, 8.0)) - 0.5) * 0.9 - outward * 0.08
+                          + u_up * high * 0.5 + go * life;
                 float away = length(drop);
                 if (away > reachOfSight + 0.05) continue;
-                float shown = max(0.01, away * u_lens.w / 650.0);
-                float seen = (1.0 - smoothstep(shown * 0.4, shown, length(cross(sight, drop))))
-                           * (1.0 - life) * smoothstep(0.0, 0.05, life);
-                sum += vec3(0.75, 0.82, 0.9) * seen * 0.8;
+                // Where it was a moment ago: it is drawn from there to here.
+                vec3 tail = (u_up * (thrown - 3.8 * life) * 0.5 + go) * 0.03;
+                vec3 off = drop - sight * dot(drop, sight);
+                vec3 across = tail - sight * dot(tail, sight);
+                off -= across * clamp(dot(off, across) / max(dot(across, across), 0.000001), 0.0, 1.0);
+                float shown = max(0.006, away * u_lens.w / 650.0);
+                sum.rgb += white * (1.0 - smoothstep(shown * 0.35, shown, length(off))) * smoothstep(0.0, 0.05, life) * 0.9;
             }
         }
     }
@@ -2072,6 +2159,7 @@ void main() {
     vec3 colour = smoothedAt(seenAt);
     vec3 air = vec3(0.0);
     vec3 motes = vec3(0.0);
+    float sprayHides = 0.0;
     vec3 flames = vec3(0.0);
     float hidden = 0.0;   // how much of the picture living flames hide
     vec4 smoke = vec4(0.0);
@@ -2230,7 +2318,9 @@ void main() {
             motes = dust(v_texCoords, sky ? u_fogReach : min(length(here), u_fogReach)) * c_dust;
         }
         if (u_SprayCount > 0.5 && c_spray > 0.0 && u_clock > 0.0) {
-            motes += spray(v_texCoords, sky ? u_fogReach : min(length(here), u_fogReach)) * c_spray;
+            vec4 wet = spray(v_texCoords, sky ? u_fogReach : min(length(here), u_fogReach), colour) * c_spray;
+            motes += wet.rgb;
+            sprayHides = min(wet.a, 0.85);
         }
         if (u_HeatCount > 0.5 && c_embers > 0.0 && u_clock > 0.0) {
             motes += embers(v_texCoords, sky ? u_fogReach : min(length(here), u_fogReach)) * c_embers;
@@ -2297,7 +2387,7 @@ void main() {
         vec3 mistLight = mix(colour, vec3(brightness), 0.45) * 1.2 + 0.03 + u_fogTone * 0.1 + air * 2.0;
         colour = mix(colour, mistLight, veil);
     }
-    colour = colour * (1.0 - hidden) + air + motes + flames;
+    colour = colour * (1.0 - hidden) * (1.0 - sprayHides) + air + motes + flames;
 
     // Grime, in Doom's levels: their dark is lifted to show what is in it, the shadows go olive-brown as old
     // oil and soot, the light keeps a dirty warmth, and the colour is worn a little. Delver's own levels
