@@ -5,8 +5,8 @@ Light, shadow, water, lava and solid things for Delver, and your favourite Minec
 [h2]What you get[/h2]
 [list]
 [*][b]Torchlight with real shadows.[/b] Walls, floors and ceilings cast torch shadows from the level itself, tile by tile; things and monsters cast theirs too. Shade where surfaces meet, light passed from a lit wall to the floor beside it, flickering flames.
-[*][b]Water[/b] that mirrors the room, the fire and what you hold, ripples where things move through it and falls in rushing sheets.
-[*][b]Molten lava[/b] glowing under drifting plates of dark crust, pouring down its falls and lighting the walls around it.
+[*][b]Water[/b] that mirrors the room, the fire and what you hold, ripples where things move through it, and bends over the lip of a fall and drops clear of the rock.
+[*][b]Molten lava[/b] glowing between thick drifting plates of rock, pouring down its falls in ropes and lighting the walls around it.
 [*][b]Solid things in place of flat pictures:[/b] enemies, torches, the item in your hand, items lying about, pots and urns, grass and weeds, arrows and bolts. Each is built from the game's own picture, so it keeps Delver's look from every side.
 [*][b]Living fire and magic:[/b] flames on all that burns, explosions, lightning arcs, beams and glowing bolts. Shots knock chips off walls.
 [*][b]Air and picture:[/b] haze, drifting dust, mist over water, glow round bright things and film-like colour.

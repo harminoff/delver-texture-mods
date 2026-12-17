@@ -4,6 +4,32 @@ What changed in each Steam Workshop upload of Delver HD
 ([item 3848328436](https://steamcommunity.com/sharedfiles/filedetails/?id=3848328436)). The newest is first.
 `workshop/changenotes.txt` holds the newest entry formatted for Steam's change notes.
 
+## December 17, 2026
+
+Lava and falling water are made anew. Lava is thick plates of rock afloat on glowing liquid, its falls pour in ropes
+with crust carried down in them, and waterfalls bend over the lip and fall clear of the rock.
+
+### Lava
+
+- **A crust with thickness.** The plates are slabs of grey rock that stand up from the liquid, each to its own height, and
+  hide the gaps behind them as you move. They drift, crack and tear open, hottest along the middle of a gap.
+- **Lava falls** pour over the lip in round ropes and quicken, with scraps of the pool's crust riding down in them. Further
+  down a tall fall the skin sets into dark plates.
+- **Where a fall lands** the lava folds into glowing ropes that are carried out across the pool, and gobs are thrown up.
+- **Bubbles** well up under the crust, tear it open and burst.
+- **New settings**, on the Lava tab: Heat of lava, and Thickness of lava's crust.
+
+### Waterfalls
+
+- **A sheet of their own.** The water bends over the lip, falls in a curve clear of the rock and parts into strands, with dark
+  wet rock behind them. The pool mirrors it.
+- **Where they land** white water piles up and wells in boils, and a lace of foam is carried out across the pool, with a ragged
+  crown of splash and mist over it.
+- **New settings**, on the Water tab: Depth of waterfalls (0 is the flat fall of before) and Speed of waterfalls.
+
+Your settings and saved configs are kept. The new waterfalls and the thickness of the crust need the code half, which the Steam
+launch line sets up.
+
 ## December 13, 2026
 
 Every Delver HD setting can be changed in the game. A **Delver HD** button in the main menu and the pause menu
