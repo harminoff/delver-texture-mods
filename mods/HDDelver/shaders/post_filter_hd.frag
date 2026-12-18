@@ -26,6 +26,9 @@ uniform float u_eyeAdaptation;
 // From the code half: 1 when the picture (and the game's blurred copies of it) keep light brighter than
 // full, as c_hdr asks. The world's shaders then leave that light as it is and it is rolled off here.
 uniform float u_hdr;
+// From the code half: how much of the light where the eye is comes from the open sky, on the game's measure
+// for u_eyeAdaptation (0 under a roof; about 0.8 on Delver: Expeditions' land), eased in as that is.
+uniform float u_skyLight;
 
 // From the mod's code half. u_lens is the camera's near and far distances and the tangent of half
 // its view angle across and up; u_fogReach is where the level's fog becomes solid.
@@ -157,6 +160,7 @@ const float c_glow = 0.85;        // light spilling from bright things
 const float c_glowFrom = 0.42;    // how bright something must be to glow
 const float c_film = 0.65;        // how much of the film-like curve to apply
 const float c_exposure = 1.45;    // brightness going into that curve
+const float c_skyEase = 1.0;      // under an open sky lit as day, how far that brightness eases back to the picture's own (needs the code half); 0 keeps it the same everywhere
 const float c_colour = 1.14;      // 1 leaves colour as it is
 const float c_place = 0.5;        // the place's own tone: the hue of the level's fog in the shade, a little of its opposite in the light (needs the code half)
 const float c_night = 0.35;       // the eye in the dark: where there is little light about you, the darkest parts lose their colour and lean blue
@@ -2407,7 +2411,9 @@ void main() {
     // The film curve works on light itself, not on the screen's values.
     // Light brighter than full, kept with c_hdr, is rolled off here rather than in the world's shaders,
     // after the glow and the shadows have had it at its true brightness.
-    vec3 light = pow(max(colour, 0.0), vec3(2.2)) * c_exposure;
+    // The lift in brightness was made for torchlit halls; under a sky lit as day the land was washed out by it.
+    float exposure = mix(c_exposure, 1.0, c_skyEase * smoothstep(0.1, 0.6, u_skyLight));
+    vec3 light = pow(max(colour, 0.0), vec3(2.2)) * exposure;
     vec3 filmed = pow(film(light), vec3(1.0 / 2.2));
     colour = mix(u_hdr > 0.5 ? rolledOff(colour) : colour, filmed, c_film);
 

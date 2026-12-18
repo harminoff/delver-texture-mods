@@ -117,6 +117,8 @@ public final class Main implements Runnable {
 
     /** For the dev tools: the graphics card's time drawing the world and the filter, and the mod's own time a frame. */
     final GpuTimer worldTimer = new GpuTimer(), filterTimer = new GpuTimer();
+    /** The sky's share of the light at the eye, eased (for the filter's u_skyLight). */
+    private float skyAtEye;
     private long modNanos;
     private float modMillis = -1f;
     /** The same, by where it is spent: before the game runs, as the world is drawn (each time), as the filter starts. */
@@ -3179,6 +3181,23 @@ public final class Main implements Runnable {
             eyeHeight = 0f;
         }
         shader.setUniformf("u_eyeHeight", eyeHeight);
+        // How much of the light where the eye is comes from the open sky, on the game's own measure of light
+        // for its eye adaptation, and eased in as the game eases that: the filter's lift in brightness was made
+        // for torchlit halls, and under a sky lit as day it washed the land out.
+        float skyNow = 0f;
+        try {
+            GlRenderer renderer = GameManager.renderer;
+            Level level = renderer.loadedLevel;
+            if (level != null && level.skyLightColor != null) {
+                Vector3 eye = renderer.camera.position;
+                com.badlogic.gdx.graphics.Color sky = level.skyLightColor;
+                skyNow = LightSpread.skyShare(level, eye.x, eye.z, eye.y) * (sky.r + sky.g + sky.b) / 2.75f;
+            }
+        } catch (Throwable problem) {
+            skyNow = 0f;
+        }
+        skyAtEye += (skyNow - skyAtEye) * Math.min(1f, 1.66f * Gdx.graphics.getDeltaTime());
+        shader.setUniformf("u_skyLight", skyAtEye);
         Prof.mark("filter:mist");
         // Which way is up in the level, as the eye sees it: floors are the surfaces that face it.
         try {
