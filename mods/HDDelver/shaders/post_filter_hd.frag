@@ -140,6 +140,13 @@ uniform float u_colourOn;
 uniform sampler2D u_shade;
 uniform float u_shadeOn;
 uniform vec2 u_shadeSize;   // its size in pixels: half the screen's each way
+// The soft light worked out at half the screen's size each way (the code half's HalfLight), a quarter of the
+// work: in u_pass 3 the haze round torches, and how far away each pixel is; in u_pass 4 the light passed on
+// between surfaces, and the mist. The filter proper reads them back following the depth (u_lightOn 1).
+uniform sampler2D u_lightA;
+uniform sampler2D u_lightB;
+uniform vec2 u_lightSize;
+uniform float u_lightOn;
 uniform vec2 u_jitter;
 // How far away the middle of the view is, eased over time: where the eye is taken to be focused.
 uniform float u_focus;
@@ -183,6 +190,7 @@ const float c_mapMirror = 1.0;   // how much a reflection that leaves the screen
 const float c_wetReach = 7.0;     // how far away, in tiles, something can be and still show in a floor
 const float c_fireMirror = 1.0;   // how brightly flames, bolts and beams of magic show in wet floors and ice (and, in water.frag, in water; keep the two the same); needs the code half; 0 leaves them out
 const float c_damp = 1.0;         // 1 makes the floor beside water wet, mirroring the room clearly (main.frag darkens it and makes it shine); 0 leaves it dry
+const float c_halfLight = 1.0;    // haze, mist and the light passed on between surfaces worked out at half the screen's size each way, a quarter of the work, and filled out again along the depth (needs the code half); 0 works them out for every pixel
 const float c_bounce = 1.0;       // how much light and colour a surface picks up from lit ones beside it; 0 switches it off
 const float c_bounceReach = 1.8;  // how far, in tiles, that light carries
 const float c_mist = 0.15;        // how thick the mist lying on the floor is (needs the code half); 0 switches it off
@@ -549,8 +557,12 @@ float horizonOpenness(vec2 at, vec3 here, vec3 normal, bool figures, vec3 up) {
     vec2 reach = min(c_occlusionReach / (here.z * 2.0 * u_lens.zw), vec2(0.12));
     vec2 px = 1.0 / u_resolution;
     float seen = 0.0;
+    // In the shading pass, whose result is blended with the frames before it and turned a little each
+    // frame, two ways round are enough: over a few frames they come to as many as four did each frame.
+    float ways = u_pass > 0.5 && u_historyOn > 0.5 ? 2.0 : 4.0;
     for (int k = 0; k < 4; k++) {
-        float angle = (float(k) + 0.5 + u_jitter.x) * AO_PI / 4.0;
+        if (float(k) >= ways) break;
+        float angle = (float(k) + 0.5 + u_jitter.x) * AO_PI / ways;
         vec2 d = vec2(cos(angle), sin(angle));
         vec3 dir = vec3(d * u_lens.zw, 0.0);
         dir = normalize(dir - view * dot(dir, view));
@@ -583,7 +595,7 @@ float horizonOpenness(vec2 at, vec3 here, vec3 normal, bool figures, vec3 up) {
                   + 0.25 * (-cos(2.0 * a2 - n) + cos(n) + 2.0 * a2 * sin(n));
         seen += size * arc;
     }
-    float open = clamp(seen / 4.0, 0.0, 1.0);
+    float open = clamp(seen / ways, 0.0, 1.0);
     // As strong as c_occlusion asks; then pale surfaces lit by what is round them (Jimenez's fit).
     open = pow(open, c_occlusion * 0.4);
     // From the softened copy of the picture: the surface's own colour, not its texture's detail, which
@@ -1063,6 +1075,12 @@ vec4 torchFlames(vec2 at, float behind) {
         if (float(i) < u_FlameCount) {
             vec3 base = u_FlameAt[i].xyz;
             float size = u_FlameAt[i].w;
+            // A flame whose whole box (below) is well off this line of sight is passed over at once: the
+            // box reaches less than this far from its middle.
+            vec3 middle = base + up * size * 0.5;
+            float tm = dot(middle, ray);
+            float within = size * ((u_FlameKind[i] > 7.5 ? max(u_FlameBeat[i].x + 1.0, 1.5) : 1.5) + 1.9);
+            if (dot(middle, middle) - tm * tm > within * within) continue;
             float t = dot(base + up * size * 0.45, ray);
             if (t > 0.05) {
                 vec3 off = ray * t - base;
@@ -2061,6 +2079,73 @@ vec2 keptShade(vec2 at, float away) {
     return weight > 0.01 ? sum / weight : nearest;
 }
 
+// The half-size light passes (u_pass 3 and 4). Each pixel is read a quarter of a picture's pixel aside,
+// as in the shading pass, so its depth comes from one pixel of the four it stands for.
+vec2 halfAt() {
+    return v_texCoords + 0.25 / u_resolution;
+}
+
+// u_pass 3: the haze round torches, and how far away the pixel is (1000 for the sky).
+vec4 hazePass() {
+    vec2 at = halfAt();
+    bool sky = texture2D(u_depth, at).r > 0.99999;
+    vec3 here = placeAt(at);
+    vec3 air = vec3(0.0);
+    if (u_TorchCount > 0.5 && c_haze > 0.0) {
+        air = haze(at, sky ? u_fogReach : min(length(here), u_fogReach)) * c_haze;
+        air = air / (1.0 + max(air.r, max(air.g, air.b)) / 0.22);
+    }
+    return vec4(air, sky ? 1000.0 : here.z);
+}
+
+// u_pass 4: the light passed on between surfaces, faded with the fog, and the mist.
+vec4 bouncePass() {
+    vec2 at = halfAt();
+    bool sky = texture2D(u_depth, at).r > 0.99999;
+    vec3 here = placeAt(at);
+    vec3 passedOn = vec3(0.0);
+    if (!sky && c_bounce > 0.0) {
+        float fade = shadeFade(here);
+        if (fade > 0.0) passedOn = bounced(at, here, shadedFacing(at, here, onWaterAt(here))) * fade;
+    }
+    float veil = 0.0;
+    if (c_mist > 0.0 && u_eyeHeight > 0.0) veil = veiled(here, sky ? u_fogReach : min(length(here), u_fogReach));
+    return vec4(passedOn, veil);
+}
+
+// The half-size light at a pixel of the picture: the four nearest of its pixels, each as much as it is
+// near, and only those as far away as this one, so haze and bounce don't spill over an edge onto what
+// stands in front. Where none is (a thin thing before a wall), the nearest in distance.
+void keptLight(vec2 at, float away, out vec4 a, out vec4 b) {
+    vec2 p = at * u_lightSize - 0.5;
+    vec2 base = floor(p);
+    vec2 f = p - base;
+    vec4 sumA = vec4(0.0), sumB = vec4(0.0);
+    float weight = 0.0;
+    float nearestGap = 1e9;
+    vec4 nearA = vec4(0.0), nearB = vec4(0.0);
+    for (int k = 0; k < 4; k++) {
+        vec2 o = vec2(mod(float(k), 2.0), floor(float(k) / 2.0));
+        vec2 on = (base + o + 0.5) / u_lightSize;
+        vec4 ta = texture2D(u_lightA, on);
+        vec4 tb = texture2D(u_lightB, on);
+        float gap = abs(ta.a - away);
+        float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y)
+                * (1.0 - smoothstep(0.0, 0.02 + 0.04 * away, gap)) + 1e-4;
+        sumA += ta * w;
+        sumB += tb * w;
+        weight += w;
+        if (gap < nearestGap) { nearestGap = gap; nearA = ta; nearB = tb; }
+    }
+    if (weight > 0.01) {
+        a = sumA / weight;
+        b = sumB / weight;
+    } else {
+        a = nearA;
+        b = nearB;
+    }
+}
+
 // The shading pass: this frame's shade and shadow, blended with what was found for the same place in the
 // level last frame, where that place was seen then and was the same surface (as far away from the eye as
 // it should be). A new frame counts for c_temporalBlend of it. rgb: open, shadow, distance.
@@ -2150,6 +2235,14 @@ vec4 colourPass() {
 }
 
 void main() {
+    if (u_pass > 3.5) {
+        gl_FragColor = bouncePass();
+        return;
+    }
+    if (u_pass > 2.5) {
+        gl_FragColor = hazePass();
+        return;
+    }
     if (u_pass > 1.5) {
         gl_FragColor = colourPass();
         return;
@@ -2171,6 +2264,8 @@ void main() {
     if (u_depthOn > 0.5) {
         bool sky = texture2D(u_depth, v_texCoords).r > 0.99999;
         vec3 here = placeAt(v_texCoords);
+        vec4 halfA = vec4(0.0), halfB = vec4(0.0);
+        if (u_lightOn > 0.5) keptLight(v_texCoords, sky ? 1000.0 : here.z, halfA, halfB);
         // Turning the view streaks the picture: each point is drawn smeared back towards where it was
         // seen a frame ago. Whatever is held in the hand moves with the eye and is left sharp.
         if (c_motion > 0.0 && u_focus > 0.0 && here.z > 0.7) {
@@ -2178,9 +2273,13 @@ void main() {
             if (before.z > 0.05) {
                 vec2 moved = (v_texCoords - screenOf(before)) * c_motion;
                 moved *= min(1.0, 0.03 / max(length(moved), 0.00001));
-                vec3 streak = colour;
-                for (int i = 1; i < 6; i++) streak += texture2D(u_texture, seenAt - moved * float(i) / 5.0).rgb;
-                colour = streak / 6.0;
+                // Under half a pixel of streak is none; drawn anyway, it put the raw picture back over the
+                // smoothed edges of a still view.
+                if (length(moved * u_resolution) > 0.5) {
+                    vec3 streak = colour;
+                    for (int i = 1; i < 6; i++) streak += texture2D(u_texture, seenAt - moved * float(i) / 5.0).rgb;
+                    colour = streak / 6.0;
+                }
             }
         }
         // Depth of field: the eye is focused on what is in the middle of the view, and things well
@@ -2235,7 +2334,7 @@ void main() {
                 open = worked.x;
                 shadow = worked.y;
             }
-            if (c_bounce > 0.0) passedOn = bounced(v_texCoords, here, normal) * fade;
+            if (c_bounce > 0.0) passedOn = u_lightOn > 0.5 ? halfB.rgb : bounced(v_texCoords, here, normal) * fade;
             float fireShown = 0.0, fireSoft = 1.0;
             vec3 fireTint = vec3(1.0);
             // Floors: the surfaces that face up. They mirror the room a little, more at a low
@@ -2314,9 +2413,13 @@ void main() {
             }
         }
         if (u_TorchCount > 0.5 && c_haze > 0.0) {
-            air = haze(v_texCoords, sky ? u_fogReach : min(length(here), u_fogReach)) * c_haze;
-            // Never enough to wash a wall out, however many torches line up.
-            air = air / (1.0 + max(air.r, max(air.g, air.b)) / 0.22);
+            if (u_lightOn > 0.5) {
+                air = halfA.rgb;
+            } else {
+                air = haze(v_texCoords, sky ? u_fogReach : min(length(here), u_fogReach)) * c_haze;
+                // Never enough to wash a wall out, however many torches line up.
+                air = air / (1.0 + max(air.r, max(air.g, air.b)) / 0.22);
+            }
         }
         if (u_TorchCount > 0.5 && c_dust > 0.0 && u_clock > 0.0) {
             motes = dust(v_texCoords, sky ? u_fogReach : min(length(here), u_fogReach)) * c_dust;
@@ -2349,7 +2452,7 @@ void main() {
             hidden = 1.0 - (1.0 - hidden) * (1.0 - ball.a);
         }
         if (c_mist > 0.0 && u_eyeHeight > 0.0) {
-            veil = veiled(here, sky ? u_fogReach : min(length(here), u_fogReach));
+            veil = u_lightOn > 0.5 ? halfB.a : veiled(here, sky ? u_fogReach : min(length(here), u_fogReach));
         }
         if (u_depthOn > 1.5) {   // the code half's way of showing one part alone, for checking
             vec3 part = u_depthOn < 2.5 ? vec3(open) : (u_depthOn < 3.5 ? vec3(1.0 - shadow)

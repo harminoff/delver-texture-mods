@@ -36,6 +36,9 @@ import java.lang.reflect.Field;
  */
 public final class Main implements Runnable {
     private Field canvasField;
+    private Field fxaaField;
+    private boolean fxaaFitFailed;
+    private boolean fxaaFitTold;
     private int failures;
     private boolean announced;
 
@@ -214,6 +217,10 @@ public final class Main implements Runnable {
             if (units > 0 && units <= TileFields.UNIT) {
                 TileFields.fits = false;
                 System.out.println("[Delver HD] no wet stone or light off water: this card reads " + units + " textures at once, and they need " + (TileFields.UNIT + 1));
+            }
+            if (units > 0 && units <= HalfLight.UNIT_B) {
+                HalfLight.fits = false;
+                System.out.println("[Delver HD] haze, mist and bounce are worked out for every pixel: this card reads " + units + " textures at once, and half size needs " + (HalfLight.UNIT_B + 1));
             }
         } catch (Throwable problem) {
             System.out.println("[Delver HD] could not ask about the graphics card: " + problem);
@@ -406,6 +413,38 @@ public final class Main implements Runnable {
         shader.end();
     }
 
+    /**
+     * With the game's smoothing of edges (FXAA) on, the filter draws into a picture the game makes as big as
+     * the next powers of two above the window, 4096 by 2048 for a window 2752 by 1152, and the filter is
+     * stretched over all of it: 2.6 times the window's pixels, each worked out in full, then shrunk back to
+     * the window. One the size of the window gives the same picture for less than half the work (measured
+     * 3.2 ms down to 1.3 ms for the filter and 1.25 ms to 0.8 ms for the smoothing on an RTX 3080).
+     * The game makes its own again when the window changes size; ours is put back the next frame.
+     */
+    private void fitFxaaBuffer(GlRenderer renderer) {
+        if (fxaaFitFailed || !Options.instance.fxaaEnabled) return;
+        try {
+            if (fxaaField == null) {
+                fxaaField = GlRenderer.class.getDeclaredField("fxaaFrameBuffer");
+                fxaaField.setAccessible(true);
+            }
+            FrameBuffer theirs = (FrameBuffer) fxaaField.get(renderer);
+            if (theirs == null) return;
+            int width = Gdx.graphics.getWidth(), height = Gdx.graphics.getHeight();
+            if (theirs.getWidth() == width && theirs.getHeight() == height) return;
+            FrameBuffer ours = new FrameBuffer(Pixmap.Format.RGBA8888, width, height, false, false);
+            fxaaField.set(renderer, ours);
+            theirs.dispose();
+            GlRenderer.clearBoundTexture();
+            if (!fxaaFitTold) System.out.println("[Delver HD] edges are smoothed at the window's size (" + width + "x" + height + ", not "
+                    + theirs.getWidth() + "x" + theirs.getHeight() + ")");
+            fxaaFitTold = true;
+        } catch (Throwable failed) {
+            fxaaFitFailed = true;
+            System.out.println("[Delver HD] the smoothing of edges keeps the game's picture size (" + failed + ")");
+        }
+    }
+
     private void giveFilterDepth() throws Exception {
         GlRenderer renderer = GameManager.renderer;
         hdrNow = false;
@@ -467,6 +506,7 @@ public final class Main implements Runnable {
         keepGlowFloats(renderer, hdrNow);
 
         if (!hdFilter) return;
+        fitFxaaBuffer(renderer);
         ShaderProgram shader = info.shader;
         // Swap in a copy that calls filterStarts as the game begins drawing with it.
         if (!(shader instanceof FilterProgram) && !filterHookFailed) {
@@ -2458,6 +2498,7 @@ public final class Main implements Runnable {
     }
 
     private final ShadeHistory shadeHistory = new ShadeHistory();
+    private final HalfLight halfLight = new HalfLight();
     private final Vector3 shadeEye = new Vector3();
     private Level shadeLevel;
     private float shadeFrame;
@@ -2501,6 +2542,25 @@ public final class Main implements Runnable {
         } catch (Throwable problem) {
             shader.setUniformf("u_shadeOn", 0f);
             System.out.println("[Delver HD] shade isn't kept from frame to frame: " + problem);
+        }
+    }
+
+    /**
+     * Haze, mist and the light passed on between surfaces, worked out at half size (HalfLight) before the
+     * filter proper runs, when c_halfLight asks for it and the picture has its depth (DepthCanvas).
+     */
+    private void keepLight(ShaderProgram shader) {
+        if (!shader.hasUniform("u_lightOn")) return;
+        try {
+            Object canvas = canvasField == null ? null : canvasField.get(GameManager.renderer);
+            if (tuned("c_halfLight", 1f) < 0.5f || filterView < 0.5f || halfLight.failed() || !(canvas instanceof DepthCanvas)) {
+                HalfLight.off(shader);
+                return;
+            }
+            halfLight.run(shader, ((DepthCanvas) canvas).getColorBufferTexture(), Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
+        } catch (Throwable problem) {
+            HalfLight.off(shader);
+            System.out.println("[Delver HD] soft light isn't worked out at half size: " + problem);
         }
     }
 
@@ -3030,6 +3090,10 @@ public final class Main implements Runnable {
         for (int i = 0; i < list.size; i++) {
             com.interrupt.dungeoneer.entities.Entity entity = list.get(i);
             if (entity == null || !entity.isActive || entity.hidden) continue;
+            // Most of a level is far off. The distance along the ground is never more than the one measured
+            // below, so what is too far along the ground is passed over before the rest is looked at.
+            float aroundX = entity.x - near.x, aroundY = entity.y - near.z;
+            if (aroundX * aroundX + aroundY * aroundY > FIGURE_REACH * FIGURE_REACH) continue;
             // Flat pictures, and the solid models this mod draws in place of some (items lying about, torches):
             // shadows worked out from those on screen are as ragged as their little blocks, and a thin line
             // when one turns edge on.
@@ -3267,6 +3331,8 @@ public final class Main implements Runnable {
         Prof.mark("filter:keepColour");
         keepShade(shader);
         Prof.mark("filter:keepShade");
+        keepLight(shader);
+        Prof.mark("filter:halfLight");
         // The world is drawn, and the filter has been told what it needs of the solid models: the game's own
         // drawings go back now. Menus are drawn after this, and leaving the game from one (to the title, say)
         // saves it there and then, in the middle of the frame; with the models still in, they were saved.
