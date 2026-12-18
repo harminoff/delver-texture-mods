@@ -252,7 +252,7 @@ final class MonsterModels {
                 swap.mesh.meshFile = model.name;
                 swap.mesh.textureFile = model.texture;
                 swap.mesh.loadedMesh = model.mesh;
-                swap.mesh.bbox = model.mesh.calculateBoundingBox();
+                swap.mesh.bbox = MeshBounds.of(model.mesh);
                 float pixel = sprite.atlas.scale * monster.scale / model.pixels;
                 swap.mesh.looks = looks;
                 swap.mesh.across = model.picture.size;

@@ -96,7 +96,7 @@ final class GrassModels {
             swap.tex = plant.tex;
             swap.mesh = new DrawableMesh(model.name, model.texture);
             swap.mesh.loadedMesh = model.mesh;
-            swap.mesh.bbox = model.mesh.calculateBoundingBox();
+            swap.mesh.bbox = MeshBounds.of(model.mesh);
             swap.seed = plant.x * 12.9f + plant.y * 78.2f;
             swap.turn = (float) ((Math.sin(swap.seed) * 43758.5453) % 1.0) * 180f;
             tufts.put(plant, swap);

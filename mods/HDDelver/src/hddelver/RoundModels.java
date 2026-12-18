@@ -117,7 +117,7 @@ final class RoundModels {
             swap.tex = entity.tex;
             swap.mesh = new DrawableMesh(model.name, model.texture);
             swap.mesh.loadedMesh = model.mesh;
-            swap.mesh.bbox = model.mesh.calculateBoundingBox();
+            swap.mesh.bbox = MeshBounds.of(model.mesh);
             round.put(entity, swap);
         }
     }

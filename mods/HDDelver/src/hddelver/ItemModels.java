@@ -115,7 +115,7 @@ final class ItemModels {
             swap.tex = item.tex;
             swap.mesh = new ItemMesh(model.name, model.texture);
             swap.mesh.loadedMesh = model.mesh;
-            swap.mesh.bbox = model.mesh.calculateBoundingBox();
+            swap.mesh.bbox = MeshBounds.of(model.mesh);
             lying.put(item, swap);
         }
     }
@@ -211,7 +211,7 @@ final class ItemModels {
         heldMesh.meshFile = model.name;
         heldMesh.textureFile = model.texture;
         heldMesh.loadedMesh = model.mesh;
-        heldMesh.bbox = model.mesh.calculateBoundingBox();
+        heldMesh.bbox = MeshBounds.of(model.mesh);
         heldMesh.turn = item instanceof Decoration ? 150f : 100f;
         heldMesh.size = 0.5f * model.sheetScale;   // the picture's size in the hand: half its sheet's
         Swap swap = new Swap();
