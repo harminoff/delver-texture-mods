@@ -75,6 +75,7 @@ final class Settings {
         add("Picture", "Brightness of glowing things", "c_hdrBright", 1, 4, true, "How many times brighter than their pictures lava, flames and other things giving light are drawn, so they outshine the stone they light. 1 leaves them as bright as their pictures.", GLOWING);
         add("Picture", "Glow round torches and fires", "c_flameGlow", 0, 3, true, "The soft light spilling into the air round each flame. Turn it down if torches dazzle; 0 leaves the bare flame. It grows and shrinks with Glow round bright things.", FILTER);
         add("Picture", "Tone of the place", "c_place", 0, 1.5, true, "Each place's shade leans to the colour of its own fog: red in the dungeon, green in the caves, violet among the undead.", FILTER);
+        add("Picture", "Softer under the open sky", "c_skyEase", 0, 1, true, "The filter lifts the light for torchlit halls. Under an open sky lit as day (a mod's outdoor land), that washed the land out: there the lift eases back. 0 lifts it everywhere alike.", FILTER);
         add("Picture", "Eyes in the dark", "c_night", 0, 1, false, "Where there is little light about you, the darkest parts of the picture lose their colour and lean blue.", FILTER);
         add("Picture", "Depth of field", "c_focus", 0, 1, true, "Things well beyond what you look at go soft.", FILTER);
         add("Picture", "Motion blur", "c_motion", 0, 2, true, "The picture streaks as the view turns. Off as the mod comes.", FILTER);
@@ -232,7 +233,7 @@ final class Settings {
             "Everywhere: *c_mist c_dust"},
         {"Colour and lens",
             "Glow: *c_glow *c_hdr c_hdrGlow c_hdrBright",
-            "Colour: *c_colour *c_film *c_night *c_place *c_clarity",
+            "Colour: *c_colour *c_film *c_night *c_place *c_clarity c_skyEase",
             "Lens: *c_corners c_motion *c_focus",
             "Easier to see: *c_lift *c_colourAid"},
         {"Sharpness and speed",
@@ -253,7 +254,7 @@ final class Settings {
         "c_hdrGlow c_contact c_shafts c_smooth c_highlights c_texSmooth c_texelLight c_spray c_spriteSmooth c_soft c_flames",
         "c_focus c_temporal c_flame c_keepsLit c_gameHalos c_dust c_flicker c_embers c_taa c_wet c_damp c_torchGlow c_mapMirror "
             + "c_bedLight c_waterLight c_drips c_torchGlint c_churn c_glint c_side",
-        "c_clarity c_canvas c_upscale c_upSharp c_hdr c_hdrBright c_flameGlow c_place c_motion c_horizonAO c_gridShadows "
+        "c_clarity c_canvas c_upscale c_upSharp c_hdr c_hdrBright c_flameGlow c_place c_skyEase c_motion c_horizonAO c_gridShadows "
             + "c_gridModels c_mapShade c_haze c_shimmer c_mist c_ice c_slide c_frost c_soot c_worn c_upLight c_relief c_mapRelief "
             + "c_mapGlow c_torchRelief c_torchFacing c_torchShine c_shine c_offScreen c_waves c_lavaFlow c_lavaRelief c_lavaDepth c_bubbles c_ooze "
             + "c_rings c_falls c_fallDepth c_fallSpeed c_shore c_lavaRim c_solidItems c_puffs c_pieces c_burst c_solidTorches c_looseFlames c_rim c_backlight "
@@ -270,7 +271,7 @@ final class Settings {
     private static final String[] NEEDS = {
         "c_torchFlames c_solidTorches|c_fireFlames", "c_looseFlames c_torchFlames c_solidTorches|c_fireFlames",
         "c_flameGlow c_hdr c_torchFlames c_glow", "c_fireFlames c_torchFlames", "c_flames !c_fireFlames",
-        "c_highlights !c_hdr", "c_hdrGlow c_hdr c_glow", "c_hdrBright c_hdr",
+        "c_highlights !c_hdr", "c_skyEase c_film", "c_hdrGlow c_hdr c_glow", "c_hdrBright c_hdr",
         "c_gridShadows c_shadows", "c_gridModels c_shadows c_gridShadows", "c_flame c_shadows", "c_contact c_shadows",
         "c_keepsLit c_shadows|c_occlusion", "c_horizonAO c_occlusion", "c_temporal c_shadows|c_occlusion",
         "c_monsterTurn c_solidMonsters", "c_monsterRight c_solidMonsters c_monsterTurn", "c_monsterDepth c_solidMonsters",
@@ -494,7 +495,7 @@ final class Settings {
         // Every effect at the value that switches it off. Moving lights are still lit pixel by pixel and water still
         // ripples smoothly: no setting reaches those.
         {"Off", "Every effect off, to compare with the game's own look.",
-            "c_pieces=0 c_burst=0 c_soot=0 c_worn=0 c_drips=0 c_damp=0 c_waterLight=0 c_place=0 c_night=0 c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_ooze=0 c_glint=0 c_side=0 c_backlight=0 c_cel=0 c_paper=0 c_standee=0 c_pop=0 c_halftone=0 c_wallChips=0 c_solidMonsters=0 c_cubeBurst=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaDepth=0 c_lavaLight=0 c_falls=0 c_fallDepth=0 c_churn=0 c_fireMirror=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0 c_torchGlint=0 c_shore=0 c_offScreen=0 c_flame=0 c_highlights=0 c_hdr=0 c_hdrGlow=0 c_hdrBright=1 c_flameGlow=0 c_spread=0 c_mapShade=0 c_mapMirror=0 c_taa=0 c_upscale=0 c_solidTorches=0 c_torchFlames=0 c_solidItems=0 c_solidHeld=0 c_gridShadows=0 c_gridModels=0 c_contact=0 c_texelLight=0 c_horizonAO=0 c_temporal=0 c_projectiles=0 c_solidPots=0 c_fireFlames=0 c_blasts=0 c_solidPlants=0 c_puffs=0 c_gameHalos=1"},
+            "c_pieces=0 c_burst=0 c_soot=0 c_worn=0 c_drips=0 c_damp=0 c_waterLight=0 c_place=0 c_skyEase=0 c_night=0 c_glow=0 c_clarity=0 c_film=0 c_colour=1 c_focus=0 c_motion=0 c_corners=0 c_occlusion=0 c_shadows=0 c_bounce=0 c_haze=0 c_shafts=0 c_dust=0 c_shimmer=0 c_flicker=0 c_embers=0 c_mist=0 c_wet=0 c_lightColour=1 c_lightContrast=1 c_upLight=0 c_relief=0 c_mapRelief=0 c_depthMap=0 c_depthShadow=0 c_mapGlow=0 c_torchRelief=0 c_torchFacing=0 c_torchGlow=0 c_torchShine=0 c_shine=0 c_mirror=0 c_waves=0 c_bedLight=0 c_lava=0 c_ooze=0 c_glint=0 c_side=0 c_backlight=0 c_cel=0 c_paper=0 c_standee=0 c_pop=0 c_halftone=0 c_wallChips=0 c_solidMonsters=0 c_cubeBurst=0 c_soft=0 c_flames=0 c_rim=0 c_bubbles=0 c_lavaDepth=0 c_lavaLight=0 c_falls=0 c_fallDepth=0 c_churn=0 c_fireMirror=0 c_spray=0 c_rings=0 c_ice=0 c_frost=0 c_slide=0 c_smooth=0 c_texSmooth=0 c_spriteSmooth=0 c_torchGlint=0 c_shore=0 c_offScreen=0 c_flame=0 c_highlights=0 c_hdr=0 c_hdrGlow=0 c_hdrBright=1 c_flameGlow=0 c_spread=0 c_mapShade=0 c_mapMirror=0 c_taa=0 c_upscale=0 c_solidTorches=0 c_torchFlames=0 c_solidItems=0 c_solidHeld=0 c_gridShadows=0 c_gridModels=0 c_contact=0 c_texelLight=0 c_horizonAO=0 c_temporal=0 c_projectiles=0 c_solidPots=0 c_fireFlames=0 c_blasts=0 c_solidPlants=0 c_puffs=0 c_gameHalos=1"},
         // Three quarters of the window each way, for FSR to draw up. Frames are still blended: FSR needs clean edges.
         {"Handheld", "The lightest HD look: a smaller picture drawn up to the screen with FSR, for a handheld or an old laptop.",
             "c_canvas=0.75 c_upscale=1 c_upSharp=1 c_bounce=0 c_shadows=0 c_wet=0 c_shafts=0 c_mirror=0 c_occlusion=0 c_dust=0 c_embers=0 c_focus=0 c_depthMap=0 c_mist=0 c_hdr=0"},

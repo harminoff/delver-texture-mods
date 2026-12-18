@@ -16,7 +16,7 @@ import com.interrupt.dungeoneer.tiles.Tile;
  * Light passed on between surfaces across the level: the light that lit stone throws back, spread a few
  * tiles through open tiles, so it reaches round a corner and down a passage but never through a wall.
  * The game bakes only the light that comes straight from each lamp; this is what bounces. Made from the
- * game's own light at each tile (less the level's ambient, which is everywhere alike), and lava's glow,
+ * game's own light at each tile (less the level's ambient and the sky's light, which are everywhere alike), and lava's glow,
  * which the game gives no light of its own. One texel a tile round the eye, read smoothly between tile
  * middles, in half the light's strength so that twice full fits. Made again as the eye moves on, and every
  * few seconds; a map made while the eye stays put fades in over the last, since the game's light it is
@@ -129,6 +129,30 @@ final class LightSpread {
         shader.setUniformf("u_spreadOrigin", (float) cornerX, (float) cornerY, 1f);
     }
 
+    /**
+     * How much of the level's sky light the game puts in its light at a point (Level.getLightColorAt), as a
+     * share of skyLightColor: an eighth for each of the nine spots round it that is open to the sky and no
+     * higher than the point, or all of it at the lowest detail when the point itself is under the sky.
+     */
+    static float skyShare(Level level, float x, float y, float z) {
+        if (level == null || level.skyLightColor == null) return 0f;
+        Tile here = level.getTileOrNull((int) x, (int) y);
+        if (here == null) return 0f;
+        int detail = com.interrupt.dungeoneer.game.Options.instance != null
+                ? com.interrupt.dungeoneer.game.Options.instance.graphicsDetailLevel : 2;
+        if (detail < 2) return here.skyCeiling() ? 1f : 0f;
+        if (!here.skyCeiling() && detail < 3) return 0f;
+        float share = 0f;
+        for (int xx = -1; xx <= 1; xx++) {
+            for (int yy = -1; yy <= 1; yy++) {
+                float wx = x + xx * 0.75f, wy = y + yy * 0.75f;
+                Tile t = level.getTileOrNull((int) wx, (int) wy);
+                if (t != null && t.skyCeiling() && t.getFloorHeight(wx, wy) - 0.25f <= z) share += 0.125f;
+            }
+        }
+        return share;
+    }
+
     private void make(Level level) {
         long began = System.nanoTime();
         int n = SIZE;
@@ -156,9 +180,13 @@ final class LightSpread {
                     full[c * 3] = work.r;
                     full[c * 3 + 1] = work.g;
                     full[c * 3 + 2] = work.b;
-                    r = Math.max(work.r - ambient.r, 0f);
-                    g = Math.max(work.g - ambient.g, 0f);
-                    b = Math.max(work.b - ambient.b, 0f);
+                    // The sky's light, like the ambient, falls alike on all the open land round about: spread
+                    // on as if each tile were a lamp, it lit everything under the sky a fifth again.
+                    float sky = skyShare(level, cornerX + i + 0.5f, cornerY + j + 0.5f, tile.floorHeight + 0.5f);
+                    Color skyLight = level.skyLightColor;
+                    r = Math.max(work.r - ambient.r - sky * skyLight.r, 0f);
+                    g = Math.max(work.g - ambient.g - sky * skyLight.g, 0f);
+                    b = Math.max(work.b - ambient.b - sky * skyLight.b, 0f);
                     if (tile.data != null && TileFields.lava(tile)) {
                         r += LAVA_R;
                         g += LAVA_G;
