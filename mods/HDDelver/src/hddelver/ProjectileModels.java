@@ -161,7 +161,7 @@ final class ProjectileModels {
                 swap.tex = missile.tex;
                 swap.mesh = new DrawableMesh(model.name, model.texture);
                 swap.mesh.loadedMesh = model.mesh;
-                swap.mesh.bbox = model.mesh.calculateBoundingBox();
+                swap.mesh.bbox = MeshBounds.of(model.mesh);
                 swap.mesh.scaleVector = new Vector3(1f, 1f, 1f);
                 missiles.put(missile, swap);
             } else if (entity instanceof com.interrupt.dungeoneer.entities.projectiles.BeamProjectile && !entity.hidden) {

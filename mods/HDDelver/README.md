@@ -57,6 +57,21 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   In a dungeon room at that window size, drawing the world took the graphics card about 3.0 ms a frame at the
   game's size, 1.4 ms at 1 and 1.0 ms at 0.75 (an RTX 3080; the filter's own time does not change). Needs the
   code half. The app's Balanced and Performance configs use 1, Handheld 0.75.
+- **Soft light at half size.** The haze round torches, the mist and the light passed on between surfaces
+  (`c_bounce`) are soft, so the filter works them out on a picture half the screen's size each way, a quarter
+  of the work, and fills them out again along the depth, so none spills over an edge onto what stands in
+  front (`c_halfLight`, on as the mod comes; 0 works them out for every pixel). The shade where surfaces meet
+  and the torch shadows were already worked out so, with `c_temporal`. At a window of 2752 by 1152 on an
+  RTX 3080 it took 0.3 to 0.9 ms a frame off the filter's 3.5 to 7.6 ms, 2 to 4 frames a second, in dungeons
+  and on the outdoor land of Delver: Expeditions; the pictures differ by under half a level in 255 on
+  average. Needs the code half, and a graphics card that reads 21 textures at once.
+- **The filter at the window's size.** With the game's smoothing of edges (FXAA, in its options) on, the
+  game hands the filter a picture as big as the next powers of two above the window, 4096 by 2048 for a
+  window of 2752 by 1152, and the filter was stretched over all of it: 2.6 times the window's pixels, then
+  shrunk back. The code half gives the game one the window's size instead, with the same look. On an RTX
+  3080 the filter went from 3.2 to 1.3 ms and the smoothing from 1.25 to 0.8 ms, 68 to 81 frames a second
+  on the outdoor land of Delver: Expeditions. Corner shade also looks two ways round each frame rather than
+  four when `c_temporal` blends the frames, as it turns a little each frame (2.3 to 1.7 ms).
 - **Light brighter than full.** The game draws each frame into a picture of eight bits a colour, so any
   light brighter than full white is cut off there: a torch's flame, lava and stone right beside a torch all
   end up the same white or yellow, and the glow round them can't tell them apart. With the code half and the
@@ -563,7 +578,7 @@ Every strength is a named number at the top of its file:
 
 | File | Numbers |
 |---|---|
-| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs`, `c_blasts`, `c_pieces`, `c_burst`, `c_wallChips`, `c_fireMirror` (also in `water.frag`; keep them the same), `c_drips`, `c_canvas`, `c_hdr` (both read by the code half), `c_upscale`, `c_upSharp`, `c_hdrGlow`, `c_hdrBright`, `c_flameGlow`, `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_skyEase`, `c_colour`, `c_place`, `c_night`, `c_lift`, `c_colourAid`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_taa` (read by the code half), `c_taaBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_looseFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld`, `c_solidMonsters`, `c_monsterTurn`, `c_monsterRight`, `c_monsterWobble`, `c_swaySpeed`, `c_swaySteps`, `c_monsterDepth`, `c_cubeBurst` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_mapMirror` (also in `water.frag`; keep them the same), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts` |
+| `shaders/post_filter_hd.frag` | `c_gameHalos`, `c_puffs`, `c_blasts`, `c_pieces`, `c_burst`, `c_wallChips`, `c_fireMirror` (also in `water.frag`; keep them the same), `c_drips`, `c_canvas`, `c_hdr` (both read by the code half), `c_upscale`, `c_upSharp`, `c_hdrGlow`, `c_hdrBright`, `c_flameGlow`, `c_clarity`, `c_glow`, `c_glowFrom`, `c_film`, `c_exposure`, `c_skyEase`, `c_colour`, `c_place`, `c_night`, `c_lift`, `c_colourAid`, `c_corners`, `c_occlusion`, `c_occlusionReach`, `c_horizonAO`, `c_temporal`, `c_temporalBlend`, `c_taa` (read by the code half), `c_taaBlend`, `c_embers`, `c_spray`, `c_smooth`, `c_ice`, `c_frost`, `c_slide`, `c_solidTorches`, `c_torchFlames`, `c_looseFlames`, `c_fireFlames`, `c_solidPlants`, `c_projectiles`, `c_solidPots`, `c_solidItems`, `c_solidHeld`, `c_solidMonsters`, `c_monsterTurn`, `c_monsterRight`, `c_monsterWobble`, `c_swaySpeed`, `c_swaySteps`, `c_monsterDepth`, `c_cubeBurst` (read by the code half), `c_flicker`, `c_lavaLight` (these two are read by the code half), `c_mapMirror` (also in `water.frag`; keep them the same), `c_focus`, `c_motion`, `c_shimmer`, `c_dust`, `c_mist`, `c_mistHeight`, `c_bounce`, `c_bounceReach`, `c_wet`, `c_wetReach`, `c_damp`, `c_shadows`, `c_shadowReach`, `c_flame`, `c_haze`, `c_shafts`, `c_halfLight` |
 | `shaders/main.frag`, `shaders/main-transparent.frag` | `c_relief`, `c_fixedRelief`, `c_mapRelief`, `c_mapGlow`, `c_depthMap`, `c_depthShadow`, `c_texSmooth`, `c_texelLight`, `c_lightColour`, `c_lightContrast`, `c_torchRelief`, `c_torchShine`, `c_torchFacing`, `c_torchGlow`, `c_shine`, `c_gloss`, `c_flameSize`, `c_upLight`, `c_minFacing`, `c_highlights`. Keep the two files the same. In `main.frag` alone: `c_spread`, `c_mapShade` (both also in `sprite.frag`; keep them the same), `c_damp`, `c_waterLight`, `c_soot`, `c_worn`. |
 | `shaders/sprite-fullbrite.frag` | `c_flames`, `c_hdrBright` (also in `main.frag`, `main-transparent.frag`, `water.frag` and `post_filter_hd.frag`; keep them the same) |
 | `shaders/water-edges.frag` | `c_shore`, `c_lavaRim` (need the code half) |

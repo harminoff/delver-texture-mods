@@ -392,7 +392,7 @@ final class Pieces {
             swap.tex = p.tex;
             swap.mesh = new PieceMesh(model.name, model.texture);
             swap.mesh.loadedMesh = model.mesh;
-            swap.mesh.bbox = model.mesh.calculateBoundingBox();
+            swap.mesh.bbox = MeshBounds.of(model.mesh);
             swap.lastLife = p.lifetime;
             int own = System.identityHashCode(p);
             swap.turn = (own & 1) == 0 ? 1f : -1f;
