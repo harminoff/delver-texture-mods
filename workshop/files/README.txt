@@ -3,13 +3,13 @@ Delver HD
 
 Light, shadow, water, lava and solid things for Delver, made with shaders and a little code.
 
-WHAT'S NEW (December 17, 2026)
+WHAT'S NEW (December 18, 2026)
 
-- Lava has a crust with thickness: slabs of rock afloat on glowing liquid, drifting, cracking and tearing
-  open. Its falls pour in ropes with scraps of crust in them, and fold where they land.
-- Waterfalls bend over the lip, fall clear of the rock and part into strands, with foam carried out across
-  the pool below.
-- New settings: Heat of lava, Thickness of lava's crust, Depth of waterfalls and Speed of waterfalls.
+- Open land under the sky (such as Delver: Expeditions' outdoor land) is no longer washed out. New setting:
+  Softer under the open sky.
+- Quicker to draw: the filter at the window's size, soft light at half size (new setting: Soft light at half
+  size), and models no longer sent to the graphics card every frame.
+- The pause menu keeps Quit at the bottom, and the main menu's Delver HD button stays with the other buttons.
 
 The full list is in CHANGELOG.txt.
 

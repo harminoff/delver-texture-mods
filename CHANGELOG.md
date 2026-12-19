@@ -4,6 +4,24 @@ What changed in each Steam Workshop upload of Delver HD
 ([item 3848328436](https://steamcommunity.com/sharedfiles/filedetails/?id=3848328436)). The newest is first.
 `workshop/changenotes.txt` holds the newest entry formatted for Steam's change notes.
 
+## December 18, 2026
+
+Open land under the sky looks right again, the picture is quicker to draw, and the Delver HD buttons sit tidily beside
+other mods' on the game's menus.
+
+- **Open land under the sky is no longer washed out.** An outdoor land (such as Delver: Expeditions') looked far brighter
+  with Delver HD than without it: the sky's light was spread as if each open square were a lamp, and the filter's lift for
+  torchlit halls was used under the open sky too. Both are put right; dungeons look as they did. New setting, on the
+  Picture tab: Softer under the open sky (off for the old look).
+- **Quicker to draw.** The filter is worked out at the window's size rather than a bigger one, and haze, mist and the light
+  passed between surfaces at half size (new setting, on the Picture tab: Soft light at half size). Monsters, plants and
+  items no longer send their models to the graphics card every frame. In one town outdoors on an RTX 3080 that went from
+  64 to 81 frames a second.
+- **The pause menu keeps Quit at the bottom.** The Delver HD button goes just above Quit, so Quit stays last with other
+  mods' buttons there too.
+- **The main menu's Delver HD button stays with the others.** Where the row of buttons has no room for it (with Delver
+  Multiplayer's button there too), it says "HD", or stands at the row's left-hand end, instead of jumping to the corner.
+
 ## December 17, 2026
 
 Lava and falling water are made anew. Lava is thick plates of rock afloat on glowing liquid, its falls pour in ropes
