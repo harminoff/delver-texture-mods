@@ -52,6 +52,7 @@ import com.interrupt.dungeoneer.screens.OverlayWrapperScreen;
 import com.interrupt.dungeoneer.ui.SpinnerButton;
 import com.interrupt.dungeoneer.ui.UiSkin;
 import com.interrupt.managers.ShaderManager;
+import com.interrupt.managers.StringManager;
 
 import java.io.File;
 import java.lang.reflect.Field;
@@ -365,8 +366,7 @@ final class SettingsMenu {
             }
         });
         pauseButton.setName(MARK);
-        content.row();
-        content.add(pauseButton).padTop(1f).fillX();
+        Actor quit = addAboveQuit(content, pauseButton);
         try {
             if (buttonOrderField == null) {
                 buttonOrderField = WindowOverlay.class.getDeclaredField("buttonOrder");
@@ -374,11 +374,48 @@ final class SettingsMenu {
             }
             @SuppressWarnings("unchecked")
             Array<Actor> order = (Array<Actor>) buttonOrderField.get(pause);
-            if (!order.contains(pauseButton, true)) order.add(pauseButton);
+            if (!order.contains(pauseButton, true)) {
+                int at = quit == null ? -1 : order.indexOf(quit, true);
+                if (at >= 0) order.insert(at, pauseButton);
+                else order.add(pauseButton);
+            }
         } catch (Throwable noGamepad) {
             // The button still works with the mouse.
         }
         System.out.println("[Delver HD] the Delver HD button is on the pause menu");
+    }
+
+    /**
+     * Puts a button on the pause menu just above the game's Quit, so Quit stays the last button (a little apart) whatever
+     * other mods add, and gives back Quit (null if it isn't found: the button then goes at the end). The game lays the
+     * menu out as one column (its heading, Resume, Options, Quit), so the column is laid again with the button in place.
+     */
+    private static Actor addAboveQuit(Table content, Actor button) {
+        String quitText = StringManager.get("overlays.PauseOverlay.quitButton").trim();
+        Actor quit = null;
+        for (Actor a : content.getChildren()) {
+            if (a instanceof TextButton && ((TextButton) a).getText().toString().trim().equals(quitText)) quit = a;
+        }
+        if (quit == null) {
+            content.row();
+            content.add(button).padTop(1f).fillX();
+            return null;
+        }
+        Array<Actor> was = new Array<Actor>(content.getChildren());
+        content.clearChildren();
+        for (Actor a : was) {
+            if (a == quit) {
+                content.add(button).padBottom(1f).fillX();
+                content.row();
+                content.add(a).padTop(6f).fillX();
+            } else if (a instanceof Label) {
+                content.add(a).padBottom(8f);
+            } else {
+                content.add(a).padBottom(1f).fillX();
+            }
+            content.row();
+        }
+        return quit;
     }
 
     private TextButton button(String text, final Runnable action) {
