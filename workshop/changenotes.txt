@@ -1,19 +1,10 @@
-[b]Lava and falling water are made anew. Lava is thick plates of rock afloat on glowing liquid, its falls pour in ropes with crust carried down in them, and waterfalls bend over the lip and fall clear of the rock.[/b]
+[b]Open land under the sky looks right again, the picture is quicker to draw, and the Delver HD buttons sit tidily beside other mods' on the game's menus.[/b]
 
-[b]Lava[/b]
 [list]
-[*][b]A crust with thickness:[/b] slabs of grey rock that stand up from the liquid and hide the gaps behind them as you move. They drift, crack and tear open.
-[*][b]Lava falls[/b] pour over the lip in round ropes and quicken, with scraps of crust riding down in them.
-[*][b]Where a fall lands[/b] the lava folds into glowing ropes carried out across the pool, and gobs are thrown up.
-[*][b]Bubbles[/b] well up under the crust, tear it open and burst.
-[*]New settings on the Lava tab: Heat of lava, and Thickness of lava's crust.
+[*][b]Open land under the sky is no longer washed out.[/b] An outdoor land (such as Delver: Expeditions') looked far brighter with Delver HD than without it. Dungeons look as they did. New setting on the Picture tab: Softer under the open sky (off for the old look).
+[*][b]Quicker to draw.[/b] The filter is worked out at the window's size, and haze, mist and bounced light at half size (new setting on the Picture tab: Soft light at half size). Monsters, plants and items no longer send their models to the graphics card every frame. In one town outdoors on an RTX 3080: 64 to 81 frames a second.
+[*][b]The pause menu keeps Quit at the bottom[/b], with the Delver HD button just above it.
+[*][b]The main menu's Delver HD button stays with the others.[/b] Where the row has no room for it, it says "HD", or stands at the row's left-hand end, instead of jumping to the corner.
 [/list]
 
-[b]Waterfalls[/b]
-[list]
-[*]The water bends over the lip, falls in a curve clear of the rock and parts into strands. The pool mirrors it.
-[*]Where it lands, white water piles up, foam is carried out across the pool, and splash and mist hang over it.
-[*]New settings on the Water tab: Depth of waterfalls (0 is the flat fall of before) and Speed of waterfalls.
-[/list]
-
-The new waterfalls and the thickness of the crust need the code half, which the Steam launch line sets up. Your settings and saved configs are kept.
+Your settings and saved configs are kept.
