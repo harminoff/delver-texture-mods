@@ -82,6 +82,8 @@ import java.util.Map;
  */
 final class SettingsMenu {
     private static final String BUTTON = "Delver HD";
+    /** What the main menu's button says where the row has no room for all of BUTTON. */
+    private static final String SHORT_BUTTON = "HD";
     /** The name our buttons carry, so a menu is never given two. */
     private static final String MARK = "hddelver-settings";
     /** Steps a slider has from end to end, as the app's sliders have. */
@@ -106,8 +108,18 @@ final class SettingsMenu {
     private SettingsStore store;
     private Screen menuScreen;
     private TextButton menuButton;
-    /** Whether the main menu's button has left the row of buttons for the corner (keepClear). */
-    private boolean menuCornered;
+    /**
+     * How the main menu's button is fitted (keepClear): FIT_ROW in the row as it comes, FIT_SHORT in the row by a short
+     * name, FIT_BESIDE by its short name on the row's line just past its left-hand end, FIT_CORNER in the top left-hand
+     * corner.
+     */
+    private int menuFit;
+    private static final int FIT_ROW = 0, FIT_SHORT = 1, FIT_BESIDE = 2, FIT_CORNER = 3;
+    /** The main menu's row of buttons (the game's buttonTable), which ours is put in. */
+    private Table menuRow;
+    /** Frames to wait, after the button is changed or moved, before it is judged again (keepClear). */
+    private int menuSettle;
+    private static final int SETTLE_FRAMES = 3;
     private final Vector2 spot = new Vector2();
     private Overlay pauseSeen;
     private TextButton pauseButton;
@@ -262,7 +274,10 @@ final class SettingsMenu {
             keepClear();
             return;
         }
-        if (screen != menuScreen) menuCornered = false;
+        if (screen != menuScreen) {
+            menuFit = FIT_ROW;
+            menuSettle = 0;
+        }
         if (buttonTableField == null) {
             buttonTableField = MainMenuScreen.class.getDeclaredField("buttonTable");
             buttonTableField.setAccessible(true);
@@ -270,6 +285,7 @@ final class SettingsMenu {
         Table row = (Table) buttonTableField.get(screen);
         if (row == null || row.getChildren().size == 0 || row.getStage() == null) return;   // not built yet
         menuScreen = screen;
+        menuRow = row;
         for (Actor child : row.getChildren()) {
             if (MARK.equals(child.getName())) {
                 menuButton = (TextButton) child;
@@ -285,39 +301,79 @@ final class SettingsMenu {
         menuButton.setName(MARK);
         row.add(menuButton).align(Align.right).height(20f);
         row.pack();
+        menuSettle = SETTLE_FRAMES;
         gamepadEntry(screen, menuButton);
         System.out.println("[Delver HD] the Delver HD button is on the main menu");
     }
 
     /**
      * The main menu's row of buttons is centred under the save slots and grows both ways as mods add to it: with
-     * another mod's button too (Delver Multiplayer's) it reaches the game's Discord button in the corner, or the
-     * screen's edge on a squarer screen. Then ours leaves the row for the top left-hand corner, over the heading,
-     * and stays there while this menu lasts, so the row and the Discord button are clear again.
+     * another mod's button too (Delver Multiplayer's) it can reach the game's Discord button in the corner, or the
+     * screen's edge on a squarer screen. Then ours stays in the row by a short name ("HD"); if even that doesn't fit, it
+     * leaves the row, which shrinks back, and stands on the row's line just past its left-hand end, over the game's
+     * version number. Only where there is no room there either does it go to the top left-hand corner, over the heading.
+     * It stays as fitted while this menu lasts.
      */
     private void keepClear() {
         Stage stage = menuButton.getStage();
         if (stage == null) return;
-        if (!menuCornered) {
-            if (menuButton.getWidth() <= 0f) return;   // not laid out yet
-            Vector2 at = menuButton.localToStageCoordinates(spot.set(0f, 0f));
-            float left = at.x, right = at.x + menuButton.getWidth(), bottom = at.y, top = at.y + menuButton.getHeight();
-            boolean clash = left < 2f || right > stage.getWidth() - 2f;
-            for (Actor child : stage.getRoot().getChildren()) {
-                // The Discord button: the one picture button the main menu puts straight on its screen.
-                if (!(child instanceof ImageButton) || !child.isVisible()) continue;
-                clash |= right > child.getX() - 4f && left < child.getX() + child.getWidth()
-                        && bottom < child.getY() + child.getHeight() && top > child.getY();
-            }
-            if (!clash) return;
-            menuButton.remove();
-            stage.addActor(menuButton);
-            menuCornered = true;
+        if (menuSettle > 0) {
+            // The menu is laid out again as it is drawn: what was changed is judged once that is done.
+            menuSettle--;
+            if (menuFit == FIT_BESIDE || menuFit == FIT_CORNER) place(stage, false);
+            return;
+        }
+        if (menuFit == FIT_BESIDE || menuFit == FIT_CORNER) {
+            place(stage, true);
+            return;
+        }
+        if (menuButton.getWidth() <= 0f || !clashes(stage)) return;   // not laid out yet, or clear
+        if (menuFit == FIT_ROW) {
+            menuFit = FIT_SHORT;
+            menuSettle = SETTLE_FRAMES;
+            menuButton.setText(SHORT_BUTTON);   // without the spaces the game puts round a button's words: every bit counts here
+            System.out.println("[Delver HD] the main menu's Delver HD button says " + SHORT_BUTTON + ", to fit the row of buttons");
+            return;
+        }
+        menuButton.remove();
+        stage.addActor(menuButton);
+        menuFit = FIT_BESIDE;
+        menuSettle = SETTLE_FRAMES;
+        place(stage, false);
+        System.out.println("[Delver HD] the Delver HD button went to the left-hand end of the main menu's row of buttons, clear of the others");
+    }
+
+    /**
+     * Where the button is once it has left the row: on the row's line just past its left-hand end, or, if it is judged to
+     * clash there, in the corner.
+     */
+    private void place(Stage stage, boolean judge) {
+        menuButton.setSize(menuButton.getPrefWidth(), 20f);
+        if (menuFit == FIT_BESIDE) {
+            Vector2 end = menuRow.localToStageCoordinates(spot.set(0f, menuRow.getHeight() / 2f));
+            menuButton.setPosition(Math.round(end.x - 3f - menuButton.getWidth()), Math.round(end.y - menuButton.getHeight() / 2f));
+            if (!judge || !clashes(stage)) return;
+            menuFit = FIT_CORNER;
             System.out.println("[Delver HD] the Delver HD button moved to the main menu's top left corner, clear of the other buttons");
         }
         // Top left, over "Select Save Slot": the top right has the game's Erase button under it once a slot is chosen.
-        menuButton.setSize(menuButton.getPrefWidth(), menuButton.getPrefHeight());
         menuButton.setPosition(8f, stage.getHeight() - menuButton.getHeight() - 4f);
+    }
+
+    /**
+     * Whether the button runs off the screen, into the Discord button (the one picture button the menu puts straight on
+     * its screen) or into the game's version number (the one line of words).
+     */
+    private boolean clashes(Stage stage) {
+        Vector2 at = menuButton.localToStageCoordinates(spot.set(0f, 0f));
+        float left = at.x, right = at.x + menuButton.getWidth(), bottom = at.y, top = at.y + menuButton.getHeight();
+        boolean clash = left < 2f || right > stage.getWidth() - 2f || bottom < 2f || top > stage.getHeight() - 2f;
+        for (Actor child : stage.getRoot().getChildren()) {
+            if (!(child instanceof ImageButton || child instanceof Label) || !child.isVisible()) continue;
+            clash |= right > child.getX() - 4f && left < child.getX() + child.getWidth()
+                    && bottom < child.getY() + child.getHeight() && top > child.getY();
+        }
+        return clash;
     }
 
     /** The main menu's buttons are reached with a controller through a list of the screen's own; ours joins it. */
