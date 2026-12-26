@@ -86,6 +86,7 @@ Part of Delver HD is Java, which Delver only runs with a [b]code mod loader[/b].
 [h2]Uninstalling[/h2]
 [olist]
 [*]Is there a line in Delver's launch options (right-click Delver > [i]Properties > General[/i]) with DelverHD.jar in it? Take it out [b]BEFORE[/b] you unsubscribe, or Delver will not start from Steam.
+[*]In Delver, choose another filter: [i]Options > Graphics > Post Filter[/i]. Forgot? The picture is then plain magenta behind the menus, and choosing another filter there puts it right.
 [*]Unsubscribe. The page of Harminoff's Mod Loader says how to take the loader out; keep it if you use our other mods.
 [*]If you had that line, the loader is in delver.jar too: [i]Properties > Installed Files > Verify integrity of game files[/i] puts the game's own back.
 [/olist]
