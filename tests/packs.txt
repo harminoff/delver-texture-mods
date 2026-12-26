@@ -1,0 +1,52 @@
+# Converts a real Minecraft pack from the test home's Downloads folder, takes it as the Look, and deletes it.
+# Put two packs there first: texture-pack-default1.20.5-26.2.zip and TruePixelR Texture Pack v0.1 64x.zip.
+size 1280 800
+menu
+click Delver HD
+point Shadow
+wheel 30
+wait 0.3
+shot 10-hd-tools
+click Minecraft texture packs
+see Convert a pack
+wait 0.4
+shot 11-packs
+click Choose the pack
+wait 1
+shot 12-picker
+click TruePixelR*
+wait 0.5
+shot 14-chosen
+click Fill gaps from a second pack
+wait 1
+click texture-pack-default*
+wait 0.5
+field Name=Test pack
+wait 0.3
+shot 15-ready
+click Convert
+wait 1
+shot 16-converting
+see 200 Use it as the Look
+wait 0.3
+shot 17-offer
+click Use it as the Look
+wait 3
+see This is the Look now.
+shot 18-in-use
+click Back to the list
+wait 0.3
+point Convert a pack
+wheel 30
+see Test pack (in use)
+wait 0.3
+shot 19-list
+click Test pack (in use)
+click Delete
+wait 0.3
+shot 20-delete
+click Delete
+wait 2
+see None yet.
+shot 21-deleted
+quit

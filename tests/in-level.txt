@@ -1,0 +1,48 @@
+# In a level: the look changed while it shows, other mods switched, a preset added from a file. Wants a converted pack
+# and a mod besides Delver HD in the copy, and test\home\Downloads\Sent to me.hdpreset.
+size 1280 800
+menu
+click New Game
+click Play
+wait 12
+shot 40-level
+open hddelver.PacksWindow
+see Your packs
+click MC-ModernArch*
+see Use it as the Look
+click Use it as the Look
+wait 3
+shot 41-level-chosen
+key escape
+wait 0.3
+see Your packs
+key escape
+wait 6
+shot 42-level-pack
+open hddelver.LooksWindow
+wait 0.3
+shot 43-looks
+click Add a preset from a file
+wait 1
+shot 44-preset-picker
+click Sent to me*
+wait 1
+shot 45-preset-added
+key escape
+open hddelver.ModsWindow
+wait 2
+click Doom Delver
+wait 2
+shot 46-mod-off
+see What you changed counts*
+key escape
+wait 2
+open hddelver.PacksWindow
+click MC-ModernArch*
+click Go back to Delver's own textures
+wait 6
+key escape
+key escape
+wait 4
+shot 47-level-own
+quit

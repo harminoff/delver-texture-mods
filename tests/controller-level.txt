@@ -1,0 +1,38 @@
+# Delver HD's window over the pause menu in a level, and Save as, with a controller at a Steam Deck's size.
+# Wants an empty save slot in the copy, as does in-level.txt: delete test\game\save\game_*.dat when they are full.
+size 1280 800
+menu
+click New Game
+click Play
+wait 12
+key escape
+see Resume
+click Delver HD
+wait 0.4
+pad down 2
+wait 0.2
+shot 50-level-list
+pad right
+pad a
+wait 0.4
+shot 51-level-presets
+pad up 2
+wait 0.3
+shot 52-level-presets-end
+click Save as
+wait 0.4
+shot 53-save-as
+pad down
+wait 0.3
+shot 54-save-as-down
+pad up 2
+wait 0.3
+shot 55-save-as-up
+pad b
+see Save as
+pad b
+see Fire and torches
+pad b
+wait 0.4
+shot 56-game
+quit

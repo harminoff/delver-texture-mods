@@ -1,6 +1,8 @@
 import com.badlogic.gdx.ApplicationAdapter;
+import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.backends.lwjgl.LwjglApplication;
 import com.badlogic.gdx.backends.lwjgl.LwjglApplicationConfiguration;
+import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.glutils.ShaderProgram;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -56,6 +58,8 @@ public class ShaderCheck extends ApplicationAdapter {
             File mod = new File(args[0]);
             ZipFile game = new ZipFile(args[1]);
             ShaderProgram.pedantic = false;
+            System.out.println("Graphics: " + Gdx.gl.glGetString(GL20.GL_RENDERER) + ", OpenGL " + Gdx.gl.glGetString(GL20.GL_VERSION)
+                    + ", shaders " + Gdx.gl.glGetString(GL20.GL_SHADING_LANGUAGE_VERSION));
             int count = PAIRS.length + args.length - 2;
             for (int i = 0; i < count; i++) {
                 String[] pair = i < PAIRS.length ? PAIRS[i] : args[i - PAIRS.length + 2].split(",");

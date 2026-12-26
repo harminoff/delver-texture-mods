@@ -1,0 +1,97 @@
+# Every window of Delver HD with a controller only, at a Steam Deck's size. Wants a converted pack in the copy, and
+# packs in test\home\Downloads.
+size 1280 800
+menu
+click Delver HD
+wait 0.3
+pad down 6
+wait 0.3
+shot 60-list
+pad a
+see Strength and colour
+wait 0.4
+shot 61-tab
+pad down 4
+pad right 3
+wait 0.3
+shot 62-tab-changed
+pad down 5
+wait 0.3
+shot 64-tab-lower
+pad b
+see Fire and torches
+wait 0.4
+shot 65-back
+pad up 3
+pad a
+wait 0.4
+shot 67-presets
+pad down 4
+wait 0.3
+shot 68-presets-down
+pad b
+see Fire and torches
+pad up 2
+wait 0.3
+shot 69
+pad a
+wait 0.4
+shot 70-look
+pad b
+see Fire and torches
+pad down 10
+wait 0.3
+shot 71-list-tools
+pad a
+see Convert a pack
+wait 0.3
+shot 72-packs
+pad down
+pad a
+wait 1
+shot 73-picker
+pad down 3
+wait 0.2
+pad a
+wait 0.6
+shot 74-picked
+pad down 3
+wait 0.2
+pad right 2
+wait 0.3
+shot 75-size
+pad down 2
+wait 0.3
+shot 76-your-packs
+pad a
+wait 0.4
+shot 77-pack-page
+pad b
+see Convert a pack
+pad b
+wait 0.4
+see Fire and torches
+shot 78-back-on-tool
+pad down
+pad a
+see Your imported Doom textures
+wait 0.3
+shot 79-maps
+pad b
+wait 0.3
+pad down
+pad a
+see Which preset comes with it
+wait 0.3
+shot 80-looks
+pad b
+wait 0.3
+pad down
+pad a
+wait 1.5
+shot 81-mods
+pad b
+wait 0.3
+pad b
+see Select Save Slot
+quit
