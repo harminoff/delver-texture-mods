@@ -27,7 +27,7 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
 - **Up and down.** Floors are lit a little more than ceilings.
 - **The light's colour and contrast.** The level's own light can be made whiter, from the game's orange
   torches towards white (`c_lightColour`; moving lights and lava keep their colour on walls and floors), and given more contrast, so dim places grow darker while lit ones stay bright
-  (`c_lightContrast`). Off as the mod comes; the DelverHD app's Natural preset uses both, for a look closer
+  (`c_lightContrast`). Off as the mod comes; the Natural preset uses both, for a look closer
   to Minecraft's shader packs with a converted pack. Walls, floors, monsters and items alike; no code needed.
 - **The "HD" filter.** Glow round torches, lava and anything bright; clearer detail; a film-like response to
   light; a little more colour; darker corners. You switch this on yourself (below).
@@ -44,8 +44,8 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   dungeon of the game's own among them, are left as they were. On the Expeditions town it brought the picture
   from 132 levels in 255 on average to 112, beside the game's own 113.
 - **For comfort.** Brighter darks for a dim screen (`c_lift`), and an aid for eyes that tell some colours
-  apart poorly (`c_colourAid`: 1 red-weak, 2 green-weak, 3 blue-weak), both off as the mod comes; the DelverHD
-  app's Steady config holds still what moves of its own accord (wavering air and light, streaking, soft
+  apart poorly (`c_colourAid`: 1 red-weak, 2 green-weak, 3 blue-weak), both off as the mod comes; the
+  Steady preset holds still what moves of its own accord (wavering air and light, streaking, soft
   distance). Part of the HD filter.
 - **A smaller picture for weak graphics cards.** The game draws each frame into a picture as big as the next
   powers of two above the window (4096 by 2048 for a window 2752 by 1152), over twice the pixels the window
@@ -56,7 +56,7 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   0.67, edges came out as crisp as at full size; the sharpen makes them a touch crisper still.
   In a dungeon room at that window size, drawing the world took the graphics card about 3.0 ms a frame at the
   game's size, 1.4 ms at 1 and 1.0 ms at 0.75 (an RTX 3080; the filter's own time does not change). Needs the
-  code half. The app's Balanced and Performance configs use 1, Handheld 0.75.
+  code half. The Balanced and Performance presets use 1, Handheld 0.75.
 - **Soft light at half size.** The haze round torches, the mist and the light passed on between surfaces
   (`c_bounce`) are soft, so the filter works them out on a picture half the screen's size each way, a quarter
   of the work, and fills them out again along the depth, so none spills over an edge onto what stands in
@@ -468,9 +468,10 @@ Without step 2 you still get the lighting and the water.
 ## The code half
 
 Delver itself only loads data and shader files from mods, and gives a filter the finished picture with no
-depth. `tools\install-loader.ps1` in this repo switches code mods on (it adds a small loader to `delver.jar`
-and keeps the original as `delver.jar.original`; `-Uninstall` puts it back). With that in place the game runs
-the classes in this mod's `java` folder, built from `src` by `toolsuild-hd.ps1`. Once a frame they give the
+depth. A code mod loader changes that: Harminoff's Mod Loader (a Workshop item of its own, which also brings Mod Tools,
+the windows this mod's tools are made of), or the older loader inside `delver.jar` that `DelverHD.jar` and
+`tools\install-loader.ps1` put in. With either in place the game runs the classes in this mod's `java` folder, built
+from `src` by `tools\build-hd.ps1`. Once a frame they give the
 game a canvas whose depth can be read and tell the filter where it is. Nothing in the game is replaced, and
 if the code fails it switches itself off.
 
@@ -481,14 +482,14 @@ The game's console says `[Delver HD] depth is available to filters` when the cod
 ## Changing strengths while the game runs
 
 With the code half running, the mod looks at its own shader files a few times a second and rebuilds any shader
-whose file has changed, so a number edited in a file (by hand or by the DelverHD app) shows in the running game
+whose file has changed, so a number edited in a file (by hand, or by the window below) shows in the running game
 within a second. A file that won't build is ignored and the shader stays as it was; the game's console says so.
 
 ## The settings window in the game
 
 With the code half running, the game's main menu and its pause menu have a **Delver HD** button, and **Tab**
-opens the same window from play. It is made of the game's own menu parts and changes every strength the
-DelverHD app can, with the mouse, the keys or a controller, with the game showing behind it.
+opens the same window from play. It is made of the game's own menu parts and changes every
+strength, with the mouse, the keys or a controller, with the game showing behind it.
 
 ![The Delver HD window in a game, on its Fire and torches page, with a torch beside it](../../workshop/screenshots/11-game-settings-fire.jpg)
 
@@ -496,8 +497,9 @@ To change a setting and see it at once: in a game, press **Tab**, move a slider,
 back to play and look, and press **Tab** once more to change it again. The window opens where you left it.
 
 - The first page has a tick box for the game's own look (what F8 does), a switch between Simple (the settings
-  that matter most) and Expert (all of them), Presets (the app's own, and any saved in the app), and the list of
-  pages: Fire and torches, Light, Shadow and so on, as in the app.
+  that matter most) and Expert (all of them), Presets, the Look, the list of pages
+  (Fire and torches, Light, Shadow and so on) and, below them, the tools.
+- With a controller, B goes back a page, and from the first page closes the window.
 - On a page, an on-or-off setting is a tick box and the rest are sliders with their number. The foot of the
   window says what the setting pointed at does. A longer hint comes in pages marked (1/2), (2/2) and so on,
   which turn over every few seconds, or at a click on the hint, or with the controller's map button (Y on an
@@ -516,13 +518,12 @@ back to play and look, and press **Tab** once more to change it again. The windo
   opens where it was left: the same page, tab and place in the list. Where Tab is one of the player's own keys
   in the game's options, F7 does this instead. Tab does nothing while a preset's name is being typed.
 - If Delver HD's filter is not chosen in the game's options, the window says so and offers to choose it.
-- **Look** chooses the texture pack: Delver's own textures or a converted pack, as on the app's Play page. In
+- **Look** chooses the texture pack: Delver's own textures or a converted pack. In
   a game it shows at once; chosen from the main menu, it shows when a game is loaded. Only packs (and the maps
   for the game's own textures) are switched, never another mod.
 - On the Presets page, **Save as** keeps the settings as they stand under a name (a free name is filled in, so
   a controller can save without typing), each preset of your own has a **Delete** that asks for a second press,
-  **Copy to share** puts the settings on the clipboard as one line, and **Paste** takes such a line. The
-  presets are the app's configs, so one saved in either shows in both.
+  **Copy to share** puts the settings on the clipboard as one line, and **Paste** takes such a line.
 
   ![The Presets page of the Delver HD window](../../workshop/screenshots/12-game-presets.jpg)
 - The window fits the screen at every UI size the game's options allow: where it would be too big (a large UI
@@ -530,13 +531,40 @@ back to play and look, and press **Tab** once more to change it again. The windo
   where that row would run into the Discord button (with another mod's button in it too, such as Delver
   Multiplayer's), in the top left-hand corner.
 
-It writes what the app writes: the numbers into the mod's shader files, the choices into
-`save\hd-settings.txt`, the Look into `save\modslist.dat`, and saved presets into `DelverHD presets` in the
-player's own folder, so the two can be used in turn. Simple or Expert and the preset last chosen are kept in
+It writes the numbers into the mod's shader files, the choices into `save\hd-settings.txt` (put back into the shader
+files as the game starts, after a Workshop update has replaced them), the Look into `save\modslist.dat`, and saved
+presets into `DelverHD presets` in the player's own folder. Simple or Expert, the preset that comes with each look and the preset last chosen are kept in
 `save\hd-settings-window.txt`. The list of settings is read from `hd-settings-table.txt` in the mod's folder,
-which the build writes from the app's `Settings.java`; without that file there is no button and nothing else
-changes. Installing, converting packs, making texture maps, switching other mods and preset files stay in the
-app, and so does everything for a game without the loader.
+which the build writes from `tools\hd-settings\src\hdsettings\Settings.java`; without that file there is no button and
+nothing else changes.
+
+## The tools
+
+Four windows made of Mod Tools' parts (`tools\modtools.json` lists them). They open from **Tools** in the Delver HD
+window and from the main menu's **Mod Tools** button. Without Harminoff's Mod Loader they are left out: the log says so
+once, and the Delver HD window says where to get it.
+
+- **Minecraft texture packs** (`PacksWindow`): the pack, a second one that fills its gaps, a name and the size. The
+  converter (`tools\mcpack2delver`, compiled into the mod's `java` folder) runs in a process of its own while the game
+  goes on (`PackWork`). It writes into `hd-converting` in Delver's folder, and the pack is moved into `mods` once it is
+  whole. Then its own page offers it as the Look. The packs made are listed, each to use or delete.
+- **Maps for textures** (`MapsWindow`, `MapMaker`): maps worked out for Delver's own textures, in `mods\HD-Maps`, on
+  only while no pack is the Look. Also for Doom Delver's imported textures.
+- **Presets for looks** (`LooksWindow`): the preset chosen along with each Look, and presets that come as a file.
+- **Other mods** (`ModsWindow`, `OtherMods`): each on or off, from the next start, and how it gets along: works with the
+  others, shows over one where both change the same pictures, replaces shaders of Delver HD's, runs its own code.
+
+## What it does by itself as the game starts
+
+`Startup.java` does what the DelverHD app once did before the game:
+
+- The player's settings are put back into the shader files, before the game builds them.
+- On a Steam Deck (`SteamDeck=1` in the environment) where no settings have been chosen yet, the Handheld preset is.
+- The HD filter is chosen the first time the mod runs. That is remembered (`filter.chosen` in
+  `save\hd-settings-window.txt`), so a player who then chooses another keeps it.
+- With two copies of Delver HD on, or two converted packs, all but one are switched off.
+- Doom Delver's imported textures are looked at every few seconds, and maps are made for new ones in a process of its
+  own (`DoomMaps`). The game shows them when they are ready.
 
 ## Comparing with the game as it comes (F8)
 
@@ -546,7 +574,7 @@ from `delver.jar`, with its own 4 moving lights, its own crisp reading of textur
 its edge smoothing, if chosen); the solid torches, items, plants and the like give the game's own pictures back,
 the game's halos round lights show (with its Shadows option on), and ice is no longer slippery. F8 again puts
 Delver HD back as it was. Texture packs stay as they are: only Delver HD is switched. The game's console says
-`[Delver HD] F8: ...` each time. Changes made in the DelverHD app while the game's own look is on show once
+`[Delver HD] F8: ...` each time. Changes made to the settings while the game's own look is on show once
 F8 switches Delver HD back.
 
 ## The test room
@@ -588,6 +616,10 @@ Every strength is a named number at the top of its file:
 
 After a change, run `tools\check-shaders.ps1` from the repo: a shader with a mistake in it makes the game draw
 plain magenta, and the check finds the mistake first.
+
+A Steam Deck's graphics drivers (Mesa) are stricter than Windows' ones. None of these files has a `#version` line, so
+Mesa holds them to GLSL 1.10: no whole number where a fraction is wanted, no `1.0f`, no array constructors, no functions
+of later versions. `tools\check-shaders.ps1 -Java <java.exe>` checks them with Mesa itself; the top of the script says how.
 
 ## Working with other mods
 
@@ -632,7 +664,7 @@ Minecraft packs, work alongside it.
 - Doom's levels get a grimier grade than Delver's own (`c_grime`): their dark is lifted to show the dirt in
   it, shadows go olive-brown, colour is worn a little and the corners are darker. A level counts as Doom's when Doom Delver's pictures are about in it.
 - Doom's own textures (with "Doom textures" chosen in Doom Delver's importer) get relief and shine maps,
-  remade before the game starts when an import adds textures. Their relief is built in blocks the size of
+  made by themselves a few seconds after an import adds textures. Their relief is built in blocks the size of
   Delver's pixels, so walls step out as Delver's do. Their lights glow: light strips, switches, exit signs,
   the ceilings' light panels and the readouts on computer screens. When Delver HD's rules for these maps change,
   they are made again (`data/delverhd-doom-maps.txt` holds the rules they were made by).
@@ -641,13 +673,12 @@ Minecraft packs, work alongside it.
   lights with a source (light panels, lamps, liquids, sky). Maps converted before Doom Delver set it need
   converting again (Doom Delver's importer: Update all).
 - Doom's own wall and floor textures, as Doom Delver imports them into `mods\DoomDelver-MyMaps`, get relief and
-  shine maps beside them, worked out by the DelverHD app from the player's own imported pictures (nothing of
+  shine maps beside them, worked out on the player's PC from their own imported pictures (nothing of
   Doom's ships with Delver HD). Each tall 64x128 wall cell is worked as one texture, with no stretching, and a
   texture wider than a tile as a whole, so its strips meet without seams. Its name says what it is made of
   (metal, tech, stone, wood, liquid) and whether it glows: screens, lamps, switches, exit signs and liquids do,
-  as the Brightmaps Plus pack marks them, but not the large ceiling-light flats. The app makes them again
-  before it starts the game whenever an import has added textures (noted in `save\hd-launch.txt` when started
-  from Steam), and "Make maps" does them too. Without Delver HD the extra files do nothing.
+  as the Brightmaps Plus pack marks them, but not the large ceiling-light flats. They are made again
+  by themselves whenever an import has added textures, and by hand in the Maps for textures window. Without Delver HD the extra files do nothing.
 
 `water.frag` includes the simplex noise function by Ian McEwan, Ashima Arts (MIT licence), as Delver's own does.
 `post_filter_hd.frag` includes a port of AMD FidelityFX Super Resolution 1 (EASU, and a sharpen after RCAS),
@@ -687,7 +718,7 @@ depend on where you stand or what is on screen, so they don't come and go as you
   the pillar a torch hangs on) are left out, as the map is too coarse to keep the wall's face open past them;
   each torch's own spot is kept clear, so its light leaves its niche by the open side.
 - What stands in the level (monsters, items, plants) still shades from the screen and from its shape.
-- App: "Shadows from the level" (`c_gridShadows`) and "Models in level shadows" (`c_gridModels`).
+- Settings: "Shadows from the level" (`c_gridShadows`) and "Models in level shadows" (`c_gridModels`).
   `c_surfaceGap` and `c_torchGap` set how near a surface and a torch the map stops shading.
 
 ### Contact shadows from the screen
@@ -699,4 +730,4 @@ passes behind what is seen there, softly at both ends, and the depth is read bet
 of pixels, so the stepped outline of a model doesn't print teeth into its shadow. They reach about a tile
 (`c_contactReach`); long shadows are the map's and the figures'.
 
-- App: "Contact shadows" (`c_contact`, 0 brings back the older, longer march).
+- Setting: "Contact shadows" (`c_contact`, 0 brings back the older, longer march).

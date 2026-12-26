@@ -1,6 +1,9 @@
 # Delver HD on the Steam Workshop: plan
 
 How Delver HD gets to players through the Workshop, what they do to use it, and what has to change first.
+**An older plan, kept for its reasons.** Since 26 December 2026 the DelverHD app is gone (its work is in the game), and new
+players use Harminoff's Mod Loader in place of the launch line: see `workshop/UPLOAD.md` and the README.
+
 Nothing here uploads anything: uploading is done by hand, from Delver's editor, with your own Steam account,
 as for Doom Delver (`Doom Delver\workshop\UPLOAD.md`).
 

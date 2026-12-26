@@ -56,7 +56,7 @@ Only keep one converted pack switched on at a time: they all replace the same fi
   is passed over like a missing one: the next block in the table's list is tried, then the next pack on the
   command line. The report names every texture passed over, and why.
 - The report also says which version of the converter made the mod. When a later version changes how big
-  things come out or which texture they are drawn from, the DelverHD app marks the packs made before it;
+  things come out or which texture they are drawn from, the window in the game marks the packs made before it;
   converting a pack again under the same name replaces it.
 - Weapons are flipped, because Delver's point up and to the left and an item's picture is also how it looks in
   the hand.
@@ -108,7 +108,7 @@ full-screen filter (glow, clarity, film-like contrast) and smoother water. Its o
 the filter on and what each setting does. It works alongside a converted pack. In the game, F8 switches between
 Delver HD and the game as it comes, for before-and-after comparisons (see its README). With its code half
 running, a **Delver HD** button in the main and pause menus (or **Tab** in play) opens a window that changes
-every setting in the game itself, as the app's HD settings page does.
+every setting in the game itself.
 
 `tools\check-shaders.ps1` compiles a mod's shaders with Delver's own Java and libGDX and reports any that fail,
 which the game itself only shows as magenta.
@@ -124,87 +124,29 @@ for lighting only: the depth some packs also carry in them is not.
 
 ## Maps for textures that have none
 
-Delver's own textures, and packs without maps, can have maps worked out from the pictures: the app's "Make maps
-for Delver's own textures" button, or `java -jar DelverHD.jar makemaps`, writes them for the game's wall sheets
-into a mod folder of their own, `mods\HD-Maps`, on your PC. `makemaps <mod folder>` does the same for a texture
-mod's sheets, beside them, and for Doom Delver's imported Doom textures (`mods\DoomDelver-MyMaps`), which
-the app also keeps up to date as it starts the game. Light and dark are read as height after smoothing at several scales; flat, bright,
+Delver's own textures, and packs without maps, can have maps worked out from the pictures: the "Maps for textures"
+window in the game writes them for the game's wall sheets into a mod folder of their own, `mods\HD-Maps`, on your PC, and
+for Doom Delver's imported Doom textures (`mods\DoomDelver-MyMaps`), which Delver HD also keeps up to date by itself. Light and dark are read as height after smoothing at several scales; flat, bright,
 strongly coloured parts are taken as smooth, and gold as metal. Delver HD uses maps only with the sheet they
-were made from. Maps made from the game's art stay on your PC; they are not part of this repo or of the app.
+were made from. Maps made from the game's art stay on your PC; they are not part of this repo or of the mod.
 
-## The DelverHD app
+## The tools in the game
 
-One window that does what the scripts here do, for people who don't have a developer kit installed. Each
-thing is done in one place: the look is chosen on Play, the effects tuned on HD settings, packs made on Texture
-packs, and the game found and set up on Setup.
+What the scripts here do, players do in Delver itself. With Harminoff's Mod Loader, Delver HD brings four windows (under
+**Tools** in the Delver HD window, or behind the main menu's **Mod Tools** button): converting a Minecraft pack, maps for
+textures, the preset that comes with each look, and the other mods. `mods/HDDelver/README.md` describes them.
 
-- **Play**: the page it opens on. Choose the look: the textures from a drop-down (Delver's own or one converted
-  pack; only one pack can show, so choosing one puts the others away, and HD-Maps goes on only with Delver's
-  own textures, which its maps are made for), and the HD config that comes with them each time they are
-  chosen ("None" keeps whatever is set). Tick the other mods, the Workshop's included; they are listed in the
-  order the game loads them (its own mods folder in name order, then the Workshop), numbered, each with how it
-  gets along with the rest: works with the others, shows over an earlier one where both change the same
-  pictures, partly hidden by a later one, runs its own code, or its folder is gone.
-  It checks the set: two mods that replace the same pictures, a mod in the game's list whose folder is gone,
-  mods that run their own code, an Delver HD or loader older than the app's, the HD filter not chosen. What it
-  can put right, Play puts right before starting the game (through Steam when the game came from Steam).
-  It follows the game as it runs: it knows when Delver isn't showing what is chosen (new code, a pack converted
-  again, mods switched while it ran) and offers Restart Delver, which closes the game as its own close button
-  would, puts the changes in and starts it again. The look is the exception: choose other textures while
-  the game runs and it shows them within a second or two, as it does a slider (Delver HD in the game watches
-  the game's list of mods for a converted pack or HD-Maps switched, and has the game load its art again).
-  Other mods switched while the game runs wait for the restart, because only art is safe to change under a
-  running game. Under the textures, "Convert a Minecraft pack..." goes to the
-  Texture packs page. When the app can't find Delver, the main button chooses its folder.
-- **HD settings**: Delver HD's strengths, in eleven tabs down the side: Fire and torches, Light, Shadow,
-  Enemies, Items and objects, Water, Lava, Walls and floors, Air, Colour and lens, and Sharpness and speed.
-  Each tab has headings, and beside each strength three bars say how much it changes the picture: a lot,
-  clearly, a little, or hardly at all. That was found by photographing the game with each one at its lowest
-  and its highest. Those that hardly show are together at the end of their tab, under **Little or no effect**.
-  A strength that can do nothing as the others stand is dimmed and says what it needs (Sway speed, while
-  nothing sways). **Simple** shows the ones most worth changing; **Expert** shows them all (at the top right;
-  the app remembers which you chose).
-  At the top is the **Delver HD effects** switch (off shows Delver as it comes; the mod stays installed) and
-  the **config**: a named set of every strength, with a line under it saying what the chosen one is for. The app
-  comes with sixteen. By how much they ask of the graphics card: Off (every effect the sliders reach switched off, to
-  compare with the game's own look), Handheld, Performance, Balanced and Full (the mod as it comes). Kinds of light:
-  Natural, Cinematic, Moody, Subtle and Steady. Looks that show one thing off: Solid (monsters that sway), Comic,
-  Papercraft, Noir, Flooded (water) and Infernal (fire and lava). Change the sliders and **Save as new...** keeps
-  them as a config of yours, by name, in the app; **Save** keeps further changes in it, **Delete** removes it.
-  **Share...** copies a config as one line to paste to someone (or pastes one), and exports or imports a file.
-  Your configs are small text files in a "DelverHD presets" folder in your user folder. Which config comes
-  with which textures is chosen on the Play page. If Delver HD isn't installed, is older than the app, or the loader is
-  missing, the page says so with a button to put it right (restarting the game first if it is running).
-  Settings are written into the installed mod's shader files, so they work with or without the loader. With
-  the loader, a game that is running picks a change up within a second: keep the app beside the game
-  (windowed) and move a slider. Without the loader a change shows the next time the game starts. They are
-  also kept in `save\hd-settings.txt` in Delver's folder, so installing the mod again, or a Workshop update,
-  doesn't lose them.
-- **Texture packs**: pick a Minecraft resource pack (and optionally a second one to fill its gaps), and it is
-  converted and written into the game's `mods` folder; the app then offers to show it. "Make maps for Delver's
-  own textures" gives the game's own textures relief and shine. Your converted packs are listed with the day
-  each was made and which one shows, and each can be deleted; which one shows is chosen on Play.
-- **Setup**: the Delver folder (the one that holds delver.jar; the app finds the Steam one itself). Installs the code mod loader into Delver (keeping the untouched jar as `delver.jar.original`),
-  installs the Delver HD mod, switches it on in the game's Mods list, and chooses the HD filter with post
-  processing on. It says what is and isn't in place, including when a game update has removed the loader.
-
-Build it with `tools\build-app.ps1`; that makes `dist\DelverHD\DelverHD.jar` and `DelverHD.bat`. Those two
-files are all a player needs: the jar carries the loader, the mod and the converter, and runs on the Java that
-comes with Delver, which the .bat looks for where Steam usually puts the game. None of the game's code or art
-is in it.
-
-Close Delver, and anything else that has `delver.jar` open, before installing or removing the loader.
-
-Every job is also a command, which is how the app is tested:
-
-    java -jar DelverHD.jar [--game <folder>] status        (and what Play would put right)
-    java -jar DelverHD.jar play                            (puts right what it can, then starts the game)
-    java -jar DelverHD.jar install | install-loader | remove-loader | install-mod | remove-mod
-    java -jar DelverHD.jar preset low|medium|high
-    java -jar DelverHD.jar set c_mist=0.2 c_wet=0
-    java -jar DelverHD.jar convert <pack> [<fallback pack>] [--name <mod name>] [--size <pixels>]
+There was a separate app for this once, `DelverHD.jar`. Players' Steam launch options name it, so a small jar of that name
+stays in the Workshop item for good. `launch <Steam's command>` makes sure a code mod loader is in and starts the game;
+opened by hand, it says where things are now. Its source is `tools\delverhd`, and `tools\build-app.ps1` builds
+`dist\DelverHD\DelverHD.jar`. It leaves `delver.jar` alone when `delver.l4j.ini` in Delver's folder starts Harminoff's Mod
+Loader, and otherwise puts its own loader into `delver.jar`. What it did is in `save\hd-launch.txt`.
 
 ## Code mods (a loader)
+
+Players get [Harminoff's Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3863781492) from the
+Workshop, a project of its own, which changes no file of the game's. The loader here is the older one, which `DelverHD.jar`
+puts in for players set up before it. Both start the same mods, and having both does no harm.
 
 Delver 1.08 only loads data, art and shaders from mods, but it still has the hook its own switched-off script
 loader used. `tools\install-loader.ps1` adds two small classes to `delver.jar` (source in `tools\modloader\src`)
@@ -230,4 +172,4 @@ named in `entities.dat` and the like, and each class listed in `java\main.txt` i
   own events won't get them. The published source of Delver ModLoader replaces the game's `Level` class with
   one that doesn't match 1.08, which is why this one changes no game classes.
 
-Delver HD's code half (`mods\HDDelver\src`, built by `tools\build-hd.ps1 -Install`) is the first user of it.
+Delver HD's code half (`mods\HDDelver\src`, built by `tools\build-hd.ps1 -Install`) was the first user of it.
