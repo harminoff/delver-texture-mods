@@ -1,0 +1,5 @@
+# Only starts the game, for what the log says and what is in save\ afterwards (tools\make-test-copy.ps1 -Fresh first).
+size 1280 800
+menu
+wait 3
+quit

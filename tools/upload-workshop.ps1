@@ -13,6 +13,9 @@
 # workshop\video.txt, if it is there, holds the id of a YouTube video (the part after v= or shorts/ in its address):
 # it is added to the item once, and kept when the screenshots are replaced.
 #
+# Nothing is uploaded while workshop\loader-id.txt is empty: the page and README.txt send players to Harminoff's Mod
+# Loader, and need its Workshop id ({LOADER_ID}).
+#
 # Steam must be running and signed in: Steam itself is who uploads, with the account signed in there. No name or
 # password is asked for. The uploader (tools\workshop\WorkshopUpload.java) uses the Steam library in the editor's
 # own jar, and needs a JDK of version 22 or newer on the path (java and javac). See workshop\UPLOAD.md.
@@ -42,6 +45,9 @@ if ($ScreenshotsOnly) { $PageOnly = $true; $Screenshots = $true }
 $editor = Join-Path $GameDir 'DelvEdit.jar'
 if (-not (Test-Path -LiteralPath $editor)) { throw "$editor not found (pass -GameDir)" }
 
+$loaderId = & (Join-Path $PSScriptRoot 'workshop\loader-id.ps1')
+if (-not $loaderId -and -not $Check) { throw "workshop\loader-id.txt is empty: put the Workshop id of Harminoff's Mod Loader in it first (the page sends players to it)" }
+
 # A check looks at the folder as it is; an upload makes it afresh, so what goes up is what the code is now.
 if (-not $Check -and -not $NoPackage -and -not $PageOnly) {
     & (Join-Path $PSScriptRoot 'package-workshop.ps1') -OutDir $Folder -GameDir $GameDir
@@ -60,6 +66,7 @@ if ($LASTEXITCODE -ne 0) { throw "javac failed with exit code $LASTEXITCODE" }
 
 $arguments = @('--folder', $Folder, '--title', $Title, '--notes', $Notes)
 if (-not $NoDescription) { $arguments += @('--description', $Description) }
+if ($loaderId) { $arguments += @('--loader-id', $loaderId) }
 if ($Visibility) { $arguments += @('--visibility', $Visibility) }
 if ($Screenshots) { $arguments += @('--screenshots', (Join-Path $root 'workshop\screenshots')) }
 $video = Join-Path $root 'workshop\video.txt'

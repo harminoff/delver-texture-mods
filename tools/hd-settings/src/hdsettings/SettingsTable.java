@@ -1,7 +1,8 @@
-package delverhd;
+package hdsettings;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -16,10 +17,10 @@ import java.util.Set;
  *   tab      name
  *   part     name                                  (the parts of the tab above, in the order shown)
  *   setting  name low high shipped simple toggle loader effect label hint needs files
- *   setup    name says changes                     (the app's own setups, in its order)
+ *   setup    name says changes                     (the presets Delver HD comes with, in order)
  * Lines starting with # are comments.
  *
- *   java -cp <classes> delverhd.SettingsTable mods\HDDelver
+ *   java -cp <classes> hdsettings.SettingsTable mods\HDDelver
  */
 final class SettingsTable {
     static final String FILE = "hd-settings-table.txt";
@@ -35,7 +36,7 @@ final class SettingsTable {
         File mod = new File(args[0]);
         try {
             File out = new File(mod, FILE);
-            Game.write(out, table(mod));
+            Files.write(out.toPath(), table(mod).getBytes("UTF-8"));
             System.out.println("Wrote " + out + " (" + Settings.ALL.size() + " settings)");
         } catch (IOException failed) {
             System.err.println("The settings table was not written: " + failed.getMessage());
@@ -45,7 +46,7 @@ final class SettingsTable {
 
     /** The whole file, read against the shaders in the mod's folder. */
     static String table(File mod) throws IOException {
-        StringBuilder text = new StringBuilder("# Delver HD's settings, made from the DelverHD app's Settings.java by the build. Don't edit.\n");
+        StringBuilder text = new StringBuilder("# Delver HD's settings, made from tools\\hd-settings (Settings.java) by the build. Don't edit.\n");
         Set<String> written = new HashSet<String>();
         for (String tab : Settings.TABS) {
             record(text, "tab", tab);
@@ -73,7 +74,7 @@ final class SettingsTable {
     private static double shipped(File mod, Settings.Setting setting) throws IOException {
         File shader = new File(mod, setting.files[0]);
         if (!shader.isFile()) throw new IOException(setting.name + ": " + shader + " is missing");
-        Double value = Settings.in(Game.read(shader), setting.name);
+        Double value = Settings.in(new String(Files.readAllBytes(shader.toPath()), "UTF-8"), setting.name);
         if (value == null) throw new IOException(setting.name + " is not in " + shader);
         return value;
     }

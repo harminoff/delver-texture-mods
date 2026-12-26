@@ -1,9 +1,13 @@
-package delverhd;
+package hddelver;
 
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -39,6 +43,9 @@ import javax.imageio.ImageIO;
  * "has maps") and name_s.png (red smoothness, green reflectance, blue glow, alpha depth), beside name.png.
  * An empty texture slot gets alpha 0, so Delver HD's own guess covers whatever is put there later.
  * See docs/research/doom-texture-maps-research.md.
+ *
+ * It takes a while and a good deal of memory, so it runs in a process of its own (MapsWork), and names nothing of
+ * the game's or of Mod Tools'.
  */
 final class MapMaker {
     /** The mod folder that holds maps made from Delver's own textures. */
@@ -62,6 +69,32 @@ final class MapMaker {
     private static final float DOOM_FLAT_SHINE = 0.38f;   // floors then mirror about half as much as one without maps
 
     private MapMaker() {
+    }
+
+    /** Told how far it is: from 0 to 1, and what is being done. */
+    interface Progress {
+        void at(double part, String doing);
+    }
+
+    private static String read(File file) throws IOException {
+        return new String(Files.readAllBytes(file.toPath()), "UTF-8");
+    }
+
+    private static byte[] bytesOf(InputStream in) throws IOException {
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[65536];
+            for (int n = in.read(buffer); n >= 0; n = in.read(buffer)) out.write(buffer, 0, n);
+            return out.toByteArray();
+        } finally {
+            in.close();
+        }
+    }
+
+    /** The game's own jar, untouched if a loader was put into it. */
+    static File jar(File delver) {
+        File original = new File(delver, "delver.jar.original");
+        return original.isFile() ? original : new File(delver, "delver.jar");
     }
 
     /** One wall sheet: its file, how many textures across, how many tiles up each reaches. */
@@ -94,31 +127,33 @@ final class MapMaker {
     private static List<Sheet> gameSheets(ZipFile delver) throws IOException {
         ZipEntry entry = delver.getEntry("data/walltextures.dat");
         if (entry == null) throw new IOException("delver.jar has no data/walltextures.dat (a different game version?)");
-        List<Sheet> found = sheets(new String(Payload.bytesOf(delver.getInputStream(entry)), "UTF-8"));
+        List<Sheet> found = sheets(new String(bytesOf(delver.getInputStream(entry)), "UTF-8"));
         if (found.isEmpty()) throw new IOException("data/walltextures.dat lists no sheets");
         return found;
     }
 
-    /** Makes maps for Delver's own wall sheets, into the HD-Maps mod. Returns what it did, a line a sheet. */
-    static List<String> forGame(Game game) throws IOException {
-        File jar = game.backup().isFile() ? game.backup() : game.jar();
-        File mod = new File(game.folder, "mods/" + MOD);
+    /** Makes maps for Delver's own wall sheets, into the HD-Maps mod of the game in this folder. Returns what it did, a line a sheet. */
+    static List<String> forGame(File game, Progress progress) throws IOException {
+        File mod = new File(game, "mods/" + MOD);
         List<String> report = new ArrayList<String>();
-        ZipFile delver = new ZipFile(jar);
+        ZipFile delver = new ZipFile(jar(game));
         try {
-            for (Sheet sheet : gameSheets(delver)) {
+            List<Sheet> sheets = gameSheets(delver);
+            int done = 0;
+            for (Sheet sheet : sheets) {
+                progress.at(done++ / (double) sheets.size(), "Making maps for " + new File(sheet.file).getName());
                 ZipEntry entry = delver.getEntry(sheet.file);
                 if (entry == null) continue;
-                BufferedImage picture = ImageIO.read(new ByteArrayInputStream(Payload.bytesOf(delver.getInputStream(entry))));
+                BufferedImage picture = ImageIO.read(new ByteArrayInputStream(bytesOf(delver.getInputStream(entry))));
                 if (picture == null) continue;
                 report.add(write(picture, sheet, new File(mod, sheet.file)));
             }
         } finally {
             delver.close();
         }
-        Game.write(new File(mod, "about.txt"), "Normal and shine maps for Delver's own wall, floor and ceiling textures, worked out from the\n"
-                + "pictures by the DelverHD app on this PC. Delver HD uses them, with its code half running, wherever\n"
-                + "no other mod has replaced the texture sheet they were made from. Delete this folder to go without.\n");
+        Files.write(new File(mod, "about.txt").toPath(), ("Normal and shine maps for Delver's own wall, floor and ceiling textures, worked out from the\n"
+                + "pictures by Delver HD on this PC. Delver HD uses them, with its code half running, wherever\n"
+                + "no other mod has replaced the texture sheet they were made from. Delete this folder to go without.\n").getBytes("UTF-8"));
         return report;
     }
 
@@ -126,19 +161,19 @@ final class MapMaker {
      * Makes maps for a texture mod's wall sheets, beside them: the game's sheets it replaces and the sheets of
      * its own its walltextures.dat lists. A folder of Doom Delver's imported maps is done as Doom textures.
      */
-    static List<String> forMod(Game game, File mod) throws IOException {
+    static List<String> forMod(File game, File mod) throws IOException {
         if (!mod.isDirectory()) throw new IOException("no such mod folder: " + mod);
-        if (new File(mod, DOOM_ART).isFile()) return forDoom(mod);
+        if (new File(mod, DOOM_ART).isFile()) return forDoom(mod, (part, doing) -> { });
         List<String> report = new ArrayList<String>();
         Map<String, Sheet> wanted = new LinkedHashMap<String, Sheet>();
-        ZipFile delver = new ZipFile(game.backup().isFile() ? game.backup() : game.jar());
+        ZipFile delver = new ZipFile(jar(game));
         try {
             for (Sheet sheet : gameSheets(delver)) wanted.put(sheet.file, sheet);
         } finally {
             delver.close();
         }
         File own = new File(mod, "data/walltextures.dat");
-        if (own.isFile()) for (Sheet sheet : sheets(Game.read(own))) wanted.put(sheet.file, sheet);
+        if (own.isFile()) for (Sheet sheet : sheets(read(own))) wanted.put(sheet.file, sheet);
         for (Sheet sheet : wanted.values()) {
             File file = new File(mod, sheet.file);
             if (!file.isFile()) continue;
@@ -161,8 +196,19 @@ final class MapMaker {
         File folder = sheet.getParentFile();
         if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("could not make " + folder);
         String stem = sheet.getName().substring(0, sheet.getName().length() - 4);
-        ImageIO.write(maps[0], "png", new File(folder, stem + "_n.png"));
-        ImageIO.write(maps[1], "png", new File(folder, stem + "_s.png"));
+        save(maps[0], new File(folder, stem + "_n.png"));
+        save(maps[1], new File(folder, stem + "_s.png"));
+    }
+
+    /** Under another name first: the game may be reading the picture there now, and must never see half of one. */
+    private static void save(BufferedImage picture, File file) throws IOException {
+        File part = File.createTempFile("hd-", ".new", file.getAbsoluteFile().getParentFile());
+        try {
+            ImageIO.write(picture, "png", part);
+            Files.move(part.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        } finally {
+            Files.deleteIfExists(part.toPath());
+        }
     }
 
     /**
@@ -203,8 +249,8 @@ final class MapMaker {
             File art = new File(mod, DOOM_ART), list = new File(mod, "data/walltextures.dat");
             if (!art.isFile() || !list.isFile()) return false;
             File stamp = new File(mod, DOOM_MAPS_STAMP);
-            if (!stamp.isFile() || !Game.read(stamp).trim().equals(String.valueOf(DOOM_MAPS_RULES))) return true;
-            for (Sheet sheet : sheets(Game.read(list))) {
+            if (!stamp.isFile() || !read(stamp).trim().equals(String.valueOf(DOOM_MAPS_RULES))) return true;
+            for (Sheet sheet : sheets(read(list))) {
                 if (!isDoomSheet(sheet.file)) continue;
                 File picture = new File(mod, sheet.file);
                 if (!picture.isFile()) continue;
@@ -247,14 +293,14 @@ final class MapMaker {
      * first: they are put back together, made into maps as the whole texture, and cut apart again, so the
      * strips' maps meet as the strips do. Walls are 64x128 (rowScale 2) and wrap at 128 up.
      */
-    static List<String> forDoom(File mod) throws IOException {
+    static List<String> forDoom(File mod, Progress progress) throws IOException {
         File list = new File(mod, "data/walltextures.dat");
         if (!list.isFile()) throw new IOException(mod.getName() + " has no data/walltextures.dat");
         Map<String, Sheet> byFile = new LinkedHashMap<String, Sheet>();
-        for (Sheet sheet : sheets(Game.read(list))) byFile.put(sheet.file, sheet);
+        for (Sheet sheet : sheets(read(list))) byFile.put(sheet.file, sheet);
 
         List<Cell> walls = new ArrayList<Cell>(), flats = new ArrayList<Cell>();
-        for (String line : Game.read(new File(mod, DOOM_ART)).split("\\r?\\n")) {
+        for (String line : read(new File(mod, DOOM_ART)).split("\\r?\\n")) {
             String[] word = line.trim().split("\\s+");
             if (word.length < 3) continue;
             if (word[0].equals("W") && word.length >= 4) walls.add(new Cell(word[1], word[1] + " " + word[2], number(word[3]), walls.size()));
@@ -274,20 +320,28 @@ final class MapMaker {
                 new BufferedImage(picture.getWidth(), picture.getHeight(), BufferedImage.TYPE_INT_ARGB)});
         }
 
-        int textures = 0;
+        int textures = 0, tried = 0;
         Map<String, List<Cell>> byTexture = new LinkedHashMap<String, List<Cell>>();
         for (Cell cell : walls) {
             List<Cell> strips = byTexture.get(cell.key);
             if (strips == null) byTexture.put(cell.key, strips = new ArrayList<Cell>());
             strips.add(cell);
         }
+        double all = Math.max(1, byTexture.size() + flats.size() + maps.size());
         for (List<Cell> strips : byTexture.values()) {
+            progress.at(tried++ / all, "Making maps for Doom's walls");
             Collections.sort(strips, (a, b) -> Integer.compare(a.strip, b.strip));
             if (doomTexture(strips, "walls", byFile, pictures, maps)) textures++;
         }
-        for (Cell cell : flats) if (doomTexture(Collections.singletonList(cell), "flats", byFile, pictures, maps)) textures++;
-        for (Map.Entry<String, BufferedImage[]> made : maps.entrySet()) save(made.getValue(), new File(mod, made.getKey()));
-        java.nio.file.Files.write(new File(mod, DOOM_MAPS_STAMP).toPath(),
+        for (Cell cell : flats) {
+            progress.at(tried++ / all, "Making maps for Doom's floors and ceilings");
+            if (doomTexture(Collections.singletonList(cell), "flats", byFile, pictures, maps)) textures++;
+        }
+        for (Map.Entry<String, BufferedImage[]> made : maps.entrySet()) {
+            progress.at(tried++ / all, "Writing the maps");
+            save(made.getValue(), new File(mod, made.getKey()));
+        }
+        Files.write(new File(mod, DOOM_MAPS_STAMP).toPath(),
                 (DOOM_MAPS_RULES + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
         List<String> report = new ArrayList<String>();
         report.add(mod.getName() + ": maps for " + textures + " Doom textures in " + maps.size() + " sheets");

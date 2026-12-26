@@ -15,19 +15,18 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * What the settings window shows and changes, kept the way the DelverHD app keeps it, so the two stay in step:
- * each number is written into every shader file of the mod that has "const float c_name = ...;", and the game's
- * save\hd-settings.txt keeps a "c_name = value" line for each setting that differs from what the mod comes with
- * (the app's Settings.apply does just this). The mod's watcher (Main.reloadChangedShaders) then rebuilds the
- * shaders, as it does for a change made in the app.
+ * What the settings window shows and changes: each number is written into every shader file of the mod that has
+ * "const float c_name = ...;", and the game's save\hd-settings.txt keeps a "c_name = value" line for each setting that
+ * differs from what the mod comes with. The mod's watcher (Main.reloadChangedShaders) then rebuilds the shaders. The
+ * files and their forms are the ones the DelverHD app had, so what players kept and shared from it still counts.
  *
  * The values shown are the ones in the shader texts the mod is using (Main.heldStrength), whatever F8 shows,
  * and a value just written stands in for its file's until the watcher has taken the file up.
  */
 final class SettingsStore {
-    /** The game's own record of the settings chosen, which the app writes too. */
+    /** The game's own record of the settings chosen. */
     static final File KEPT = new File("save", "hd-settings.txt");
-    /** Where the app keeps the setups saved in it, and what they end in. */
+    /** Where a player's own presets are kept, in their own folder, and what they end in. */
     static final String PRESETS = "DelverHD presets", EXTENSION = ".hdpreset";
 
     private final Main main;
@@ -73,14 +72,14 @@ final class SettingsStore {
         return all;
     }
 
-    /** Whether a setting can do nothing as the others stand: why (as the app says it), or null if it can. */
+    /** Whether a setting can do nothing as the others stand: why, or null if it can. */
     String idle(SettingsTable.Setting setting, boolean maps, boolean pack) {
         // The loader is there: this is running.
         if (setting.needs == null || setting.needs.isEmpty()) return null;
         for (String need : setting.needs.split(" ")) {
             if (need.isEmpty()) continue;
             if (need.equals("maps")) {
-                if (!maps) return "it needs texture maps, made on the DelverHD app's Texture packs page.";
+                if (!maps) return "it needs texture maps: a converted pack with some, or those made under Tools, Maps for textures.";
                 continue;
             }
             if (need.equals("pack")) {
@@ -193,7 +192,7 @@ final class SettingsStore {
                 try {
                     chosen.put(line.substring(0, equals).trim(), Double.valueOf(line.substring(equals + 1).trim()));
                 } catch (NumberFormatException skipped) {
-                    // A line edited by hand into something else is left out, as the app leaves it out.
+                    // A line edited by hand into something else is left out.
                 }
             }
         } catch (Throwable unreadable) {
@@ -202,11 +201,11 @@ final class SettingsStore {
         return chosen;
     }
 
-    /** The app's rule: a line for each setting chosen now or before that differs from what the mod comes with. */
+    /** A line for each setting chosen now or before that differs from what the mod comes with. */
     private void record(Map<String, Double> values) throws Exception {
         Map<String, Double> chosen = kept();
         chosen.putAll(values);
-        StringBuilder text = new StringBuilder("# Chosen in the DelverHD app or the game's own Delver HD window; kept when the mod is installed again.\n");
+        StringBuilder text = new StringBuilder("# Chosen in the game's Delver HD window; kept when the mod is installed again.\n");
         for (Map.Entry<String, Double> each : chosen.entrySet()) {
             SettingsTable.Setting setting = table.named(each.getKey());
             if (setting == null || Math.abs(setting.shipped - each.getValue()) < 1e-6) continue;
@@ -223,7 +222,7 @@ final class SettingsStore {
         return new File(System.getProperty("user.home"), PRESETS);
     }
 
-    /** The setups saved from the app, by name, in name order. */
+    /** The player's own presets, by name, in name order. */
     static List<String> savedNames() {
         List<String> names = new ArrayList<String>();
         File[] files = presetFolder().listFiles();
@@ -237,12 +236,12 @@ final class SettingsStore {
         return names;
     }
 
-    /** Whether a name is one of the app's own setups: one saved in the app under that name takes its place, as in the app. */
+    /** Whether a name is one of the presets Delver HD comes with: one the player saved under that name takes its place. */
     boolean builtIn(String name) {
         return table.setup(name) != null && !new File(presetFolder(), name + EXTENSION).isFile();
     }
 
-    /** Every setup there is to choose: the app's own, then those saved from it. */
+    /** Every setup there is to choose: those Delver HD comes with, then the player's own. */
     List<String> setupNames() {
         List<String> names = new ArrayList<String>();
         for (SettingsTable.Setup setup : table.setups) if (builtIn(setup.name)) names.add(setup.name);
@@ -253,7 +252,7 @@ final class SettingsStore {
     /** What a setup says of itself. */
     String says(String name) {
         if (builtIn(name)) return table.setup(name).says;
-        return "A preset of yours, saved here or in the DelverHD app.";
+        return "A preset of yours.";
     }
 
     /** Every setting's value under a setup: what the mod comes with, with the setup's own laid over. Null if there is no such setup. */
@@ -285,14 +284,14 @@ final class SettingsStore {
     /** Delver HD as it comes, when the table has no "Full" setup to say so. */
     static final String ASCOMES = "Full";
 
-    // ---- Setups to keep and to share, in the app's own form (its Settings.toText, fromText, save) ----------
+    // ---- Setups to keep and to share --------------------------------------------------------------------
 
     /**
-     * A set of values as the app writes it: a file's "name=value" a line under its heading, or the one line
-     * "DelverHD:name=value;..." for pasting to someone. In the window's order of the settings (the app's tabs).
+     * A set of values as text: a file's "name=value" a line under its heading, or the one line
+     * "DelverHD:name=value;..." for pasting to someone. In the window's order of the settings.
      */
     String toText(Map<String, Double> values, boolean oneLine) {
-        StringBuilder text = new StringBuilder(oneLine ? "DelverHD:" : "# A DelverHD preset. Open it from the app's HD settings page.\n");
+        StringBuilder text = new StringBuilder(oneLine ? "DelverHD:" : "# A DelverHD preset. In Delver: Delver HD, Presets.\n");
         for (SettingsTable.Setting setting : table.byName.values()) {
             Double value = values.get(setting.name);
             if (value == null) continue;
@@ -301,7 +300,7 @@ final class SettingsStore {
         return text.toString();
     }
 
-    /** Reads what toText wrote, in either form, as the app reads it: names it doesn't know and values it can't read are left out; the rest clamped. */
+    /** Reads what toText wrote, in either form: names it doesn't know and values it can't read are left out; the rest clamped. */
     Map<String, Double> fromText(String text) {
         Map<String, Double> values = new LinkedHashMap<String, Double>();
         if (text == null) return values;
@@ -321,7 +320,7 @@ final class SettingsStore {
         return values;
     }
 
-    /** The name a setup is saved under, as the app makes it safe for a file; empty if nothing usable is left. */
+    /** The name a setup is saved under, made safe for a file; empty if nothing usable is left. */
     static String safeName(String name) {
         return name == null ? "" : name.replaceAll("[^A-Za-z0-9 ._-]", "").trim();
     }
@@ -335,7 +334,7 @@ final class SettingsStore {
         return !safeName(name).isEmpty() && savedFile(name).isFile();
     }
 
-    /** Saves the values under the name, as the app's Save as does. The name it was saved under. */
+    /** Saves the values under the name. The name it was saved under. */
     String save(String name, Map<String, Double> values) throws Exception {
         String safe = safeName(name);
         if (safe.isEmpty()) throw new Exception("the name has no usable letters or numbers");
@@ -347,7 +346,7 @@ final class SettingsStore {
         return safe;
     }
 
-    /** Deletes one of the player's own setups (never one the app comes with). Says what went wrong, or null. */
+    /** Deletes one of the player's own setups (never one Delver HD comes with). Says what went wrong, or null. */
     String delete(String name) {
         if (!saved(name)) return "there is no preset of yours called " + name;
         File file = savedFile(name);
@@ -368,8 +367,8 @@ final class SettingsStore {
     // ---- What else the settings depend on ----------------------------------------------------------------
 
     /**
-     * Whether the game has texture maps (a converted pack, or the maps the app makes for the game's own textures)
-     * and a converted pack, among the mods switched on, as the app decides it: {maps, pack}.
+     * Whether the game has texture maps (a converted pack, or the maps made for the game's own textures)
+     * and a converted pack, among the mods switched on: {maps, pack}.
      */
     static boolean[] looks() {
         boolean maps = false, pack = false;
@@ -419,7 +418,7 @@ final class SettingsStore {
                 }
             }
             all.put(key, value.replaceAll("[\\r\\n]", " "));
-            StringBuilder text = new StringBuilder("# What the game's Delver HD window last showed: Simple or Expert, and the preset last chosen.\n");
+            StringBuilder text = new StringBuilder("# What the game's Delver HD windows remember: Simple or Expert, the preset last chosen, the preset that comes with a look.\n");
             for (Map.Entry<String, String> each : all.entrySet()) text.append(each.getKey()).append('=').append(each.getValue()).append('\n');
             Files.write(REMEMBERED.toPath(), text.toString().getBytes("UTF-8"));
         } catch (Throwable unwritable) {
@@ -427,7 +426,7 @@ final class SettingsStore {
         }
     }
 
-    /** Whether the DelverHD app was last left on Expert: where the window starts until it is switched itself. Only read. */
+    /** Whether the DelverHD app, which was there before this window, was last left on Expert: where the window starts until it is switched itself. Only read. */
     static boolean appExpert() {
         try {
             java.util.prefs.Preferences root = java.util.prefs.Preferences.userRoot();

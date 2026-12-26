@@ -14,14 +14,14 @@ import com.interrupt.managers.HUDManager;
 import java.lang.reflect.Field;
 
 /**
- * Changes the texture pack as the game runs. The DelverHD app picks a Look by switching converted packs
+ * Changes the texture pack as the game runs. A Look is picked (LookChoice) by switching converted packs
  * (and the maps made for the game's own textures) on and off in the game's list of mods, which the game
  * reads only as it starts. A few times a second this looks for a change to that list; when a pack's switch
  * differs from what the game has, it tells the game and has it load its art again, as its own debug
  * screen can. Other mods are left as they are: only art is safe to change under a running game.
  */
 final class LiveLook {
-    /** The folder of maps the DelverHD app makes for the game's own textures. */
+    /** The folder of maps made for the game's own textures. */
     private static final String MAPS = "mods/HD-Maps";
     /** What the converter leaves in every pack it makes. */
     private static final String REPORT = "/mcpack2delver-report.txt";
@@ -85,6 +85,24 @@ final class LiveLook {
             any = true;
         }
         if (!any) return false;
+        lookAgain(mods);
+        showing = pack == null ? "Delver's own textures" : pack.substring(Math.max(pack.lastIndexOf('/'), pack.lastIndexOf('\\')) + 1);
+        return true;
+    }
+
+    /**
+     * The look in use has new files under the same name (its pack converted again, maps made for it): the art is
+     * loaded again as for a change of look.
+     */
+    void again(String what) {
+        if (failed || Game.modManager == null) return;
+        lookAgain(Game.modManager);
+        showing = what;
+        owed = true;
+    }
+
+    /** Has the game go through its mods again. One switched on or off in this run is left as the game started with it. */
+    private static void lookAgain(ModManager mods) {
         // The game only ever adds to the files that mods ask it to leave out: start that again.
         try {
             Field excludes = ModManager.class.getDeclaredField("excludeFiles");
@@ -93,9 +111,12 @@ final class LiveLook {
         } catch (Throwable keep) {
             // Then a pack switched off goes on hiding what it hid, until the game restarts.
         }
-        mods.refresh();
-        showing = pack == null ? "Delver's own textures" : pack.substring(Math.max(pack.lastIndexOf('/'), pack.lastIndexOf('\\')) + 1);
-        return true;
+        OtherMods.asStarted(mods, true);
+        try {
+            mods.refresh();
+        } finally {
+            OtherMods.asStarted(mods, false);
+        }
     }
 
     /** Loads the art again once there is a level to show it in; a level that loads meanwhile does the same. */

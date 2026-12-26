@@ -44,7 +44,7 @@ public final class Main {
     static final int SEEN = 10;
     /**
      * Goes up whenever pictures come out a different size, in a different place or from a different texture
-     * than before. It is written in the report, so the DelverHD app can say which packs are worth converting
+     * than before. It is written in the report, so Delver HD's window can say which packs are worth converting
      * again.
      *   1 (no line in the report)  plants and items as big as Minecraft draws them, later fitted to Delver's.
      *   2  an item is no longer than Delver's whichever way it lies; pots are fitted; a fit is exact.
@@ -53,6 +53,9 @@ public final class Main {
     public static final int VERSION = 3;
     /** How a report says which converter made it. */
     private static final String VERSION_LINE = "Converter version ";
+
+    /** Told how far a conversion is, from 0 to 1, and what is being done. Delver HD's own window shows it; by hand nothing is said. */
+    public static java.util.function.BiConsumer<Double, String> progress = (part, doing) -> { };
 
     public static void main(String[] args) {
         try {
@@ -63,7 +66,7 @@ public final class Main {
         }
     }
 
-    /** The whole tool, returning what a command line would report: 0 for done. Also called by the DelverHD app. */
+    /** The whole tool, returning what a command line would report: 0 for done. Also called by Delver HD (PackWork). */
     public static int run(String[] args) throws IOException {
         List<File> sources = new ArrayList<File>();
         File game = new File("C:\\Program Files (x86)\\Steam\\steamapps\\common\\Delver");
@@ -168,6 +171,7 @@ public final class Main {
     }
 
     private static int convert(Mapping mapping, List<Pack> packs, ZipFile delver, File modDir, int size) throws IOException {
+        progress.accept(0.0, "Reading the pack");
         // The pack's resolution is the commonest width among the textures the table asks for.
         Map<Integer, Integer> widths = new HashMap<Integer, Integer>();
         for (Mapping.Sheet sheet : mapping.sheets) {
@@ -198,8 +202,9 @@ public final class Main {
         List<String> report = new ArrayList<String>();
         // Every texture some pack had but that was passed over as no picture of its thing, and why: see Model.
         Map<String, String> passedOver = new java.util.LinkedHashMap<String, String>();
-        int drawn = 0, partial = 0, kept = 0, mapped = 0;
+        int drawn = 0, partial = 0, kept = 0, mapped = 0, sheetsDone = 0;
         for (Mapping.Sheet sheet : mapping.sheets) {
+            progress.accept(0.05 + 0.95 * sheetsDone++ / mapping.sheets.size(), "Drawing " + sheet.path);
             ZipEntry entry = delver.getEntry(sheet.path);
             if (entry == null) {
                 throw new IOException("delver.jar has no " + sheet.path);

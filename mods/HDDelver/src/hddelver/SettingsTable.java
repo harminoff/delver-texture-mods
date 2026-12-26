@@ -10,12 +10,11 @@ import java.util.Map;
 
 /**
  * Every setting the settings window can show, read from hd-settings-table.txt in the mod's own folder. The
- * build writes that file from the DelverHD app's own list (Settings.java there), so the window and the app
- * show the same settings, under the same tabs and headings, with the same words.
+ * build writes that file from tools\hd-settings (Settings.java there), the one place a setting is described.
  *
  * One record a line, its fields split by a tab, the first field saying what it is; lines starting with #
  * are notes. "tab" starts a tab, "part" a heading in it, "setting" one setting under that heading, and
- * "setup" one of the app's own setups. A line of another kind, or one that can't be read, is left out.
+ * "setup" one of the presets Delver HD comes with. A line of another kind, or one that can't be read, is left out.
  */
 final class SettingsTable {
     static final String FILE = "hd-settings-table.txt";
@@ -145,7 +144,7 @@ final class SettingsTable {
         }
     }
 
-    /** "name=value" pairs, split by spaces or semicolons, as the setups and the app's saved setups have them. Unreadable ones are left out. */
+    /** "name=value" pairs, split by spaces or semicolons, as the presets have them. Unreadable ones are left out. */
     static Map<String, Double> numbers(String text) {
         Map<String, Double> values = new LinkedHashMap<String, Double>();
         for (String word : text.trim().split("[;\\s]+")) {
@@ -185,7 +184,7 @@ final class SettingsTable {
         return false;
     }
 
-    /** A number as the DelverHD app writes it: up to four places, no trailing zeros, at least one place. */
+    /** A number as it is written into the files: up to four places, no trailing zeros, at least one place. */
     static String number(double value) {
         String text = String.format(Locale.ROOT, "%.4f", value).replaceAll("0+$", "");
         return text.endsWith(".") ? text + "0" : text;

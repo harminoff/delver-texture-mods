@@ -1,3 +1,6 @@
+;; The Steam Workshop page of Delver HD, in Steam's BBCode. tools\upload-workshop.ps1 sends it as the item's description.
+;; Lines starting with ";;" (like these) are notes for whoever edits this file: they are never sent. {LOADER_ID} becomes
+;; the Workshop id of Harminoff's Mod Loader (workshop\loader-id.txt). Steam takes under 8000 bytes.
 [h1]Delver HD[/h1]
 
 Light, shadow, water, lava and solid things for Delver, and your favourite Minecraft texture packs made into Delver ones. Every level, hand-made or generated, with no change to the levels.
@@ -10,7 +13,7 @@ Light, shadow, water, lava and solid things for Delver, and your favourite Minec
 [*][b]Solid things in place of flat pictures:[/b] enemies, torches, the item in your hand, items lying about, pots and urns, grass and weeds, arrows and bolts. Each is built from the game's own picture, so it keeps Delver's look from every side.
 [*][b]Living fire and magic:[/b] flames on all that burns, explosions, lightning arcs, beams and glowing bolts. Shots knock chips off walls.
 [*][b]Air and picture:[/b] haze, drifting dust, mist over water, glow round bright things and film-like colour.
-[*][b]Every effect adjustable, in the game or in a settings app[/b], Simple or Expert, with sixteen ready-made presets, from light ones for weak PCs to whole looks (Solid, Comic, Papercraft, Noir, Flooded, Infernal), and your own to save and share.
+[*][b]Every effect adjustable, in the game itself[/b], Simple or Expert, with sixteen ready-made presets, from light ones for weak PCs to whole looks (Solid, Comic, Papercraft, Noir, Flooded, Infernal), and your own to save and share.
 [/list]
 
 [h2]With Doom Delver[/h2]
@@ -27,72 +30,62 @@ Delver HD works with [b]Doom Delver[/b], which brings Doom's maps, monsters and 
 
 Each mod works alone. With both, Delver HD builds on Doom Delver's lighting instead of doubling it.
 
-[h2]Getting started[/h2]
+[h2]Setting it up[/h2]
+[b]Already set up,[/b] with Delver HD's line in Delver's launch options? Do nothing: all still works, and your settings are kept. For the new tools in the game, subscribe to Harminoff's Mod Loader as well.
 
-[b]Shaders only (nothing to install):[/b] in Delver, [i]Options > Graphics > Post Filter: HD[/i]. That gives the filter, water, lava and lighting.
+[b]New here?[/b] Once, for all our mods, with no launch options:
+[olist]
+[*][b]Subscribe[/b] to this item and to [url=https://steamcommunity.com/sharedfiles/filedetails/?id={LOADER_ID}]Harminoff's Mod Loader[/url].
+[*][b]On Windows:[/b] in Steam, right-click Delver > [i]Manage > Browse local files[/i]. Click [i]steamapps[/i] in the address bar, open [i]workshop > content > 249630 > {LOADER_ID}[/i] and double-click [i]Install.cmd[/i].
+[*][b]On Steam Deck[/b] (not tried on a real one yet): in Delver's [i]Properties > Compatibility[/i], force the newest numbered Proton. Then, in Desktop Mode, paste this in Konsole:
+[/olist]
+[code]bash ~/.local/share/Steam/steamapps/workshop/content/249630/{LOADER_ID}/install.sh[/code]
+Then press Play in Steam. Delver HD chooses its filter the first time and starts with the Full preset (Handheld on a Steam Deck).
 
-[b]Everything (recommended), one line, once:[/b] in Steam, right-click Delver > [i]Properties > General > Launch Options[/i], and paste:
+[b]Shaders only, with nothing to install:[/b] subscribe to this item alone and choose [i]Options > Graphics > Post Filter: HD[/i] in Delver. That gives the filter, water, lava and lighting, without the solid things and the settings window.
 
-[code]"C:\Program Files (x86)\Steam\steamapps\common\Delver\jre-x64-windows\bin\javaw.exe" -jar "C:\Program Files (x86)\Steam\steamapps\workshop\content\249630\3848328436\DelverHD\DelverHD.jar" launch %command%[/code]
+[h2]Settings, in the game[/h2]
+[b]Delver HD[/b] in the main menu or the pause menu opens a window with every effect in eleven tabs, the presets and the Look, by mouse, keys or controller. [b]Tab[/b] opens it while you play and closes it again. A change shows within a second. Your settings are kept in Delver's save folder, so updates don't lose them.
 
-Then start Delver as usual. Each time, Delver HD checks in a moment that it is set up (and puts it right after a Delver update or a Workshop update), then starts the game. The first time, it also adds [b]Delver HD[/b] to your Start menu: that opens the settings app.
-
-That line is for Steam's usual folder. If Delver is in another Steam library (say D:\SteamLibrary), put that folder in place of [i]C:\Program Files (x86)\Steam[/i], in both places: Steam puts Workshop items in the same library as the game. Right-click Delver > [i]Manage > Browse local files[/i] shows where it is. Keep the quotes.
-
-Nothing else to download: the app runs on the Java that comes with Delver.
+Under [b]Tools[/b] there, or the main menu's [b]Mod Tools[/b] button:
+[list]
+[*][b]Minecraft texture packs:[/b] makes them into Delver ones (below).
+[*][b]Maps for textures:[/b] relief and shine for Delver's own textures, and for your Doom maps' in Doom Delver.
+[*][b]Presets for looks:[/b] the preset that comes on with each texture pack, and presets sent to you as a file.
+[*][b]Other mods:[/b] your mods on and off, and whether each gets along with Delver HD.
+[/list]
 
 [h2]Minecraft texture packs in Delver[/h2]
-
-The settings app turns a [b]Minecraft Java Edition resource pack[/b] into a Delver texture mod: the walls, floors and ceilings, the items and the small things that stand in the levels (torches, plants, cobwebs, pots) are redrawn from the pack's blocks and items.
-
+A [b]Minecraft Java Edition resource pack[/b] becomes a Look for Delver: walls, floors, ceilings, items and the small things that stand in the levels (torches, plants, cobwebs, pots) are redrawn from its blocks and items.
 [olist]
-[*]Open [b]Delver HD[/b] from the Start menu and go to [b]Texture packs[/b].
-[*]Next to [i]Resource pack[/i], click [b]Choose a file...[/b] and pick the pack: a .zip as you downloaded it, an unzipped pack folder, or a Minecraft version .jar.
-[*]Optional: [i]Fills gaps from[/i] takes any block the first pack lacks from a second pack, as Minecraft does. A default Minecraft .jar there means nothing is left as Delver's own.
-[*]Optional: a name for the mod, and the texture size. "As the pack is" keeps the pack's own size, from 32 up to 128.
-[*]Click [b]Convert and install[/b]. Progress shows beside it; the new pack goes into Delver's mods folder and the app offers to show it.
-[*]On the [b]Play[/b] page, choose it under [b]Textures[/b], then press [b]Play[/b]. One pack shows at a time, so it's a drop-down; switch back to [i]Delver's own textures[/i] whenever you like.
+[*]Open [b]Minecraft texture packs[/b] and press [b]Choose the pack[/b]: a .zip as you downloaded it, an unzipped folder, or a Minecraft version .jar.
+[*]If you like, a second pack to fill gaps, a name, and the size.
+[*]Press [b]Convert[/b]. It takes from a few seconds to a minute or two, and you can play on meanwhile.
+[*]Press [b]Use it as the Look[/b]. It shows at once. The Look button in the Delver HD window changes back whenever you like.
 [/olist]
-
-[b]Relief and shine:[/b] packs with normal and specular maps (LabPBR, as in most "PBR" packs) bring them along, so bricks stand out from their mortar and wet stone gleams in torchlight. [b]Make maps for Delver's own textures[/b] does the same for the game's original art.
-
-[b]A config for each pack:[/b] on Play, [i]HD config with these textures[/i] picks which HD settings come on with that pack, for example softer light for a realistic pack or stronger shadows for a dark one.
-
-[b]Good to know:[/b]
+Packs with normal and specular maps (LabPBR) bring them along, so bricks stand out from their mortar and wet stone gleams.
 [list]
-[*]Monsters, doors, props (posts, bridges, barrels) and the HUD keep Delver's art. So do wands, rings, amulets, shields and the unique weapons, which have no Minecraft match.
-[*]Weapons are matched by material (wood, stone, iron, diamond).
-[*]Animated textures stand still; Delver HD animates the water and lava itself.
-[*]Bedrock packs and the single-picture packs from before Minecraft 1.5 can't be read.
-[*]Your converted packs are listed on the Texture packs page with the day each was made, and each can be deleted.
+[*]Monsters, doors, props and the HUD keep Delver's art. So do wands, rings, shields and the unique weapons.
+[*]Bedrock packs, and packs from before Minecraft 1.5, can't be read.
 [*]Texture packs are their makers' art. Convert them for your own play, and keep to each pack's licence before sharing what you make.
 [/list]
 
-[h2]Settings in the game[/h2]
-
-With the launch line in place, [b]Delver HD[/b] in the main menu or the pause menu opens a window with every setting, the presets and the textures, by mouse, keys or controller. [b]Tab[/b] opens it while you play and closes it again: change something, look, change it again.
-
-[h2]The settings app[/h2]
+[h2]Good to know[/h2]
 [list]
-[*][b]Play:[/b] whether all is ready, the textures and their config, and your other mods in the order the game loads them, with whether each gets along with Delver HD.
-[*][b]HD settings:[/b] Delver HD on or off, your config, and every effect in eleven tabs, marked by how much it changes the picture, Simple or Expert. A change shows in a running game within a second.
-[*][b]Texture packs:[/b] the converter, the maps for Delver's own textures, and your converted packs.
-[*][b]Setup:[/b] what is in place, and buttons to install, update or remove everything.
+[*]F8 switches Delver HD off and on, to compare.
+[*]Too heavy? Choose the [i]Balanced[/i], [i]Performance[/i] or [i]Handheld[/i] preset, or turn effects off one by one.
+[*]Works with other mods, texture mods too.
+[*][b]The old DelverHD app is gone:[/b] all it did is in the game now.
+[*]Made for Windows. It should run on a Steam Deck through Proton; tell me how it goes. It does not run on the Linux Delver.
+[*]If something is wrong, send me [i]modloader-log.txt[/i] from Delver's folder.
 [/list]
 
-Configs are small text files you can share: [b]Share...[/b] copies yours, and [b]Save as new...[/b] keeps your own. Your settings are kept in Delver's save folder, so updates don't lose them.
+[h2]What the loader is[/h2]
+Part of Delver HD is Java, which Delver only runs with a [b]code mod loader[/b]. Harminoff's Mod Loader puts two small files in Delver's folder and changes none of the game's own. Any mod with a [i]java[/i] folder has the same access to your PC as the game, so switch on only those you trust.
 
-[h2]What the setup does[/h2]
-
-The code half of Delver HD is Java, which Delver only runs with a [b]code mod loader[/b]: two small files added to delver.jar, with the untouched jar kept beside it as delver.jar.original. None of the game's own code is changed. With it in, any mod you switch on that has a "java" folder runs code with the same access to your PC as the game, so switch on only mods you trust.
-
-To undo it: [b]Delver HD[/b] in the Start menu > Setup > Remove the loader, and take the line out of Delver's launch options.
-
-[h2]Notes[/h2]
-[list]
-[*]F8 in the game switches Delver HD off and on, to compare.
-[*]Windows. The setup line uses the Java that comes with Delver on Windows.
-[*]Works with other mods. Texture mods and Delver HD get along; the Play page lists your mods and says so for each.
-[*]Too heavy for your PC? Choose the [i]Balanced[/i], [i]Performance[/i] or [i]Handheld[/i] config on HD settings, or turn effects off one by one.
-[*]If something doesn't look right, save\hd-launch.txt in Delver's folder says what the setup did last.
-[/list]
+[h2]Uninstalling[/h2]
+[olist]
+[*]Is there a line in Delver's launch options (right-click Delver > [i]Properties > General[/i]) with DelverHD.jar in it? Take it out [b]BEFORE[/b] you unsubscribe, or Delver will not start from Steam.
+[*]Unsubscribe. The page of Harminoff's Mod Loader says how to take the loader out; keep it if you use our other mods.
+[*]If you had that line, the loader is in delver.jar too: [i]Properties > Installed Files > Verify integrity of game files[/i] puts the game's own back.
+[/olist]

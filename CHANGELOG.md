@@ -4,6 +4,41 @@ What changed in each Steam Workshop upload of Delver HD
 ([item 3848328436](https://steamcommunity.com/sharedfiles/filedetails/?id=3848328436)). The newest is first.
 `workshop/changenotes.txt` holds the newest entry formatted for Steam's change notes.
 
+## December 26, 2026
+
+Everything is in the game now. The separate DelverHD app is gone, new players need no launch options, and all of it works
+with a controller.
+
+**Already set up? Do nothing.** The launch line goes on working, and settings, presets and converted packs are kept. The
+tools below need [Harminoff's Mod Loader](https://steamcommunity.com/sharedfiles/filedetails/?id=3863781492) from the
+Workshop. Without it Delver HD runs as before, and its window says where to get them. Anyone who unsubscribes from Delver
+HD must take its line out of Delver's launch options first, or Delver will not start.
+
+### The tools
+
+Under Tools in the Delver HD window, and behind the main menu's Mod Tools button.
+
+- **Minecraft texture packs** are converted in the game: the pack, a second one to fill gaps, a name and the size. The
+  game goes on meanwhile. The new pack can be used as the Look at once, and your packs are listed, to use or delete.
+- **Maps for textures**, for Delver's own art and for Doom Delver's imported maps. The Doom ones are made by themselves a
+  few seconds after an import.
+- **Presets for looks:** the preset that comes on with each look, and presets sent to you as a file.
+- **Other mods:** on or off, and whether each gets along with Delver HD.
+
+### Starting
+
+- **No launch options for new players:** Harminoff's Mod Loader is set up once, for all our mods.
+- **The HD filter is chosen once**, the first time. A player who then chooses another keeps it.
+- **On a Steam Deck** the first start uses the Handheld preset, if no settings have been chosen yet.
+- With two copies of Delver HD on, one is switched off.
+- The old launch line only makes sure a loader is in and starts the game. It leaves `delver.jar` alone where Harminoff's
+  Mod Loader is in, and takes the old app's "Delver HD" out of the Start menu.
+
+### The Delver HD window
+
+- **Controller:** B goes back a page, instead of closing the window from any page.
+- The shaders have been checked with Mesa, the graphics drivers a Steam Deck uses. They have not been tried on a real one.
+
 ## December 18, 2026
 
 Open land under the sky looks right again, the picture is quicker to draw, and the Delver HD buttons sit tidily beside

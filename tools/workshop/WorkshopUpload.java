@@ -50,8 +50,13 @@ import java.util.regex.Pattern;
  *   --video ID           add a YouTube video to the item, by the id in its address (once: not if it is there)
  *   --page-only          leave the mod's files and its change notes as they are, and only do what is asked of the
  *                        page with --visibility, --video and --screenshots
+ *   --loader-id ID       the Workshop id of Harminoff's Mod Loader, for {LOADER_ID} in the texts
  *   --create             make a new item when the folder has no modInfo.json; without it that is an error
  *   --check              upload nothing: say what would be sent, and what Steam has for the item now
+ *
+ * In the description and the change notes, lines that start with ";;" are notes for whoever edits the file and are
+ * not sent. Nothing goes up that still has {LOADER_ID} in it, README.txt in the folder included (package-workshop.ps1
+ * fills that one in).
  */
 public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback {
     private static final int DELVER = 249630;
@@ -59,6 +64,7 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
     private static final int LONGEST = 8000;
     /** Steam takes no screenshot as big as a megabyte ("LimitExceeded"); kept a little under. */
     private static final int BIGGEST = 1000000;
+    private static final String LOADER = "{LOADER_ID}";
 
     private SteamUGC ugc;
     private boolean answered;
@@ -85,7 +91,7 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
     }
 
     private int run(String[] args) throws Throwable {
-        String folderName = null, title = null, notesFile = null, descriptionFile = null, visibilityName = null, shotsFolder = null, video = null;
+        String folderName = null, title = null, notesFile = null, descriptionFile = null, visibilityName = null, shotsFolder = null, video = null, loaderId = null;
         boolean create = false, check = false, onlyShots = false;
         for (int i = 0; i < args.length; i++) {
             String arg = args[i];
@@ -100,6 +106,7 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
             else if (arg.equals("--visibility")) visibilityName = args[++i];
             else if (arg.equals("--screenshots")) shotsFolder = args[++i];
             else if (arg.equals("--video")) video = args[++i];
+            else if (arg.equals("--loader-id")) loaderId = args[++i];
             else throw new IllegalArgumentException("unknown: " + arg);
         }
         if (folderName == null) throw new IllegalArgumentException("--folder is needed");
@@ -109,6 +116,16 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
         if (!preview.isFile()) throw new IllegalArgumentException("no modPreview.png in " + folder);
         String notes = notesFile == null ? "" : text(notesFile, "change notes");
         String description = descriptionFile == null ? null : text(descriptionFile, "description");
+        if (loaderId != null) {
+            notes = notes.replace(LOADER, loaderId);
+            if (description != null) description = description.replace(LOADER, loaderId);
+        }
+        File players = new File(folder, "README.txt");
+        if (notes.contains(LOADER) || (description != null && description.contains(LOADER)) || (players.isFile() && read(players).contains(LOADER))) {
+            String why = LOADER + " is still in the texts: the Workshop id of Harminoff's Mod Loader goes in workshop\\loader-id.txt, then make the folder again";
+            if (!check) throw new IllegalArgumentException(why);
+            System.out.println("NOT READY TO UPLOAD: " + why);
+        }
         SteamRemoteStorage.PublishedFileVisibility visibility = visibility(visibilityName);
         List<File> shots = new ArrayList<File>();
         if (shotsFolder != null) {
@@ -374,7 +391,7 @@ public final class WorkshopUpload implements SteamUGCCallback, SteamUserCallback
     private static String text(String name, String what) throws Exception {
         File file = new File(name);
         if (!file.isFile()) throw new IllegalArgumentException("no such file for the " + what + ": " + file);
-        String all = read(file).replace("\r\n", "\n").trim();
+        String all = read(file).replace("\r\n", "\n").replaceAll("(?m)^\\s*;;.*\n?", "").trim();
         if (all.getBytes(StandardCharsets.UTF_8).length >= LONGEST) {
             throw new IllegalArgumentException("the " + what + " is too long for Steam (" + all.getBytes(StandardCharsets.UTF_8).length + " bytes; under " + LONGEST + " fit): " + file);
         }

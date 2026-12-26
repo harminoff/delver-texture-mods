@@ -15,19 +15,17 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * The Look, as the DelverHD app's Play page calls it: Delver's own textures, or one of the converted texture
- * packs the game can see. It is chosen as the app chooses it (its Mods.switchesFor and Game.setModEnabled): in
- * the game's list of mods (save\modslist.dat) the pack chosen is switched on, every other converted pack off,
- * and the maps the app makes for the game's own textures (mods\HD-Maps) on only with no pack. Nothing else in
- * the list is touched. LiveLook, which watches that list, then shows the new look in the running game, as it
- * does when the app changes it; and the app reads the same list, so it shows the same look as chosen.
+ * The Look: Delver's own textures, or one of the converted texture packs the game can see. In the game's list of
+ * mods (save\modslist.dat) the pack chosen is switched on, every other converted pack off, and the maps made for
+ * the game's own textures (mods\HD-Maps) on only with no pack. Nothing else in the list is touched. LiveLook,
+ * which watches that list, then shows the new look in the running game.
  */
 final class LookChoice {
-    /** The folder of maps the app makes for the game's own textures, as the game's list names it. */
+    /** The folder of maps made for the game's own textures (MapsWork), as the game's list names it. */
     static final String MAPS = "mods/HD-Maps";
     /** What the converter leaves in every pack it makes. */
     static final String REPORT = "mcpack2delver-report.txt";
-    /** How the app names the game's own textures where it remembers the setup that comes with a look. */
+    /** What the game's own textures are called where the preset that comes with a look is remembered. */
     private static final String OWN = "own";
 
     static final class Pack {
@@ -54,7 +52,10 @@ final class LookChoice {
         return Game.getFile(Options.getOptionsDir() + "modslist.dat").file();
     }
 
-    /** Every mod the game found, in its own mods folder (sorted, as the app sorts them) and then the Workshop's. */
+    /**
+     * Every mod there is, in the game's own mods folder (sorted, and with any made since the game started) and then
+     * the Workshop's, as the game found them.
+     */
     static List<String> mods() {
         List<String> local = new ArrayList<String>(), shared = new ArrayList<String>();
         Array<String> all = Game.modManager == null ? null : Game.modManager.getAllMods();
@@ -64,13 +65,18 @@ final class LookChoice {
                 (key.startsWith("mods/") ? local : shared).add(key);
             }
         }
+        File[] folders = new File("mods").listFiles();
+        if (folders != null) for (File folder : folders) {
+            String key = "mods/" + folder.getName();
+            if (folder.isDirectory() && !local.contains(key)) local.add(key);
+        }
         Collections.sort(local, String.CASE_INSENSITIVE_ORDER);
         Collections.sort(shared, String.CASE_INSENSITIVE_ORDER);
         local.addAll(shared);
         return local;
     }
 
-    /** The converted packs there are, in the order the app lists mods. */
+    /** The converted packs there are, in the order of mods(). */
     static List<Pack> packs() {
         List<Pack> packs = new ArrayList<Pack>();
         for (String key : mods()) {
@@ -80,12 +86,12 @@ final class LookChoice {
         return packs;
     }
 
-    /** Whether the maps the app makes for the game's own textures are there. */
+    /** Whether there are maps for the game's own textures. */
     static boolean mapsThere() {
         return new File(MAPS).isDirectory();
     }
 
-    /** Every line of the game's list: the mod as the list names it, and whether it is on (the app's reading). */
+    /** Every line of the game's list: the mod as the list names it, and whether it is on. */
     static Map<String, Boolean> switches() {
         Map<String, Boolean> switches = new LinkedHashMap<String, Boolean>();
         try {
@@ -99,7 +105,7 @@ final class LookChoice {
         return switches;
     }
 
-    /** The look in use, as the app decides it: of the packs switched on, the one converted last; null for the game's own. */
+    /** The look in use: of the packs switched on, the one converted last; null for the game's own. */
     static Pack current(List<Pack> packs) {
         Map<String, Boolean> switches = switches();
         Pack newest = null;
@@ -112,7 +118,7 @@ final class LookChoice {
 
     /**
      * Makes this pack the look, or the game's own textures for null, in the game's list. Says what went wrong,
-     * or null. The list is read and written once, with the lines changed as the app changes them one by one.
+     * or null.
      */
     static String choose(Pack chosen) {
         try {
@@ -123,23 +129,7 @@ final class LookChoice {
                 if (new File(folder, REPORT).isFile()) wanted.put(key, chosen != null && chosen.key.equals(key));
                 else if (key.equals(MAPS)) wanted.put(key, chosen == null);
             }
-            File list = list();
-            String text = list.isFile() ? read(list) : null, before = text;
-            for (Map.Entry<String, Boolean> each : wanted.entrySet()) {
-                String quoted = "\"" + each.getKey().replace("\\", "\\\\") + "\"";
-                if (text == null) {
-                    // The game has no list yet: it takes a missing line as on, so only an "off" needs one.
-                    if (each.getValue()) continue;
-                    text = "{\n\"modsEnabled\": {\n    " + quoted + ": false\n}\n}";
-                    continue;
-                }
-                text = withValue(text, "\"modsEnabled\"\\s*:\\s*\\{", quoted, String.valueOf(each.getValue()), "    ");
-            }
-            if (text != null && !text.equals(before)) {
-                File folder = list.getAbsoluteFile().getParentFile();
-                if (folder != null) folder.mkdirs();
-                Files.write(list.toPath(), text.getBytes("UTF-8"));
-            }
+            write(wanted);
             System.out.println("[Delver HD] settings window: the look chosen is " + (chosen == null ? "Delver's own textures" : chosen.name));
             return null;
         } catch (Throwable failed) {
@@ -148,24 +138,61 @@ final class LookChoice {
         }
     }
 
+    /** Puts these switches in the game's list of mods, changing only their own lines of it. */
+    static void write(Map<String, Boolean> wanted) throws Exception {
+        File list = list();
+        String text = list.isFile() ? read(list) : null, before = text;
+        for (Map.Entry<String, Boolean> each : wanted.entrySet()) {
+            String quoted = "\"" + each.getKey().replace("\\", "\\\\") + "\"";
+            if (text == null) {
+                // The game has no list yet: it takes a missing line as on, so only an "off" needs one.
+                if (each.getValue()) continue;
+                text = "{\n\"modsEnabled\": {\n    " + quoted + ": false\n}\n}";
+                continue;
+            }
+            text = withValue(text, "\"modsEnabled\"\\s*:\\s*\\{", quoted, String.valueOf(each.getValue()), "    ");
+        }
+        if (text == null || text.equals(before)) return;
+        File folder = list.getAbsoluteFile().getParentFile();
+        if (folder != null) folder.mkdirs();
+        Files.write(list.toPath(), text.getBytes("UTF-8"));
+    }
+
+    /** One mod's switch, in the game's list and in what the game holds of it (from which it writes the list itself). */
+    static void set(String key, boolean on) throws Exception {
+        write(Collections.singletonMap(key, on));
+        if (Game.modManager != null) Game.modManager.setEnabled(key, on);
+    }
+
+    // ---- The preset that comes with a look -----------------------------------------------------------------
+
+    private static String tieName(Pack pack) {
+        String key = "look." + (pack == null ? OWN : pack.key).replaceAll("[^A-Za-z0-9._-]", "_");
+        return key.length() > 70 ? key.substring(0, 70) : key;
+    }
+
     /**
-     * The setup the app brings along with a look, if one is tied to it on the app's HD settings page; null if
-     * none. Only read: the app keeps these among its own remembered choices.
+     * The preset that is chosen along with a look, or null if none is. One tied in the DelverHD app, which had these
+     * before the game did, counts until another is chosen here; the app's own memory of it is only read.
      */
     static String tiedSetup(Pack pack) {
+        String key = tieName(pack), here = SettingsStore.remembered(key, null);
+        if (here != null) return here.isEmpty() ? null : here;
         try {
             java.util.prefs.Preferences root = java.util.prefs.Preferences.userRoot();
-            if (!root.nodeExists("delverhd")) return null;
-            String key = "look." + (pack == null ? OWN : pack.key).replaceAll("[^A-Za-z0-9._-]", "_");
-            if (key.length() > 70) key = key.substring(0, 70);
-            return root.node("delverhd").get(key, null);
+            return root.nodeExists("delverhd") ? root.node("delverhd").get(key, null) : null;
         } catch (Throwable none) {
             return null;
         }
     }
 
-    /** The title in a mod's modInfo.json, or its folder's name, as the app names it. */
-    private static String nameOf(File folder) {
+    /** From now on this preset is chosen along with the look; none for null. */
+    static void tie(Pack pack, String setup) {
+        SettingsStore.remember(tieName(pack), setup == null ? "" : setup);
+    }
+
+    /** The title in a mod's modInfo.json, or its folder's name. */
+    static String nameOf(File folder) {
         File info = new File(folder, "modInfo.json");
         if (info.isFile()) {
             try {
@@ -182,7 +209,7 @@ final class LookChoice {
     }
 
     /**
-     * Sets "key": value in the game's own loose JSON, as the app does: replaces the value where the key is, and
+     * Sets "key": value in the game's own loose JSON: replaces the value where the key is, and
      * otherwise adds a line just inside the brace the opening pattern ends with.
      */
     private static String withValue(String text, String opening, String key, String value, String indent) throws Exception {

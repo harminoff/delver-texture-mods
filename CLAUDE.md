@@ -8,10 +8,12 @@ This file covers what those don't: how the parts fit, how to test, and the rules
 
 | Part | Where | What it is |
 |---|---|---|
-| Delver HD | `mods/HDDelver` | The main product. Shaders (`shaders/`, loaded by the game from any mod) and a "code half" in Java (`src/hddelver`, about 45 classes; `Main.java` holds them together). On the Steam Workshop as item 3848328436. |
-| DelverHD app | `tools/delverhd` | The players' launcher, settings app and installer. Swing, one jar that carries the loader, the mod and the converter. `Settings.java` describes every setting; `App.java` is the window and the command-line jobs; `Game.java` finds and sets up the game. |
-| Code mod loader | `tools/modloader` | Two classes added to `delver.jar` so mods with a `java` folder run. No class of the game is replaced. |
-| Pack converter | `tools/mcpack2delver` | Turns a Minecraft Java resource pack into a Delver texture mod. `mapping.txt` matches blocks to Delver's cells. |
+| Delver HD | `mods/HDDelver` | The main product. Shaders (`shaders/`, loaded by the game from any mod) and a "code half" in Java (`src/hddelver`, about 60 classes; `Main.java` holds them together). `tools/modtools.json` lists its windows for Mod Tools. On the Steam Workshop as item 3848328436. |
+| The settings' table | `tools/hd-settings` | `Settings.java` describes every setting. Only the build runs it. |
+| Old launcher | `tools/delverhd` | `DelverHD.jar`: makes sure a loader is in and starts the game, no window. Old launch options name it, so it stays in the Workshop item, at `DelverHD\DelverHD.jar`, for good, answering `launch <Steam's command>`. |
+| Old code mod loader | `tools/modloader` | Two classes `DelverHD.jar` adds to `delver.jar` so mods with a `java` folder run. No class of the game is replaced. New players get Harminoff's Mod Loader instead (its own repository, Workshop item 3863781492), a Java agent started by `delver.l4j.ini`, which also brings Mod Tools. |
+| Mod Tools | `tools/lib/modtools.jar` | The classes our windows (`PacksWindow`, `MapsWindow`, `LooksWindow`, `ModsWindow`) are compiled against. From the loader's repository, whose `API.md` describes them. Never shipped in our item. |
+| Pack converter | `tools/mcpack2delver` | Turns a Minecraft Java resource pack into a Delver texture mod. `mapping.txt` matches blocks to Delver's cells. Compiled into the mod's `java` folder too. |
 | Dev tools | `mods/HDDelver/src/hddelver/DevTools.java`, `tools/delver-mcp/server.py` | An HTTP server in the game (for testing only) and an MCP server over it (`delver-dev` in `.mcp.json`). |
 | Workshop | `workshop/`, `tools/package-workshop.ps1`, `tools/upload-workshop.ps1` | Page text, change notes, screenshots, the players' README, packaging and upload. |
 | Docs | `docs/` | Research notes, before-and-after pictures, plans. `docs/todo-2d-to-3d.md` lists what is still drawn flat. |
@@ -28,9 +30,10 @@ Scripts are PowerShell, run from the repo root. Delver is looked for in
 
 - `tools\build-hd.ps1`: compiles the code half into `mods\HDDelver\java`. `-Install` copies the mod into the
   game's `mods` folder (for a test copy; see below).
-- `tools\build-app.ps1`: builds `dist\DelverHD\DelverHD.jar`, with the mod, the loader and the converter inside it.
+- `tools\build-app.ps1`: builds `dist\DelverHD\DelverHD.jar`, the old launcher with the old loader inside it.
 - `tools\check-shaders.ps1`: compiles every shader as the game does and names any that fail. A broken shader
-  only shows in the game as plain magenta, so run this after every shader change.
+  only shows in the game as plain magenta, so run this after every shader change. With `-Java` it checks with Mesa, the
+  stricter drivers of a Steam Deck (the script's top says how).
 - `tools\package-workshop.ps1`: builds everything into `dist\Workshop\HDDelver` and checks it.
 - `tools\convert.ps1 <pack>`: converts a Minecraft pack (`-Install` puts it in the game).
 
@@ -41,13 +44,15 @@ Java versions matter:
   new folders on its class path"), so no code half and no dev tools.
 - `tools\upload-workshop.ps1` needs a JDK 22 or newer on the path.
 
-There are no unit tests and no CI. Testing means running the game (below).
+There are no unit tests and no CI. Testing means running the game (below). `tools\make-test-copy.ps1` makes a throwaway
+copy with Mod Tools in it, and `tools\run-test.ps1 <name>` plays a script of `tests\` in it.
 
 ## How settings work
 
 Every setting is a line near the top of a shader, `const float c_name = 1.0;   // what it does`.
-- The DelverHD app writes the numbers into the installed shaders. It also keeps them in the game's
-  `save\hd-settings.txt`, so a reinstall or a Workshop update doesn't lose them.
+- The window in the game writes the numbers into the installed shaders. It also keeps them in the game's
+  `save\hd-settings.txt`, and `Startup.java` puts them back before the game builds its shaders, so a Workshop update
+  doesn't lose them.
 - With the code half running, the mod sees a changed shader file and rebuilds it within about a second.
 - The code half reads its own settings out of the shader text with `tuned("c_name", default)` in `Main.java`.
   That reads only plain non-negative numbers, and under F8 (`VanillaSwitch`) it returns 0, so every effect of
@@ -72,12 +77,14 @@ use them.
 
 Ask before touching the user's own game or save. Their game takes Delver HD from the Workshop folder
 (`steamapps\workshop\content\249630\3848328436`), with `mods\HDDelver` absent or switched off; check
-`save\modslist.dat` to see which copy is in use. Don't close their game or the DelverHD app without asking.
+`save\modslist.dat` to see which copy is in use. Don't close their game without asking.
 
 What works best is a throwaway copy of the game:
-1. Copy `delver.jar` (with the loader in it), `jre-x64-windows` and `save` from the Delver folder into a scratch
-   folder, and put the mod in its `mods\HDDelver`.
-2. Start it from that folder with `jre-x64-windows\bin\java.exe -Xmx884m -jar delver.jar`.
+1. `tools\make-test-copy.ps1 -Loader <the loader's project, built>` makes `test\game` (`-Fresh` empties its save folder,
+   `-OldLoader` has the old loader inside `delver.jar` and no Mod Tools). Git ignores `test\`.
+2. Start it from that folder with
+   `jre-x64-windows\bin\java.exe -Xmx884m -Duser.home=../home -javaagent:HarminoffModLoader.jar -jar delver.jar` (without
+   `-javaagent` for the old loader). `-Duser.home` keeps the user's own presets, and their name in pictures, out of it.
 3. Set `HDDELVER_DEV=1` (or put a file `hddelver-dev-tools.txt` beside `delver.jar`) for the dev tools, and
    `HDDELVER_DEV_PORT` to something other than 47811 so they don't clash with another copy.
 
@@ -105,14 +112,17 @@ Lessons learnt:
   show the old shader.
 - Judge an effect by comparing pictures with it on and off from the same spot, with the clock held. A single
   picture misleads, because the game adjusts to light between views and some faults flicker.
-- `DelverHD.jar play` (and the app's Play button) puts the app's own copy of the mod back whenever the installed
-  `version.txt` differs. After `build-hd.ps1 -Install`, start the game directly, not through the app.
 - Dungeon rooms are dark. The Camp's campfire is lit and open, a good place for pictures.
 
 ## Lessons from the code half
 
 - It is compiled against the game's classes and calls them directly. Check signatures in the decompiled source.
 - If it fails, it switches itself off; the shaders still work without it.
+- The game ticks every window that is open, not only the one in front. A window of ours with another over it must leave the
+  keys and the controller alone, or both act on one press.
+- Only `ToolLinks` and the four windows may name Mod Tools' classes, and only once `Startup.tools()` is true: without
+  Harminoff's Mod Loader they are not there. Mod Tools' windows extend the game's `Overlay`, so a method of ours called
+  `show` or `hide` clashes with the game's.
 - It uses texture units 14 (`TileFields`) and 15 (`LightSpread`). Filling a texture binds it on the active
   unit, so make maps on a unit of their own. A map remade on unit 0 replaced the water's texture, and the water
   flashed.
@@ -136,9 +146,11 @@ release:
 2. Write the new entry at the top of `CHANGELOG.md`, the same for Steam in `workshop/changenotes.txt` (Steam's
    BBCode), and "WHAT'S NEW" in `workshop/files/README.txt`. Update `workshop/description.txt` if the page
    changes. Steam takes at most 8000 characters for the description and for the notes.
-3. Retake the app screenshots in `workshop/screenshots` if the pages they show have changed.
+3. Retake the pictures of the windows in `workshop/screenshots` if what they show has changed (no folder or user names from
+   this PC in them).
 4. Commit and merge, then build with `tools\package-workshop.ps1`.
-5. Copy `dist\DelverHD` to the main checkout's `dist\DelverHD`, which is the launcher the user starts.
+5. The page and README take the loader's Workshop id from `workshop\loader-id.txt`; the upload refuses while it is empty.
+6. The page must go on saying that an old launch line is taken out before unsubscribing, or Delver won't start.
 
 ## Rules
 
@@ -146,13 +158,13 @@ release:
   pictures, or anything from `..\Doom Delver\reference`. `.gitignore` covers the usual places; check `git status`
   anyway.
 - Build output stays out of git: `dist/`, every `build/` folder, and `mods/HDDelver/java/hddelver/`.
-- The game's own files are never changed except `delver.jar`, by the loader, which keeps
-  `delver.jar.original` beside it.
+- The game's own files are never changed except `delver.jar`, by the old loader, which keeps
+  `delver.jar.original` beside it. Where Harminoff's Mod Loader is in, `DelverHD.jar` leaves `delver.jar` alone.
 - Effects that are new or change the look a lot come with a setting, so players can turn them down or off.
 
 ## Conventions
 
-- Commits are conventional, with scopes `hd-delver` (the mod), `delverhd` (the app), `tools`, `workshop` and
+- Commits are conventional, with scopes `hd-delver` (the mod), `delverhd` (the old launcher), `tools`, `workshop` and
   `converter`. Example: `feat(hd-delver): monsters are solid and stand turned as the mod comes`. The subject
   says what the player now sees, in plain words. The body says why, and what was measured.
 - Work happens on a branch; pull requests are merged into `master` with a merge commit.

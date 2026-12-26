@@ -64,17 +64,15 @@ import java.util.Map;
 
 /**
  * Delver HD's settings in the game itself: a "Delver HD" button on the main menu and on the pause menu opens a
- * window, made of the game's own menu parts, where every setting the DelverHD app has can be changed, so a
- * player on a handheld or with a game controller need not leave the game. The app stays; both write the same
- * files (SettingsStore), and a change shows within a second or so, as one made in the app does.
+ * window, made of the game's own menu parts, where every setting can be changed, with the mouse, the keys or a
+ * game controller (SettingsStore writes them). A change shows within a second or so.
  *
- * The window: a list of the app's tabs, each a page of its settings under their headings (a tick box for one
- * that is only on or off, a slider with its number for the rest), Simple or Expert as in the app, the app's
- * setups (to choose, save under a name, delete, and copy or paste as one line to share), the Look (the texture
- * pack, chosen as the app's Play page chooses it: LookChoice), and a tick box for the game's own look (F8). A
- * line at its foot says what the setting under the
- * mouse or the controller does, and why it does nothing if it can't. From the pause menu the game stays in
- * view beside the window, so a change can be seen as it is made.
+ * The window: a list of tabs, each a page of settings under their headings (a tick box for one that is only on or
+ * off, a slider with its number for the rest), Simple or Expert, the presets (to choose, save under a name, delete,
+ * and copy or paste as one line to share), the Look (the texture pack: LookChoice), the tools (ToolLinks: converting
+ * packs and the rest, which need the Mod Tools of Harminoff's Mod Loader), and a tick box for the game's own look
+ * (F8). A line at its foot says what the setting under the mouse or the controller does, and why it does nothing if
+ * it can't. From the pause menu the game stays in view beside the window, so a change can be seen as it is made.
  *
  * No game class is changed: the buttons are added to tables the game has already built, each time it builds
  * them, beside any another mod has added. If anything here fails, it says so once in the log and stops; the
@@ -86,7 +84,7 @@ final class SettingsMenu {
     private static final String SHORT_BUTTON = "HD";
     /** The name our buttons carry, so a menu is never given two. */
     private static final String MARK = "hddelver-settings";
-    /** Steps a slider has from end to end, as the app's sliders have. */
+    /** Steps a slider has from end to end. */
     static final int STEPS = 200;
     /** Steps one press of the controller (or an arrow key) moves a slider. */
     private static final int PRESS = 10;
@@ -139,6 +137,30 @@ final class SettingsMenu {
         this.main = main;
     }
 
+    /** The settings, or null before the window's table has been read (or if it can't be). */
+    SettingsStore store() {
+        return store;
+    }
+
+    /**
+     * Makes a pack the look, or Delver's own textures for null, and chooses the preset that comes with it, if one
+     * does. What to tell the player.
+     */
+    String takeLook(LookChoice.Pack pack) {
+        String name = pack == null ? "Delver's own textures" : pack.name;
+        String problem = LookChoice.choose(pack);
+        if (problem != null) return "The look was not changed: " + problem + ".";
+        String shows = Game.instance != null && Game.instance.player != null ? " It shows in a moment." : " It shows in the game once one is loaded.";
+        String tied = LookChoice.tiedSetup(pack);
+        if (tied == null || store == null) return name + (pack == null ? " are" : " is") + " the look." + shows;
+        Map<String, Double> values = store.setup(tied);
+        if (values == null) return name + " is the look." + shows + " Its preset " + tied + " is gone. Choose another under Tools, Presets for looks.";
+        problem = store.apply(values);
+        if (problem != null) return name + " is the look, but its preset " + tied + " was not kept: " + problem + ".";
+        SettingsStore.remember("setup", tied);
+        return name + " is the look, with its preset " + tied + "." + shows;
+    }
+
     /** Once a frame, before the game runs: puts the buttons on the game's menus when they are up. */
     void everyFrame() {
         if (failed) return;
@@ -176,6 +198,7 @@ final class SettingsMenu {
      */
     private String shortcut(Screen screen, Overlay current) {
         if (open != null) {
+            if (current != open) return "a tool is up";   // opened from the window, and over it
             if (open.typing()) return "typing";   // Tab moves on in the name field
             open.close();
             return "closed";
@@ -503,7 +526,7 @@ final class SettingsMenu {
 
     /** The game's font reads "[" as the start of a colour: written twice, it is itself. */
     private static String plain(String text) {
-        // Nor does it draw ";": a comma stands in (the app's hints have a few).
+        // Nor does it draw ";": a comma stands in (the hints have a few).
         return text == null ? "" : text.replace("[", "[[").replace(";", ",");
     }
 
@@ -514,7 +537,7 @@ final class SettingsMenu {
     }
 
     /** Whether the filter chosen in the game's options is one that does Delver HD's look. Not asked under F8. */
-    private boolean hdFilterChosen() {
+    boolean hdFilterChosen() {
         if (Options.instance == null || main.vanilla.on()) return true;
         if (!Options.instance.enablePostProcessing || Options.instance.postProcessingQuality <= 0) return false;
         String filter = Options.instance.postProcessFilter;
@@ -525,7 +548,7 @@ final class SettingsMenu {
     }
 
     /** The name the game knows Delver HD's filter by, or null if it hasn't it. */
-    private static String hdFilterName() {
+    static String hdFilterName() {
         ShaderManager shaders = ShaderManager.getShaderManager();
         if (shaders == null || shaders.shaders == null) return null;
         for (int i = 0; i < shaders.shaders.size; i++) {
@@ -536,7 +559,7 @@ final class SettingsMenu {
     }
 
     /** Chooses Delver HD's filter in the game's options, as choosing HD under Advanced Graphics does. */
-    private boolean chooseHdFilter() {
+    static boolean chooseHdFilter() {
         String name = hdFilterName();
         if (name == null || Options.instance == null) return false;
         Options options = Options.instance;
@@ -546,7 +569,7 @@ final class SettingsMenu {
         options.enablePostProcessing = true;
         if (!was && GameManager.renderer != null) GameManager.renderer.CreateFrameBuffers(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
         Options.saveOptions();
-        System.out.println("[Delver HD] settings window: Delver HD's filter chosen in the game's options");
+        System.out.println("[Delver HD] Delver HD's filter chosen in the game's options");
         return true;
     }
 
@@ -746,6 +769,8 @@ final class SettingsMenu {
         private final boolean inGame;
         private String page = LIST;
         private SettingsTable.Tab tab;
+        /** The tool opened last from the list, chosen again when its window closes, until a tab is opened. */
+        private String lastTool;
         private boolean expert;
         private boolean building;
         private boolean maps = true, pack = true;
@@ -792,6 +817,8 @@ final class SettingsMenu {
         private String typed;
         /** The game's menu art the window was made with. */
         private Skin skinThen = UiSkin.getSkin();
+        /** Whether it was in front as it last ticked: a tool opened over it may have changed what it shows. */
+        private boolean wasFront = true;
         /** The size of the game's menu stage the window was last laid out for. */
         private float laidOutW, laidOutH;
 
@@ -890,10 +917,31 @@ final class SettingsMenu {
             OverlayManager.instance.remove(this);
         }
 
+        /**
+         * The controller's back button (B on an Xbox pad) goes back a page, as in the tools' windows, and from the list
+         * it closes the window. Before the game's own window hears of it, which would close it from any page.
+         */
+        private void pageBack() {
+            Array<ControllerState.MenuButtons> pressed = Game.gamepadManager.controllerState.menuButtonEvents;
+            if (failed || page.equals(LIST) || !pressed.contains(ControllerState.MenuButtons.CANCEL, true)) return;
+            Game.gamepadManager.controllerState.clearEvents();
+            Game.gamepadManager.controllerState.resetState();
+            settle(true);
+            page = page.equals(SAVE) ? SETUPS : LIST;
+            makeLayout();
+        }
+
         @Override
         public void tick(float delta) {
-            int turn = controllerTurn();
-            super.tick(delta);
+            // The game ticks every window that is open, not only the one in front: with a tool's window over this one,
+            // the keys and the controller are that one's.
+            boolean front = OverlayManager.instance.current() == this;
+            int turn = 0;
+            if (front) {
+                turn = controllerTurn();
+                pageBack();
+                super.tick(delta);
+            }
             if (failed) return;
             try {
                 // A new look loads the game's art again, its menu art too: the window's frame is made afresh from it.
@@ -906,6 +954,8 @@ final class SettingsMenu {
                 }
                 // The game's window was made bigger or smaller: the list and the window's size are worked out again.
                 if (ui != null && stageTable != null && (ui.getWidth() != laidOutW || ui.getHeight() != laidOutH)) makeLayout();
+                if (front && !wasFront) makeLayout();
+                wasFront = front;
                 frames++;
                 noteClock += delta;
                 if (!java.util.Objects.equals(selectionSeen, gamepadSelectionIndex)) {
@@ -1021,6 +1071,7 @@ final class SettingsMenu {
                     && ((TextButton) buttonOrder.get(i)).getText().toString().trim().endsWith(IN_USE)) return i;
             if (page.equals(TAB)) for (int i = 0; i < buttonOrder.size; i++) if (about.get(buttonOrder.get(i)) instanceof SettingsTable.Setting) return i;
             if (page.equals(LIST)) {
+                for (int i = 0; i < buttonOrder.size; i++) if (lastTool != null && ("tool:" + lastTool).equals(buttonOrder.get(i).getName())) return i;
                 for (int i = 0; i < buttonOrder.size; i++) if (tab != null && ("tab:" + tab.name).equals(buttonOrder.get(i).getName())) return i;
                 for (int i = 0; i < buttonOrder.size; i++) if (buttonOrder.get(i).getName() != null && buttonOrder.get(i).getName().startsWith("tab:")) return i;
             }
@@ -1069,7 +1120,7 @@ final class SettingsMenu {
 
         /** The first page: the tabs, Simple or Expert, the setups, the game's own look, and the filter if it isn't chosen. */
         private void listPage(Table content) {
-            pageHint = "Choose what to change. A change shows at once and is kept, as in the DelverHD app. " + shortcutName()
+            pageHint = "Choose what to change. A change shows at once and is kept. " + shortcutName()
                     + " closes this window and opens it again where it was.";
             content.add(title("Delver HD")).width(WIDTH).colspan(2);
             boolean filterChosen = hdFilterChosen();
@@ -1101,13 +1152,13 @@ final class SettingsMenu {
                     page = SETUPS;
                     makeLayout();
                 }
-            }, "Ready-made looks: each sets every setting at once, from Off to Infernal, and the presets you saved in the DelverHD app.")).width(WIDTH / 2f - 2f);
+            }, "Ready-made looks: each sets every setting at once, from Off to Infernal, and the presets you saved.")).width(WIDTH / 2f - 2f);
             content.add(pair).width(WIDTH).padTop(3f).colspan(2);
             scrolling(content, filterChosen ? 54f : 108f);
             // The Look first: the texture pack, or the game's own textures.
             List<LookChoice.Pack> packs = LookChoice.packs();
             if (packs.isEmpty()) {
-                Label none = label("Look: Delver's own textures. There are no converted texture packs to choose. Packs are made in the DelverHD app.", HINT);
+                Label none = label("Look: Delver's own textures. There are no converted texture packs to choose yet: see Tools, below.", HINT);
                 none.setWrap(true);
                 inner.add(none).width(WIDTH - 8f).padBottom(3f).align(Align.left);
                 inner.row();
@@ -1119,8 +1170,8 @@ final class SettingsMenu {
                         page = LOOK;
                         makeLayout();
                     }
-                }, "The Look: Delver's own textures, or one of the " + packs.size() + " converted texture " + (packs.size() == 1 ? "pack" : "packs")
-                        + " made in the DelverHD app. Press to choose.");
+                }, "The Look: Delver's own textures, or " + (packs.size() == 1 ? "the texture pack you converted" : "one of the " + packs.size() + " converted texture packs")
+                        + ". Press to choose.");
                 inner.add(narrow(choose, WIDTH - 8f)).width(WIDTH - 8f).padBottom(3f).align(Align.left);
                 inner.row();
             }
@@ -1142,6 +1193,48 @@ final class SettingsMenu {
                 inner.add(go).width(WIDTH - 8f).padBottom(1f).align(Align.left);
                 inner.row();
             }
+            toolsPart();
+        }
+
+        /** The tools, in windows of their own; or where to get what they need. */
+        private void toolsPart() {
+            inner.add(label("Tools", GOLD)).align(Align.left).padTop(5f).padBottom(1f);
+            inner.row();
+            if (!Startup.tools()) {
+                final String where = "Subscribe to Harminoff's Mod Loader on Delver's Steam Workshop and start Delver again. "
+                        + "Then you can convert Minecraft packs and more here.";
+                Label missing = label("The tools need Harminoff's Mod Loader, which is not on.", HINT);
+                missing.setWrap(true);
+                inner.add(missing).width(WIDTH - 8f).padBottom(3f).align(Align.left);
+                inner.row();
+                // Something to choose, or a controller could not come down here to read it.
+                TextButton go = choice("Where to get the tools", "tool:none", new Runnable() {
+                    @Override
+                    public void run() {
+                        say(where);
+                    }
+                }, where);
+                inner.add(go).width(WIDTH - 8f).padBottom(1f).align(Align.left);
+                inner.row();
+                return;
+            }
+            tool("Minecraft texture packs", ToolLinks.PACKS, "Turns a Minecraft Java Edition resource pack into a Look for Delver, and lists the packs you have made, to use or delete.");
+            tool("Maps for textures", ToolLinks.MAPS, "Works out how Delver's own textures, and your imported Doom ones, are shaped and how they shine, for Delver HD to light them by.");
+            tool("Presets for looks", ToolLinks.LOOKS, "A preset that is chosen along with a Look, and presets someone sent you as a file.");
+            tool("Other mods", ToolLinks.MODS, "Switches your other mods on and off, and says how each gets along with Delver HD.");
+        }
+
+        private void tool(String text, final String which, String says) {
+            TextButton go = choice(text, "tool:" + which, new Runnable() {
+                @Override
+                public void run() {
+                    settle(true);
+                    lastTool = which;
+                    ToolLinks.open(which);
+                }
+            }, says);
+            inner.add(go).width(WIDTH - 8f).padBottom(1f).align(Align.left);
+            inner.row();
         }
 
         /** A button whose words are cut with "..." rather than running past its width. */
@@ -1151,27 +1244,26 @@ final class SettingsMenu {
             return button;
         }
 
-        /** The Look: Delver's own textures, or one of the converted packs, as the app's Play page has it. */
+        /** The Look: Delver's own textures, or one of the converted packs. */
         private void lookPage(Table content) {
             List<LookChoice.Pack> packs = LookChoice.packs();
             LookChoice.Pack look = LookChoice.current(packs);
-            pageHint = packs.isEmpty() ? "There are no converted texture packs to choose. Packs are made in the DelverHD app."
-                    : "The texture pack the game is drawn with. It changes at once" + (inGame ? "" : " (in the game itself, once one is loaded)")
-                    + ", and the DelverHD app shows the same.";
+            pageHint = packs.isEmpty() ? "There are no converted texture packs to choose. They are made under Tools, on the page before."
+                    : "The texture pack the game is drawn with. It changes at once" + (inGame ? "" : " (in the game itself, once one is loaded)") + ".";
             content.add(title("Look")).width(WIDTH).colspan(2);
             scrolling(content, 14f);
             lookButton(null, look == null, LookChoice.mapsThere()
-                    ? "Delver's own textures, with the relief and shine of the maps the DelverHD app made for them."
-                    : "Delver's own textures. The DelverHD app can make maps for them, for relief and shine.");
+                    ? "Delver's own textures, with the relief and shine of the maps made for them."
+                    : "Delver's own textures. Maps can be made for them, for more relief and shine: Tools, Maps for textures.");
             for (LookChoice.Pack each : packs) {
-                lookButton(each, each == look, each.name + ": a texture pack converted in the DelverHD app, in " + each.folder.getName() + ".");
+                lookButton(each, each == look, each.name + ": a converted texture pack, in mods/" + each.folder.getName() + ".");
             }
         }
 
         private void lookButton(final LookChoice.Pack pack, boolean chosen, String says) {
             String name = pack == null ? "Delver's own textures" : pack.name;
             String tied = LookChoice.tiedSetup(pack);
-            if (tied != null) says += " It brings the preset " + tied + " along, as in the DelverHD app.";
+            if (tied != null) says += " It brings the preset " + tied + " along.";
             TextButton use = choice(name + (chosen ? IN_USE : ""), "look:" + (pack == null ? "own" : pack.key), new Runnable() {
                 @Override
                 public void run() {
@@ -1184,28 +1276,13 @@ final class SettingsMenu {
 
         private void chooseLook(LookChoice.Pack pack) {
             settle(true);
-            String name = pack == null ? "Delver's own textures" : pack.name;
-            String problem = LookChoice.choose(pack);
-            if (problem != null) {
-                say("The look was not changed: " + problem + ".");
-                makeLayout();
-                return;
-            }
-            String shows = inGame ? " It shows in a moment." : " It shows in the game once one is loaded.";
-            // A look can bring a setup along (tied to it on the app's HD settings page): the app chooses it too.
-            String tied = LookChoice.tiedSetup(pack);
-            if (tied != null && store.setup(tied) != null) {
-                useSetup(tied);
-                say(name + " is the look, with its preset " + tied + "." + shows);
-            } else {
-                say(name + " is the look." + shows + (tied != null ? " Its preset " + tied + " is gone. Tie another to it in the DelverHD app." : ""));
-                makeLayout();
-            }
+            say(takeLook(pack));
+            makeLayout();
         }
 
-        /** Saving the settings as they are now under a name, as the app's Save as does. */
+        /** Saving the settings as they are now under a name. */
         private void savePage(Table content) {
-            pageHint = "Type a name, or keep the one given, and press Save. The preset is kept among yours here and in the DelverHD app.";
+            pageHint = "Type a name, or keep the one given, and press Save. The preset is kept among yours.";
             content.add(title("Save as a preset")).width(WIDTH).colspan(2);
             content.row();
             if (typed == null) typed = store.freeName();
@@ -1290,7 +1367,7 @@ final class SettingsMenu {
             if (note != null && note.startsWith(chosen)) say("Every setting is back as Delver HD comes" + note.substring(chosen.length()));
         }
 
-        /** The one line to paste to someone: every setting, as the app's Copy to share writes it. */
+        /** The one line to paste to someone: every setting. */
         private String shareText() {
             settle(true);
             return store.toText(store.values(), true);
@@ -1301,10 +1378,10 @@ final class SettingsMenu {
             Gdx.app.getClipboard().setContents(text);
             deleting = null;
             makeLayout();
-            say("Copied, on one line. Paste it to someone: they choose Paste here, or Share and then Paste shared in the DelverHD app.");
+            say("Copied, on one line. Paste it to someone: they choose Paste here, in theirs.");
         }
 
-        /** Takes the settings it knows from shared text (the app's rules) and uses them at once. How many it took, or -1. */
+        /** Takes the settings it knows from shared text and uses them at once. How many it took, or -1. */
         private int pasteText(String text) {
             settle(true);
             Map<String, Double> values = store.fromText(text);
@@ -1324,6 +1401,7 @@ final class SettingsMenu {
 
         private void showTab(SettingsTable.Tab chosen) {
             tab = chosen;
+            lastTool = null;
             page = TAB;
             lastScroll = -1f;
             scrollPage = null;
@@ -1354,7 +1432,7 @@ final class SettingsMenu {
             }
         }
 
-        /** The setups the app comes with, then the ones saved in it. */
+        /** The presets Delver HD comes with, then the player's own. */
         private void setupsPage(Table content) {
             pageHint = "Choosing a preset sets every setting at once, and shows it now.";
             content.add(title("Presets")).width(WIDTH).colspan(2);
@@ -1387,7 +1465,7 @@ final class SettingsMenu {
                 }
                 inner.row();
             }
-            // Keeping and sharing: as the app's Save as, and its Share menu's Copy and Paste.
+            // Keeping and sharing.
             content.row();
             Table keep = new Table();
             keep.add(choice("Save as", "saveas", new Runnable() {
@@ -1398,13 +1476,13 @@ final class SettingsMenu {
                     typed = null;
                     makeLayout();
                 }
-            }, "Saves the settings as they are now as a preset of yours, under a name, here and in the DelverHD app.")).expandX().fillX().padRight(3f);
+            }, "Saves the settings as they are now as a preset of yours, under a name.")).expandX().fillX().padRight(3f);
             keep.add(choice("Copy to share", "copy", new Runnable() {
                 @Override
                 public void run() {
                     copyToShare();
                 }
-            }, "Puts every setting on the clipboard as one line, to paste to someone (in a message, say). The DelverHD app reads it too.")).expandX().fillX().padRight(3f);
+            }, "Puts every setting on the clipboard as one line, to paste to someone (in a message, say).")).expandX().fillX().padRight(3f);
             keep.add(choice("Paste", "paste", new Runnable() {
                 @Override
                 public void run() {
@@ -1416,7 +1494,7 @@ final class SettingsMenu {
                     }
                     pasteText(text);
                 }
-            }, "Uses a preset someone shared: the one line copied with Copy to share, here or in the DelverHD app, from the clipboard.")).expandX().fillX();
+            }, "Uses a preset someone shared: the one line copied with Copy to share, from the clipboard.")).expandX().fillX();
             content.add(keep).width(WIDTH).padTop(4f).colspan(2);
         }
 
@@ -1484,7 +1562,7 @@ final class SettingsMenu {
                     if (page.equals(TAB) && !expert && !SettingsTable.hasSimple(tab)) page = LIST;
                     makeLayout();
                 }
-            }, "Simple shows the settings most worth changing, and Expert shows every one, as in the DelverHD app. Press to switch.");
+            }, "Simple shows the settings most worth changing, and Expert shows every one. Press to switch.");
         }
 
         private CheckBox vanillaTick() {
@@ -1602,7 +1680,6 @@ final class SettingsMenu {
             return 0;
         }
 
-        /** A number as the app shows it beside its slider. */
         /**
          * The number beside a slider, short enough for its place: whole numbers for one that goes past 10 (degrees),
          * three places for one whose whole range is a tenth or less, two for the rest ("1.14", "0.035", "45").
@@ -1670,7 +1747,7 @@ final class SettingsMenu {
             noteClock = 0f;
         }
 
-        /** Dims the settings that can do nothing as the others stand, as the app does. */
+        /** Dims the settings that can do nothing as the others stand. */
         private void refreshIdle() {
             for (Row row : rows) {
                 String idle = store.idle(row.setting, maps, pack);
@@ -1791,7 +1868,7 @@ final class SettingsMenu {
             SettingsTable.Setting setting = (SettingsTable.Setting) focus;
             // A tick box has no 0: its hint says "off" where a slider's says "0".
             String says = setting.toggle ? setting.hint.replace("; 0 ", "; off ").replace(". 0 ", ". Off ") : setting.hint;
-            // The colour-blind aid is a chooser here, not the app's numbers 0 to 3.
+            // The colour-blind aid is a chooser here, not the numbers 0 to 3.
             if (setting.name.equals("c_colourAid")) {
                 says = "For eyes that tell some colours apart poorly: choose Red-weak, Green-weak or Blue-weak, and the differences "
                         + "those eyes miss are moved into colours they see. Off as the mod comes.";

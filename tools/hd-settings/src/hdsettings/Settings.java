@@ -1,32 +1,23 @@
-package delverhd;
+package hdsettings;
 
-import java.io.File;
-import java.io.IOException;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Delver HD's strengths. Each is a number written near the top of one of the mod's shader files, as
- * "const float c_name = 0.5;". The app changes those numbers in the installed mod, which works with or
- * without the code mod loader, and the game reads them the next time it starts.
- *
- * What was chosen here is also kept in the game's save folder (save\hd-settings.txt), so that it survives
- * the mod being installed again or a Workshop update; the mod reads it as the game starts.
+ * Delver HD's settings: the one place a setting is described. Each is a number written near the top of one of the
+ * mod's shader files, as "const float c_name = 0.5;". The build writes what is here into the mod as
+ * hd-settings-table.txt (SettingsTable), which the settings window in the game reads. Nothing here is run by a player.
  */
 final class Settings {
-    static final String FILE = "hd-settings.txt";
-
     static final class Setting {
         final String group, label, name, hint;
         final String[] files;
         final double low, high;
         final boolean needsLoader;
-        /** Where the app shows it: which tab, under which heading, in what order, and whether in Simple too. */
+        /** Where the window shows it: which tab, under which heading, in what order, and whether in Simple too. */
         String tab, part;
         int rank;
         boolean simple;
@@ -194,7 +185,7 @@ final class Settings {
     }
 
     /**
-     * The app's tabs, each with its parts: a heading, then what is under it in the order shown. A name marked * is
+     * The window's tabs, each with its parts: a heading, then what is under it in the order shown. A name marked * is
      * shown in Simple as well as Expert. A setting left out of these goes at the end of the last tab, in Expert
      * only, and one that hardly changes the picture (EFFECT) goes under LITTLE at the end of its tab.
      */
@@ -329,37 +320,6 @@ final class Settings {
         }
     }
 
-    /** Why a setting can do nothing as the others stand, or null if it can do something. */
-    static String idle(Setting setting, Map<String, Double> values, boolean maps, boolean pack, boolean loader) {
-        if (setting.needsLoader && !loader) return "it needs the loader.";
-        for (String line : NEEDS) {
-            if (!line.startsWith(setting.name + " ")) continue;
-            for (String need : line.substring(setting.name.length() + 1).split(" ")) {
-                if (need.equals("maps")) {
-                    if (!maps) return "it needs texture maps, made on Texture packs.";
-                    continue;
-                }
-                if (need.equals("pack")) {
-                    if (!pack) return "it needs a converted texture pack.";
-                    continue;
-                }
-                boolean met = false;
-                String wants = "";
-                for (String one : need.split("\\|")) {
-                    boolean off = one.startsWith("!"), part = one.endsWith("<1");
-                    Setting other = named(one.replace("!", "").replace("<1", ""));
-                    Double value = values.get(other.name);
-                    boolean on = value == null || value > (other.toggle ? (other.low + other.high) * 0.5 : 0);
-                    met |= off ? !on : part ? on && (value == null || value < 1) : on;
-                    wants += (wants.isEmpty() ? "" : " or ") + other.label + (other.tab.equals(setting.tab) ? "" : " (in " + other.tab + ")")
-                            + (off ? " off" : part ? " between 0 and 1" : other.toggle ? " on" : " above 0");
-                }
-                if (!met) return "it needs " + wants + ".";
-            }
-        }
-        return null;
-    }
-
     /** What a setting needs, as NEEDS has it with the setting's own name left off; "" if it needs nothing. */
     static String needs(Setting setting) {
         for (String line : NEEDS) if (line.startsWith(setting.name + " ")) return line.substring(setting.name.length() + 1);
@@ -395,103 +355,12 @@ final class Settings {
         return found.find() ? Double.valueOf(found.group(2)) : null;
     }
 
-    /** The value the mod ships with. */
-    static double shipped(Setting setting) throws IOException {
-        Double value = in(Payload.text("HDDelver/" + setting.files[0]), setting.name);
-        if (value == null) throw new IOException(setting.name + " is not in the app's copy of " + setting.files[0]);
-        return value;
-    }
-
-    /** The value in the installed mod, or null if the mod there has no such setting. */
-    static Double installed(Game game, Setting setting) {
-        try {
-            File shader = new File(game.hdFolder(), setting.files[0]);
-            return shader.isFile() ? in(Game.read(shader), setting.name) : null;
-        } catch (IOException unreadable) {
-            return null;
-        }
-    }
-
     static String number(double value) {
         String text = String.format(Locale.ROOT, "%.4f", value).replaceAll("0+$", "");
         return text.endsWith(".") ? text + "0" : text;
     }
 
-    /** Writes values into the installed mod and records those that differ from what it ships with. */
-    static void apply(Game game, Map<String, Double> values) throws IOException {
-        Map<String, String> shaders = new LinkedHashMap<String, String>();
-        for (Map.Entry<String, Double> each : values.entrySet()) {
-            Setting setting = named(each.getKey());
-            if (setting == null) continue;
-            double value = Math.max(setting.low, Math.min(setting.high, each.getValue()));
-            for (String file : setting.files) {
-                String shader = shaders.get(file);
-                if (shader == null) {
-                    File on = new File(game.hdFolder(), file);
-                    if (!on.isFile()) throw new IOException("Delver HD is not installed, or is an older copy: " + file + " is missing");
-                    shader = Game.read(on);
-                }
-                Matcher found = line(setting.name).matcher(shader);
-                if (!found.find()) {
-                    // Missing from the shader the setting is read from: an older copy. From a second shader it
-                    // shares with others: that one doesn't do it, and the rest are still written.
-                    if (file.equals(setting.files[0])) throw new IOException("the installed Delver HD has no " + setting.label + " setting; install it again from the Setup page");
-                    continue;
-                }
-                shaders.put(file, shader.substring(0, found.start(2)) + number(value) + shader.substring(found.end(2)));
-            }
-        }
-        for (Map.Entry<String, String> each : shaders.entrySet()) {
-            Game.write(new File(game.hdFolder(), each.getKey()), each.getValue());
-        }
-
-        Map<String, Double> chosen = saved(game);
-        chosen.putAll(values);
-        StringBuilder text = new StringBuilder("# Chosen in the DelverHD app; kept when the mod is installed again.\n");
-        for (Map.Entry<String, Double> each : chosen.entrySet()) {
-            Setting setting = named(each.getKey());
-            if (setting == null || Math.abs(shipped(setting) - each.getValue()) < 1e-6) continue;
-            text.append(each.getKey()).append(" = ").append(number(each.getValue())).append('\n');
-        }
-        game.settingsFile().getParentFile().mkdirs();
-        Game.write(game.settingsFile(), text.toString());
-    }
-
-    /** Settings kept the old way, in the mod's own folder, move to the save folder. */
-    static void keepOldSettings(Game game) throws IOException {
-        if (game.settingsFile().isFile()) return;
-        for (File mod : new File[] {game.localHd(), game.hdFolder()}) {
-            File old = new File(mod, FILE);
-            if (!old.isFile()) continue;
-            game.settingsFile().getParentFile().mkdirs();
-            Game.write(game.settingsFile(), Game.read(old));
-            return;
-        }
-    }
-
-    static Map<String, Double> saved(Game game) throws IOException {
-        Map<String, Double> chosen = new LinkedHashMap<String, Double>();
-        keepOldSettings(game);
-        File file = game.settingsFile();
-        if (!file.isFile()) return chosen;
-        for (String line : Game.read(file).split("\\r?\\n")) {
-            int equals = line.indexOf('=');
-            if (line.trim().startsWith("#") || equals < 0) continue;
-            try {
-                chosen.put(line.substring(0, equals).trim(), Double.valueOf(line.substring(equals + 1).trim()));
-            } catch (NumberFormatException skipped) {
-                // A line someone edited by hand into something else is left out.
-            }
-        }
-        return chosen;
-    }
-
-    static void applySaved(Game game) throws IOException {
-        Map<String, Double> chosen = saved(game);
-        if (!chosen.isEmpty()) apply(game, chosen);
-    }
-
-    /** The presets the app comes with, in the order it shows them: name, what it says of it, and what it changes. */
+    /** The presets Delver HD comes with, in the order they are shown: name, what it says of it, and what it changes. */
     private static final String[][] CHANGES = {
         // Every effect at the value that switches it off. Moving lights are still lit pixel by pixel and water still
         // ripples smoothly: no setting reaches those.
@@ -534,141 +403,10 @@ final class Settings {
             "c_hdrBright=2.6 c_hdrGlow=1.3 c_flameGlow=1.8 c_glow=1 c_lavaLight=1.45 c_lavaRelief=1.5 c_bubbles=1.7 c_embers=2.4 c_shimmer=1.8 c_flicker=0.32 c_soot=1.5 c_torchFlames=1.3 c_spread=0.45 c_haze=0.035 c_fireMirror=1.4 c_lightContrast=1.25 c_mapShade=0.75"},
     };
 
-    /** The presets the app comes with, as CHANGES has them: name, what it says, what it changes. */
+    /** The presets Delver HD comes with, as CHANGES has them: name, what it says, what it changes. */
     static String[][] presets() {
         String[][] copy = new String[CHANGES.length][];
         for (int i = 0; i < CHANGES.length; i++) copy[i] = CHANGES[i].clone();
         return copy;
-    }
-
-    /** What the app says of one of its own presets. */
-    static String says(String name) {
-        for (String[] each : CHANGES) if (each[0].equalsIgnoreCase(name)) return each[1];
-        return "";
-    }
-
-    /** Every setting's value under a preset the app comes with (low, medium and high are older names). */
-    static Map<String, Double> preset(String name) throws IOException {
-        String wanted = name.equalsIgnoreCase("low") ? "Performance" : name.equalsIgnoreCase("medium") ? "Balanced"
-                : name.equalsIgnoreCase("high") ? "Full" : name;
-        for (String[] each : CHANGES) {
-            if (!each[0].equalsIgnoreCase(wanted)) continue;
-            Map<String, Double> values = new LinkedHashMap<String, Double>();
-            for (Setting setting : ALL) values.put(setting.name, shipped(setting));
-            values.putAll(fromText(each[2]));
-            return values;
-        }
-        throw new IOException("there is no preset called " + name);
-    }
-
-    // ---- Presets to keep and to share -------------------------------------------------------------
-
-    /** Where presets saved from the app are kept: a folder of small text files in the user's own folder. */
-    static File presetFolder() {
-        return new File(System.getProperty("user.home"), "DelverHD presets");
-    }
-
-    static final String EXTENSION = ".hdpreset";
-
-    /**
-     * A set of values as text: "name=value" for each setting, one a line. The same text on one line with
-     * spaces or semicolons between is read just as well, which is the form for pasting to someone.
-     */
-    static String toText(Map<String, Double> values, boolean oneLine) {
-        StringBuilder text = new StringBuilder(oneLine ? "DelverHD:" : "# A DelverHD preset. Open it from the app's HD settings page.\n");
-        for (Setting setting : ALL) {
-            Double value = values.get(setting.name);
-            if (value == null) continue;
-            text.append(setting.name).append('=').append(number(value)).append(oneLine ? ";" : "\n");
-        }
-        return text.toString();
-    }
-
-    /** Reads what toText wrote, in either form. Names it doesn't know and values it can't read are left out. */
-    static Map<String, Double> fromText(String text) {
-        Map<String, Double> values = new LinkedHashMap<String, Double>();
-        text = text.trim();
-        if (text.startsWith("DelverHD:")) text = text.substring("DelverHD:".length());
-        for (String part : text.split("[;\\s]+")) {
-            int equals = part.indexOf('=');
-            if (equals <= 0 || part.startsWith("#")) continue;
-            Setting setting = named(part.substring(0, equals));
-            if (setting == null) continue;
-            try {
-                values.put(setting.name, Math.max(setting.low, Math.min(setting.high, Double.parseDouble(part.substring(equals + 1)))));
-            } catch (NumberFormatException skipped) {
-                // Not a number; left out.
-            }
-        }
-        return values;
-    }
-
-    static Map<String, Double> read(File file) throws IOException {
-        Map<String, Double> values = fromText(Game.read(file).replaceAll("(?m)^#.*$", ""));
-        if (values.isEmpty()) throw new IOException(file.getName() + " has no DelverHD settings in it");
-        return values;
-    }
-
-    /** The setups saved from the app, by name, in name order. */
-    static List<String> savedNames() {
-        List<String> names = new ArrayList<String>();
-        File[] files = presetFolder().listFiles();
-        if (files != null) {
-            for (File file : files) {
-                String name = file.getName();
-                if (name.endsWith(EXTENSION)) names.add(name.substring(0, name.length() - EXTENSION.length()));
-            }
-        }
-        java.util.Collections.sort(names, String.CASE_INSENSITIVE_ORDER);
-        return names;
-    }
-
-    static File savedFile(String name) {
-        return new File(presetFolder(), name + EXTENSION);
-    }
-
-    /** A setup by name: one of the app's own, or one saved from it. */
-    static Map<String, Double> setup(String name) throws IOException {
-        if (builtIn(name)) return preset(name);
-        File file = savedFile(name);
-        if (!file.isFile()) throw new IOException("there is no setup called " + name);
-        Map<String, Double> values = new LinkedHashMap<String, Double>();
-        for (Setting setting : ALL) values.put(setting.name, shipped(setting));
-        values.putAll(read(file));
-        return values;
-    }
-
-    /** Every setup there is to choose: the app's own, then those saved from it. */
-    static List<String> setupNames() {
-        List<String> names = new ArrayList<String>();
-        for (String[] own : CHANGES) if (builtIn(own[0])) names.add(own[0]);
-        names.addAll(savedNames());
-        return names;
-    }
-
-    /** Whether a name means one of the app's own setups. One saved before the app had that name keeps it. */
-    static boolean builtIn(String name) {
-        for (String[] own : CHANGES) if (own[0].equalsIgnoreCase(name)) return !savedFile(own[0]).isFile();
-        return false;
-    }
-
-    static File save(String name, Map<String, Double> values) throws IOException {
-        String safe = name.replaceAll("[^A-Za-z0-9 ._-]", "").trim();
-        if (safe.isEmpty()) throw new IOException("the name has no usable characters");
-        File folder = presetFolder();
-        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("could not make " + folder);
-        File file = new File(folder, safe + EXTENSION);
-        Game.write(file, toText(values, false));
-        return file;
-    }
-
-    /** What is in the installed mod now, for every setting it has. */
-    static Map<String, Double> current(Game game) {
-        Map<String, Double> values = new LinkedHashMap<String, Double>();
-        for (Setting setting : ALL) {
-            Double value = installed(game, setting);
-            if (value != null) values.put(setting.name, value);
-        }
-        return values;
     }
 }
