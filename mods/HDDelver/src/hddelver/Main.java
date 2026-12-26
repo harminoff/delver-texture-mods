@@ -35,6 +35,10 @@ import java.lang.reflect.Field;
  * the game carries on as before.
  */
 public final class Main implements Runnable {
+    /** The one that runs, for the windows of Mod Tools, which are made by their class alone. */
+    static Main running;
+    private final Startup startup = new Startup(this);
+
     private Field canvasField;
     private Field fxaaField;
     private boolean fxaaFitFailed;
@@ -89,12 +93,14 @@ public final class Main implements Runnable {
     @Override
     public void run() {
         // Delver HD in the mods folder and from the Workshop, both switched on, would both start: only the first
-        // does. (The DelverHD app switches the mods folder's copy off when there is a Workshop one.)
+        // does, and it switches the mods folder's copy off for the next start (Startup).
         if (System.getProperty("hddelver.started") != null) {
             System.out.println("[Delver HD] another copy of Delver HD is already running; this one stays off");
             return;
         }
         System.setProperty("hddelver.started", "1");
+        running = this;
+        startup.beforeTheGame();
         allowMoreLights();
         if (testLevel != null) BaseScreen.splashScreenInfo.backgroundLevel = testLevel;
         // Mods are loaded before or just as the game's window opens; wait until there is one.
@@ -248,6 +254,7 @@ public final class Main implements Runnable {
             vanilla.everyFrame();
             // With the game's own look on (F8), what only feeds the mod's shaders is left undone.
             boolean hd = !vanilla.on();
+            startup.everyFrame();
             if (liveLook.everyFrame()) forgetSheets();
             giveFilterDepth();
             tellHdr();
@@ -547,11 +554,13 @@ public final class Main implements Runnable {
     }
 
     /**
-     * The strengths chosen in the DelverHD app, kept in the game's save folder (save\hd-settings.txt), written
-     * into this copy's shader files if they differ, once, as the game starts. A Workshop update puts the files
-     * back as shipped; this puts the player's choices back. The shaders are then rebuilt as for any change.
+     * The settings the player chose, kept in the game's save folder (save\hd-settings.txt), written into the shader
+     * files in this folder if they differ, as the game starts. A Workshop update puts the files back as shipped; this
+     * puts the player's choices back. It is done before the game builds its shaders (Startup), in this copy of the mod;
+     * and once the game says where it reads the shaders from, there, for when that is another copy: the shaders are then
+     * rebuilt as for any change.
      */
-    private void applySavedSettings() {
+    static void applySavedSettings(java.io.File shaderFolder) {
         try {
             java.io.File kept = new java.io.File("save", "hd-settings.txt");
             if (!kept.isFile()) return;
@@ -562,7 +571,7 @@ public final class Main implements Runnable {
             }
             if (chosen.isEmpty()) return;
             int changed = 0;
-            for (java.io.File file : shaderFiles()) {
+            for (java.io.File file : shaderFiles(shaderFolder)) {
                 String text = new String(java.nio.file.Files.readAllBytes(file.toPath()), "UTF-8");
                 String was = text;
                 for (java.util.Map.Entry<String, String> each : chosen.entrySet()) {
@@ -606,7 +615,7 @@ public final class Main implements Runnable {
     }
 
     /**
-     * The DelverHD app changes the mod's strengths by rewriting numbers in its shader files. A few
+     * A setting is changed by rewriting its number in the mod's shader files (SettingsStore, or by hand). A few
      * times a second this looks for a file that has changed and rebuilds every shader the game made
      * from it, so a change shows at once. A shader that won't build is left as it was.
      */
@@ -623,7 +632,7 @@ public final class Main implements Runnable {
                 shaderTexts.put(file.getName(), shaderText(file));
                 shaderHistory.put(markOf(shaderTexts.get(file.getName())), file.getName());
             }
-            applySavedSettings();
+            applySavedSettings(shaderFolder);
             return;
         }
         java.util.Map<String, String> newer = new java.util.HashMap<String, String>();   // text in use -> text on disk
@@ -738,7 +747,7 @@ public final class Main implements Runnable {
 
     /**
      * A strength the code half itself uses, kept with the others at the top of the filter's file so
-     * that the DelverHD app can set it and a change shows at once.
+     * that it can be set like the rest and a change shows at once.
      */
     private float tuned(String name, float otherwise) {
         return tuned("post_filter_hd.frag", name, otherwise);
@@ -802,6 +811,10 @@ public final class Main implements Runnable {
     }
 
     private java.io.File[] shaderFiles() {
+        return shaderFiles(shaderFolder);
+    }
+
+    private static java.io.File[] shaderFiles(java.io.File shaderFolder) {
         java.io.File[] found = shaderFolder.listFiles(new java.io.FilenameFilter() {
             @Override
             public boolean accept(java.io.File folder, String name) {
@@ -832,11 +845,11 @@ public final class Main implements Runnable {
     private final java.util.Map<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture[]> sheetMaps =
             new java.util.IdentityHashMap<com.badlogic.gdx.graphics.Texture, com.badlogic.gdx.graphics.Texture[]>();
     private static final com.badlogic.gdx.graphics.Texture[] NO_MAPS = new com.badlogic.gdx.graphics.Texture[0];
-    /** Changes the texture pack as the game runs, when the DelverHD app picks another Look. */
-    private final LiveLook liveLook = new LiveLook();
+    /** Changes the texture pack as the game runs, when another Look is picked. */
+    final LiveLook liveLook = new LiveLook();
 
     /** The game has loaded its art again: what was kept for the old sheets of textures goes. */
-    private void forgetSheets() {
+    void forgetSheets() {
         for (com.badlogic.gdx.graphics.Texture[] maps : sheetMaps.values()) {
             for (com.badlogic.gdx.graphics.Texture map : maps) map.dispose();
         }
@@ -1082,7 +1095,7 @@ public final class Main implements Runnable {
     /**
      * Maps are for the pictures they were made from. They are used when they come from the same mod as
      * the sheet of textures does, or when the sheet is the game's own and some mod supplies maps for it
-     * (the DelverHD app makes those). Maps for the game's textures are not put on another mod's.
+     * (MapsWork makes those). Maps for the game's textures are not put on another mod's.
      */
     private static boolean mapsBelong(String sheet, String map) {
         FileHandle sheetFile = com.interrupt.dungeoneer.game.Game.modManager.findFile(sheet);

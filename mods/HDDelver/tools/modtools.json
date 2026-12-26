@@ -1,0 +1,28 @@
+{
+  "tools": [
+    {
+      "name": "Minecraft texture packs",
+      "about": "Turns a Minecraft resource pack into a Look for Delver, and lists the ones you have made.",
+      "window": "hddelver.PacksWindow",
+      "order": 10
+    },
+    {
+      "name": "Maps for textures",
+      "about": "How Delver's own textures, and your imported Doom ones, are shaped and shine, for Delver HD to light them by.",
+      "window": "hddelver.MapsWindow",
+      "order": 20
+    },
+    {
+      "name": "Presets for looks",
+      "about": "The preset of Delver HD that comes with each Look, and presets sent as a file.",
+      "window": "hddelver.LooksWindow",
+      "order": 30
+    },
+    {
+      "name": "Other mods",
+      "about": "Switches your other mods on and off, and says how each gets along with Delver HD.",
+      "window": "hddelver.ModsWindow",
+      "order": 40
+    }
+  ]
+}

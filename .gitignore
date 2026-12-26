@@ -7,21 +7,29 @@
 # Resource packs and game jars are other people's content
 *.zip
 *.jar
+# but for Mod Tools' own classes, which the windows of our tools are compiled against (no game code in it)
+!/tools/lib/modtools.jar
 *.mcpack
 /packs/
 
 # Shader checker build output
 /tools/shadercheck/build/
 
-# Code mod loader and Delver HD's compiled code (tools\install-loader.ps1 and toolsuild-hd.ps1 make them)
+# Code mod loader and Delver HD's compiled code (tools\install-loader.ps1 and tools\build-hd.ps1 make them)
 /tools/modloader/build/
 /mods/HDDelver/java/hddelver/
-# The settings table for the window in the game, written by tools\build-hd.ps1 from the app's Settings.java
+/mods/HDDelver/java/mcpack2delver/
+# The settings table for the window in the game, written by tools\build-hd.ps1 from tools\hd-settings
 /mods/HDDelver/hd-settings-table.txt
 
-# The DelverHD app (toolsuild-app.ps1 makes it)
+/tools/hd-settings/build/
+
+# DelverHD.jar, which older launch options name (tools\build-app.ps1 makes it)
 /tools/delverhd/build/
 /dist/
 
 # The Workshop uploader build output (tools\upload-workshop.ps1)
 /tools/workshop/build/
+
+# A throwaway copy of the game to try things in, and what was tried in it (tools\make-test-copy.ps1)
+/test/
