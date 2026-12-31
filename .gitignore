@@ -33,3 +33,6 @@
 
 # A throwaway copy of the game to try things in, and what was tried in it (tools\make-test-copy.ps1)
 /test/
+
+# Trailers and recordings: too big for git
+/Media/
