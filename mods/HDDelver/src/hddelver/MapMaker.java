@@ -42,7 +42,6 @@ import javax.imageio.ImageIO;
  * Written in Delver HD's own form, not LabPBR's: name_n.png (red across, green up, blue openness, alpha
  * "has maps") and name_s.png (red smoothness, green reflectance, blue glow, alpha depth), beside name.png.
  * An empty texture slot gets alpha 0, so Delver HD's own guess covers whatever is put there later.
- * See docs/research/doom-texture-maps-research.md.
  *
  * It takes a while and a good deal of memory, so it runs in a process of its own (MapsWork), and names nothing of
  * the game's or of Mod Tools'.

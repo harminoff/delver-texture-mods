@@ -87,7 +87,7 @@ until you do).
    1080p shots from real levels (lightning over water, lava falls, a lava pool, two water rooms, torches and
    pots), four of the settings window in the game (the pause menu, its first page, the Fire and torches page
    and Presets, with Delver's own textures), then four of the tools in the game (the Tools list, a
-   Minecraft pack ready to convert, the pack once made, and the other mods). `alt-preview-lava.png` is a second choice of preview image.
+   Minecraft pack ready to convert, the pack once made, and the other mods).
    The preview (the square image with the title) is `mods\HDDelver\modPreview.png`, which DelvEdit uploads.
 
 ## Test it as a subscriber (item hidden)

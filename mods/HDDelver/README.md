@@ -264,7 +264,6 @@ A shader mod for Delver: the game's art and levels are untouched, and the way th
   light brighter than full (`c_hdr`), only the hottest lava, yellow and whiter, is drawn brighter than full
   and the rest a little darker than without: the filter adds the glow of every bright thing on top, and a
   whole fall at full brightness washed out to one pale sheet and turned its dark crust red.
-  The research behind it is in `docs/research/lava-research.md`.
 - **Slime and blood.** A liquid's kind comes from its texture's colour: green well above red and blue is slime,
   red with hardly any green is blood (lava's green is about half its red). Slime is lit from within, swells and
   dims in patches and bubbles, as Doom's nukage does; blood lies dark and thick, mirroring darkly and glinting
